@@ -5,7 +5,8 @@ import {
 import {boneWeights} from './blob.js'
 import {bakeIK,makeIKChains,targetAt,tipPosition} from './ik.js'
 import {bakeEasedKeys} from './easing.js'
-import {RigError,ensureRig,jointProperty,jointValueAt} from './joints.js'
+import {makeChains,solveChain} from './chain.js'
+import {RigError,ensureRig,jointMotion,jointProperty,jointValueAt,restValue,valueGap} from './joints.js'
 import {addShapes,bakeWeights,correctiveWeight} from './corrective.js'
 
 export {RigError,ensureRig,jointProperty,jointValueAt}
@@ -24,6 +25,11 @@ export function makeRig(id,joints,chains=[]){
   ensureRig(!known.has(id),'Duplicate joint '+id,where)
   ensureRig(!parent||known.has(parent),'Declare parent '+parent+' before '+id,where)
   ensureRig(point.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000),'Joint position is out of range',where)
+  if(['ball','free','dial'].includes(joint.kind)){
+   // These have no axis. A ball is limited by its largest turn, and a dial by its two values.
+   ensureRig(joint.kind!=='dial'||limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1],'Dial limits must enclose its rest value of zero',where)
+   known.set(id,{...joint,axis:[0,1,0]});continue
+  }
   const length=Math.hypot(...axis)
   ensureRig(Number.isFinite(length)&&length>1e-8,'Joint axis must be nonzero',where)
   const slide=joint.kind==='slide',max=slide?10000:720
@@ -32,14 +38,18 @@ export function makeRig(id,joints,chains=[]){
   ensureRig(limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1]&&Math.max(...limits.map(Math.abs))<=max,limitMessage,where)
   known.set(id,{...joint,axis:axis.map(x=>x/length)})
  }
- const ik=makeIKChains(known,chains)
- return {id,joints:[...known.values()],...(ik.length?{ik}:{})}
+ const ik=makeIKChains(known,chains.filter(chain=>!chain.first)),long=makeChains(known,chains.filter(chain=>chain.first))
+ return {id,joints:[...known.values()],...(ik.length?{ik}:{}),...(long.length?{chains:long}:{})}
 }
 
 export function makeClip(id,rig,duration,keys,targets=[]){
  ensureRig(Math.fround(duration)>0&&duration<=300,'Clip duration must be greater than zero and at most 300 seconds')
  ensureRig(keys.length+targets.length>0&&keys.length+targets.length<=2048,'A clip requires 1 to 2048 key or target rows')
- const baked=bakeIK(rig,keys,targets,duration),tracks=new Map()
+ const long=new Map((rig.chains||[]).map(chain=>[chain.id,chain])),baked=bakeIK(rig,keys,targets.filter(target=>!long.has(target.chain)),duration),tracks=new Map()
+ for(const [name,chain] of long){
+  const own=targets.filter(target=>target.chain===name)
+  if(own.length){const solved=solveChain(rig,chain,keys,own,duration);baked.keys.push(...solved.keys);baked.long=[...(baked.long||[]),...solved.reaches]}
+ }
  for(const key of [...keys,...baked.keys]){
   const {joint,time,line,ease}=key,j=rig.joints.find(j=>j.id===joint)
   const where={joint,keyLine:line,time}
@@ -47,12 +57,14 @@ export function makeClip(id,rig,duration,keys,targets=[]){
   const property=jointProperty(j),value=key[property]
   ensureRig(value!==undefined,'Expected '+property+' key for '+joint,where)
   ensureRig(time>=0&&time<=duration,'Key time is outside the clip duration',where)
-  ensureRig(value>=j.limits[0]&&value<=j.limits[1],'Joint '+property+' is outside its limits',{...where,[property]:value,limits:j.limits})
+  if(property==='turn')ensureRig(valueGap('turn',value,restValue('turn'))<=j.limits[1]+1e-6,'Joint turns further than its limit',{...where,turnDeg:valueGap('turn',value,restValue('turn')),limit:j.limits[1]})
+  else if(property!=='offset')ensureRig(value>=j.limits[0]&&value<=j.limits[1],'Joint '+property+' is outside its limits',{...where,[property]:value,limits:j.limits})
   const track=tracks.get(joint)||[]
   ensureRig(track.length||!ease,'The first joint key has no incoming segment to ease',where)
   ensureRig(track.length?time>track.at(-1).time:time===0,'Each joint track must start at 0 and use increasing key times',where)
   const prior=track.at(-1)
   if(prior){
+   ensureRig(property!=='turn'||valueGap('turn',prior.turn,key.turn)<179,'A ball joint cannot turn by half a circle between two keys. Add a key between them',where)
    const steps=property==='angle'?turnSteps(prior,key):1
    let previous=Math.fround(prior.time)
    for(let i=1;i<=steps;i++){
@@ -82,7 +94,7 @@ export function makeClip(id,rig,duration,keys,targets=[]){
   remaining-=bakedKeys.length
   prepared.push({joint,keys,bakedKeys})
  }
- return {id,rig:rig.id,duration,tracks:prepared,...(baked.reaches.length?{reaches:baked.reaches}:{})}
+ return {id,rig:rig.id,duration,tracks:prepared,...(baked.reaches.length?{reaches:baked.reaches}:{}),...(baked.long?{long:baked.long}:{})}
 }
 
 export function measureReach(clip,chain,reach,time){
@@ -159,6 +171,12 @@ function quaternionTrack(clip,{node,joint},track){
  return new QuaternionKeyframeTrack(node.name+'.quaternion',times,values)
 }
 
+// Free rotations and movements are stored as they are keyed.
+function freeTrack(clip,{node,joint,restPosition},track){
+ const property=jointProperty(joint),keys=track.bakedKeys||track.keys,times=keys.map(key=>key.time),values=keys.flatMap(key=>property==='turn'?key.turn:key.offset.map((x,k)=>x+restPosition.getComponent(k)))
+ if(Math.fround(times.at(-1))<Math.fround(clip.duration)){times.push(clip.duration);values.push(...values.slice(property==='turn'?-4:-3))}
+ return property==='turn'?new QuaternionKeyframeTrack(node.name+'.quaternion',times,values):new VectorKeyframeTrack(node.name+'.position',times,values)
+}
 function translationTrack(clip,{node,axis,restPosition},track){
  const keys=track.bakedKeys||track.keys,times=keys.map(key=>key.time),values=[]
  const point=new Vector3()
@@ -227,9 +245,9 @@ export function animateModel(model,motion){
  model.root.updateMatrixWorld(true)
  const clips=motion.clips.map(clip=>{
   const {branches,chains}=rigs.get(clip.rig)
-  const tracks=clip.tracks.map(track=>{
+  const tracks=clip.tracks.filter(track=>branches.get(track.joint).joint.kind!=='dial').map(track=>{
    const branch=branches.get(track.joint)
-   return branch.joint.kind==='slide'?translationTrack(clip,branch,track):quaternionTrack(clip,branch,track)
+   return ['ball','free'].includes(branch.joint.kind)?freeTrack(clip,branch,track):branch.joint.kind==='slide'?translationTrack(clip,branch,track):quaternionTrack(clip,branch,track)
   })
   for(const reach of clip.reaches||[]){
    const chain=chains.find(value=>value.id===reach.chain)
@@ -253,9 +271,8 @@ export function animateModel(model,motion){
   ensureRig(clip,'Unknown clip '+clipName)
   ensureRig(Number.isFinite(time)&&time>=0&&time<=clip.duration,'Pose time lies outside the clip',{duration:clip.duration,time})
   for(const [id,{branches}] of rigs)for(const [name,{node,joint,axis,restPosition}] of branches){
-   const property=jointProperty(joint),value=id===clip.rig?jointValueAt(clip,name,property,time):0
-   if(property==='distance')node.position.copy(restPosition).addScaledVector(axis,value)
-   else node.quaternion.setFromAxisAngle(axis,value*radians)
+   const property=jointProperty(joint),{rotation,shift}=jointMotion(joint,id===clip.rig?jointValueAt(clip,name,property,time):restValue(property))
+   node.quaternion.fromArray(rotation);node.position.copy(restPosition).add(new Vector3(...shift))
   }
   for(const {node,restPosition} of markers.values())node.position.copy(restPosition)
   for(const reach of clip.reaches||[]){

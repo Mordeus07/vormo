@@ -33,6 +33,11 @@
 - `random(i,j)`, `std/nature`, `std/city`, replaceable library materials.
 - `camera from ... to ...`, `ground none`, mist with `sky ... air 1500m`, and `build --lod`.
 
+### People and animals
+- `person` and `animal` build complete figures with skin, skeleton and colors. People have hands, clothes and nine expressions.
+- `act` combines walking, running, jumping, waving, reaching, looking, speech and expressions in one clip. `check feet` measures sliding feet.
+- Joints that turn freely (`ball`), move freely (`free`) or only drive shapes (`dial`), and `chain` for inverse kinematics in space with any number of joints.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

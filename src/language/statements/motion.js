@@ -1,3 +1,4 @@
+import {Euler,Quaternion} from 'three'
 import {makeClip,makeRig,makeSkin} from '../../rig.js'
 import {easings} from '../../easing.js'
 import {makeCorrective,maxCorrectives} from '../../corrective.js'
@@ -40,9 +41,24 @@ function rigRow(s,command,editing){
   const marker=s.eat('marker')?s.ref().id:null
   editing.chains.push({id,root,mid,tip,bend,tolerance,marker,line});return
  }
- if(command!=='joint'&&command!=='slide')s.failHead('RIG','Expected a joint, slide or IK row','Declare a joint or define a two-joint IK chain.')
+ if(command==='chain'){
+  // chain arm from shoulder to wrist tip (x,y,z) within 1mm
+  const id=s.declare()+suffix;s.take('from');const first=s.suffixed(s.name(),known);s.take('to');const last=s.suffixed(s.name(),known);s.take('tip')
+  const tip=s.lengths(3),tolerance=s.eat('within')?s.length():.001
+  editing.chains.push({id,first,last,tip,tolerance,line});return
+ }
+ if(command==='dial'){
+  // A dial moves nothing by itself. It drives shapes, such as a smile.
+  const id=s.declare()+suffix,limits=s.eat('limits')?s.numbers(2):[0,1]
+  editing.joints.push({id,parent:null,point:[0,0,0],axis:[0,1,0],limits,line,kind:'dial'});return
+ }
+ if(command!=='joint'&&command!=='slide')s.failHead('RIG','Expected a joint, slide, dial or IK row','Declare a joint or define a two-joint IK chain.')
  const id=s.declare()+suffix,parent=s.eat('parent')?s.suffixed(s.name(),known):null
  s.take('at');const point=s.lengths(3)
+ if(command==='joint'&&(s.peek()==='ball'||s.peek()==='free')){
+  const kind=s.name(),limit=s.eat('limit')?s.angle():180,tip=s.eat('tip')?s.lengths(3):null
+  editing.joints.push({id,parent,point,axis:[0,1,0],limits:[0,limit],line,kind,...(tip?{tip}:{})});return
+ }
  s.take('axis');const axis=s.directions()
  s.take('limits');const limits=command==='slide'?s.lengths(2):s.angles(2)
  const tip=s.eat('tip')?s.lengths(3):null
@@ -63,7 +79,7 @@ function clip(s){
 function clipRow(s,command,editing){
  const {line}=s.head
  if(command==='target'){
-  const chain=s.suffixed(s.name(),id=>editing.rig.ik?.some(value=>value.id===id))
+  const chain=s.suffixed(s.name(),id=>[...(editing.rig.ik||[]),...(editing.rig.chains||[])].some(value=>value.id===id))
   s.take('at');const time=s.number()
   s.take('point');const point=s.lengths(3)
   editing.targets.push({chain,time,point,line,...readEase(s)});return
@@ -72,8 +88,9 @@ function clipRow(s,command,editing){
  const joint=readJoint(s,editing.rig)
  s.take('at')
  const time=s.number(),property=s.name()
- if(property!=='angle'&&property!=='distance')s.failHead('RIG','Expected angle or distance','Use angle for a joint and distance for a slide.')
- editing.keys.push({joint,time,[property]:property==='angle'?s.angle():s.length(),line,...readEase(s)})
+ const read={angle:()=>s.angle(),distance:()=>s.length(),value:()=>s.number(),offset:()=>s.lengths(3),turn:()=>new Quaternion().setFromEuler(new Euler(...s.angles(3).map(a=>a*Math.PI/180))).toArray()}[property]
+ if(!read)s.failHead('RIG','Unknown key value '+property,'Use angle for a joint, distance for a slide, turn (x,y,z) for a ball, offset (x,y,z) for a free joint and value for a dial.')
+ editing.keys.push({joint,time,[property]:read(),line,...readEase(s)})
 }
 function ensureFree(s,part){
  if(s.c.attachments.has(part.id)||s.c.skinBinds.has(part.id))s.failHead('RIG','Part already has a motion binding','Use a rigid attachment or one skin binding for each part.',{part:part.id})
@@ -134,7 +151,7 @@ function correct(s){
   s.failHead('RIG','Part has no skin to correct','Bind the part with skin first.',{part:part.id})
  }
  const to=c.rigs.get(bound.rig)
- s.take('drive');const driver=readJoint(s,to),slide=to.joints.find(joint=>joint.id===driver)?.kind==='slide',value=()=>slide?s.length():s.angle()
+ s.take('drive');const driver=readJoint(s,to),kind=to.joints.find(joint=>joint.id===driver)?.kind,value=()=>kind==='slide'?s.length():kind==='dial'?s.number():s.angle()
  s.take('from');const from=value()
  s.take('to');const end=value(),{ease}=readEase(s)
  s.end()

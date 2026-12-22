@@ -5,7 +5,9 @@ import {measureSkin} from '../../corrective.js'
 import {compareSeams} from '../../forms.js'
 import {auditIntersections} from '../../intersections.js'
 import {deviation,silhouette} from '../../retopo.js'
+import {makeStage,transform} from '../../pose.js'
 import {wallThickness} from '../../thickness.js'
+import {targetAt} from '../../ik.js'
 import {jointProperty,jointValueAt,measureReach} from '../../rig.js'
 import {Diagnostic} from '../diagnostics.js'
 import {snap,tiny} from '../statement.js'
@@ -13,7 +15,11 @@ import {snap,tiny} from '../statement.js'
 const findClip=(s,hint='Declare the clip first.')=>s.find(s.c.clips,'clip',hint)
 
 function reach(s){
- const {c}=s,key=s.peek(),clip=findClip(s),id=s.suffixed(s.name(),name=>clip.reaches?.some(value=>value.chain===name))
+ const {c}=s,key=s.peek(),clip=findClip(s),id=s.suffixed(s.name(),name=>[...(clip.reaches||[]),...(clip.long||[])].some(value=>value.chain===name)),long=clip.long?.find(value=>value.chain===id)
+ if(long){
+  s.take('at');const time=s.number();s.take('within');const tolerance=s.length(),rig=c.rigs.get(clip.rig),chain=rig.chains.find(value=>value.id===id),tip=transform(makeStage(rig,clip).pose(time).get(chain.last),...chain.tip),target=targetAt(long,time)
+  s.record(Math.hypot(...tip.map((x,k)=>x-target[k]))<=tolerance,'reach '+key+'.'+id,{time,tolerance,target,tip,errorM:Math.hypot(...tip.map((x,k)=>x-target[k]))},'Use a reachable target or a smaller tolerance for the chain.');return
+ }
  const track=clip.reaches?.find(value=>value.chain===id)
  if(!track)s.failHead('RIG','Unknown IK target track','Use a clip and a driven IK chain in that clip.')
  const chain=c.rigs.get(clip.rig).ik.find(value=>value.id===id)
@@ -88,6 +94,26 @@ function pose(s,verb){
    s.record(audit.clear,what,{time,...audit,...(point?{point}:{}),partLine},audit.inconclusive?'Reduce the density of the skinned part.':'The skin passes through itself near this point. Smooth or move the crease in a correct block, or reduce the joint angle.')
   }finally{geometry.dispose()}
  })
+}
+// Feet that stand on the ground must not slide. Measured from the finished pose, not from the plan.
+function feet(s){
+ const {c}=s,key=s.peek(),clip=findClip(s)
+ if(!clip.contacts)s.failHead('CHECK',key+' has no planned steps','Use a clip made with act.')
+ s.take('within')
+ const limit=s.length(),stage=makeStage(c.rigs.get(clip.rig),clip),groups=new Map()
+ let most=0,when=0,deepest=0
+ for(const contact of clip.contacts){
+  const place=time=>transform(stage.pose(time).get(contact.joint),...contact.point),p=place(contact.time),name=contact.leg+':'+contact.cycle+':'+contact.point.join()
+  if(contact.still){
+   if(!groups.has(name))groups.set(name,{p,time:contact.time})
+   const first=groups.get(name)
+   // Also halfway since the last key, where the player blends two poses.
+   for(const [q,time] of [[p,contact.time],...(first.time<contact.time?[[place((first.last+contact.time)/2),(first.last+contact.time)/2]]:[])]){const slip=Math.hypot(...q.map((x,k)=>x-first.p[k]));if(slip>most){most=slip;when=time}}
+   first.last=contact.time
+  }
+  deepest=Math.max(deepest,-p[1])
+ }
+ s.record(most<=limit,'feet '+key,{maxSlipM:snap(most),limitM:limit,time:snap(when),deepestM:snap(deepest),steps:new Set(clip.contacts.map(x=>x.leg+':'+x.cycle)).size,...(clip.gait||{})},'Lower the speed, or make the clip without inplace.')
 }
 function weights(s){
  const part=s.ref(),bind=s.c.skinBinds.get(part.id)
@@ -276,7 +302,7 @@ function apart(s){
   s.record(!colliding.length,'apart '+list.length+' parts',{pairs,...(colliding.length?{colliding:colliding.slice(0,12),collidingPairs:colliding.length}:{})},'Increase the spacing between the listed pairs.')
  })
 }
-const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,faces,deviation:compareShapes,silhouette:compareShapes,
+const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,feet,faces,deviation:compareShapes,silhouette:compareShapes,
  seam,void:probe,solid:probe,watertight,thickness,overhang,ground,inside,touch:contact,clear:contact,gap:contact,apart}
 function check(s){
  const t=s.tok(),verb=s.name()

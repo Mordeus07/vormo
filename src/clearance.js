@@ -194,6 +194,8 @@ export const makeClearanceBudget=()=>({queries:0,triangleTests:0})
 // Intervals that cannot be proven are split until the minimum is known within `precision`.
 export function auditClearance({rig,clip,first,second,minimum,start,end,work}){
  ensureRig(first.length*second.length<=limits.pairs,'A clearance check accepts up to '+limits.pairs+' part pairs',{pairs:first.length*second.length})
+ const loose=rig.joints.find(joint=>['ball','free'].includes(joint.kind)&&clip.tracks.some(track=>track.joint===joint.id))
+ ensureRig(!loose,'A clearance proof needs joints with one axis',{joint:loose?.id})
  const stage=makeStage(rig,clip),parts=new Map()
  const load=entry=>{if(!parts.has(entry.id))parts.set(entry.id,makePart(entry,rig,clip,stage));return parts.get(entry.id)}
  const required=minimum-clearanceTolerance,before=work.queries

@@ -1,0 +1,23 @@
+// Two very different people and a dog from a few lines. Every clip plants the feet on the ground.
+model "Morning walk"
+look studio
+camera (32,7) lens 60
+
+person mila at (-55cm,0,30cm) facing 14 height 1.24m head 1.5 eyes 1.25 female 1 age 9 weight .35 skin #e0b08e hair #5a3520 iris #3f6f8f shirt #e2a72e trousers #3d6a8a sleeves .42 detail low
+person tom at (15cm,0,0) height 1.8m age 45 weight .55 muscle .5 skin #a9714b hair #241a14 beard .7 shirt #3f5a46 trousers #3a3732 sleeves .95 detail low
+animal rex dog at (85cm,0,10cm) height 52cm detail low
+
+act greet on mila duration 3 {
+ wave right from .3 to 2.6
+ say "Salom! Yur, sayrga boramiz" from .3
+ face smile .8
+}
+act stroll on tom duration 3 {
+ walk speed 1.25
+ face smile .5
+}
+act trot on rex duration 3 {
+ trot speed 1.25
+}
+check feet stroll within 3mm
+check feet trot within 6mm

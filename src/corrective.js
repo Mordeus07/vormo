@@ -60,27 +60,28 @@ function normalsOf(points,index){
 export function makeCorrective({id,rig,skin,mesh,faces,driver,from,to,ease,edits,line}){
  const joint=rig.joints.find(value=>value.id===driver)
  ensureRig(joint,'Unknown driver joint '+driver,{joint:driver})
+ ensureRig(!['ball','free'].includes(joint.kind),'A corrective follows a joint with one axis, a slide or a dial',{joint:driver})
  ensureRig(joint.limits[0]<=Math.min(from,to)&&joint.limits[1]>=Math.max(from,to),'Driver range is outside the joint limits',{joint:driver,limits:joint.limits,range:[from,to]})
  ensureRig(from!==to&&(to>from?from>=0:from<=0),'A corrective must start at or beyond the rest value and move away from it',{joint:driver,range:[from,to]})
  ensureRig(edits.length>=1&&edits.length<=32,'A corrective needs 1 to 32 edits')
  const {points,index}=readMesh(mesh),count=points.length/3
  const below=new Set()
  for(const [slot,value] of rig.joints.entries())if(value.id===driver||below.has(rig.joints.findIndex(j=>j.id===value.parent)))below.add(slot)
- const moved=joint.kind==='slide'?translation(joint.axis.map(x=>x*to)):rotation(joint.axis,joint.point,to*radians)
+ const dial=joint.kind==='dial',moved=dial?[1,0,0,0,0,1,0,0,0,0,1,0]:joint.kind==='slide'?translation(joint.axis.map(x=>x*to)):rotation(joint.axis,joint.point,to*radians)
  const matrices=rig.joints.map((_,slot)=>below.has(slot)?moved:[1,0,0,0,0,1,0,0,0,0,1,0])
  const share=Array.from({length:count},(_,i)=>{
   let inside=0,total=0
   for(let k=4*i;k<4*i+4;k++){total+=skin.weights[k];if(below.has(skin.indices[k]))inside+=skin.weights[k]}
   return inside/total
  })
- ensureRig(share.some(w=>w>0),'The driver joint does not move this skin',{joint:driver})
+ ensureRig(dial||share.some(w=>w>0),'The driver joint does not move this skin',{joint:driver})
  const base=blend(points,skin,matrices),rest=Array.from({length:count},(_,i)=>Array.from(points.subarray(3*i,3*i+3)))
  let shaped=Array.from({length:count},(_,i)=>Array.from(base.subarray(3*i,3*i+3)))
  const applied=[]
  for(const edit of edits){
   const where={editLine:edit.line}
   if(edit.operation==='preserve'){
-   ensureRig(joint.kind!=='slide','Volume preservation needs a rotating driver joint',where)
+   ensureRig(!joint.kind,'Volume preservation needs a rotating driver joint',where)
    ensureRig(edit.value>=0&&edit.value<=1,'Volume strength must be from 0 to 1',where)
    // Linear blending cuts across the arc between two joint poses. Turning by the blended angle stays on it.
    const half=to*radians/2

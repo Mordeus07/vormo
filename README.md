@@ -58,7 +58,8 @@ vormo build table.vo3 --out=models
 | Furniture, products and props | shapes, relative placement, `repeat`, `if`, `def`, `group` |
 | Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
 | Curved panels and trim | `sweep`, `loft`, `surface`, `patch` |
-| Characters and soft shapes | `blob`, `sculpt`, `retopo` |
+| People and animals | `person`, `animal`, `act` |
+| Soft shapes | `blob`, `sculpt`, `retopo` |
 | Landscapes and cities | `terrain`, `road`, `place`, `scatter`, `include "std/city"` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
 | Finish | patterns, PNG and JPG images with relief, `decal`, glass, automatic UV unwrapping |

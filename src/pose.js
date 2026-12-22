@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {jointProperty,jointValueAt} from './joints.js'
+import {jointMotion,jointProperty,jointValueAt,valueGap} from './joints.js'
 
 const radians=Math.PI/180
 
@@ -23,6 +23,12 @@ export function rotation([x,y,z],[px,py,pz],angle){
  const c=Math.cos(angle),s=Math.sin(angle),t=1-c
  const m=[t*x*x+c,t*x*y-s*z,t*x*z+s*y,0,t*x*y+s*z,t*y*y+c,t*y*z-s*x,0,t*x*z-s*y,t*y*z+s*x,t*z*z+c,0]
  const q=transform(m,px,py,pz)
+ m[3]=px-q[0];m[7]=py-q[1];m[11]=pz-q[2]
+ return m
+}
+// The same for a quaternion.
+export function turnAround([x,y,z,w],[px,py,pz]){
+ const m=[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),0,2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),0,2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y),0],q=transform(m,px,py,pz)
  m[3]=px-q[0];m[7]=py-q[1];m[11]=pz-q[2]
  return m
 }
@@ -52,21 +58,21 @@ export function makeStage(rig,clip){
   const keys=keyed.get(id)
   if(!keys)return 0
   const property=jointProperty(joints.get(id)),origin=value(id,middle)
-  let result=Math.max(Math.abs(value(id,start)-origin),Math.abs(value(id,end)-origin))
+  let result=Math.max(valueGap(property,value(id,start),origin),valueGap(property,value(id,end),origin))
   let lo=0,hi=keys.length
   while(lo<hi){const k=(lo+hi)>>1;if(keys[k].time<=start)lo=k+1;else hi=k}
-  for(;lo<keys.length&&keys[lo].time<end;lo++)result=Math.max(result,Math.abs(keys[lo][property]-origin))
-  return property==='angle'?result*radians:result
+  for(;lo<keys.length&&keys[lo].time<end;lo++)result=Math.max(result,valueGap(property,keys[lo][property],origin))
+  return property==='angle'||property==='turn'?result*radians:property==='value'?0:result
  }
- const extent=new Map(rig.joints.map(joint=>[joint.id,joint.kind==='slide'?
-  Math.max(0,...(keyed.get(joint.id)||[]).map(key=>Math.abs(key.distance))):0]))
+ const extent=new Map(rig.joints.map(joint=>[joint.id,joint.kind==='slide'||joint.kind==='free'?
+  Math.max(0,...(keyed.get(joint.id)||[]).map(key=>joint.kind==='free'?Math.hypot(...key.offset):Math.abs(key.distance))):0]))
  let cacheTime,cache
  function pose(time){
   if(cacheTime===time)return cache
   const matrices=new Map()
   for(const joint of rig.joints){
    const amount=value(joint.id,time)
-   const local=joint.kind==='slide'?translation(joint.axis.map(x=>x*amount)):rotation(joint.axis,joint.point,amount*radians)
+   const {rotation:turn,shift}=jointMotion(joint,amount),local=jointProperty(joint)==='angle'?rotation(joint.axis,joint.point,amount*radians):shift.some(x=>x)?translation(shift):turnAround(turn,joint.point)
    matrices.set(joint.id,joint.parent?multiply(matrices.get(joint.parent),local):local)
   }
   cacheTime=time;cache=matrices
@@ -74,7 +80,7 @@ export function makeStage(rig,clip){
  }
  // Farthest that points carried by `leaf` can lie from the pivot of `id`, in any pose of the clip.
  function reach(id,leaf,radius){
-  if(id===leaf)return radius.axial
+  if(id===leaf)return joints.get(id).kind==='ball'?radius.pivot:radius.axial
   const path=chains.get(leaf)
   let total=radius.pivot
   for(let i=path.indexOf(id)+1;i<path.length;i++)

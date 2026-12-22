@@ -16,7 +16,7 @@ import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','subtract','union','intersect','fillet','chamfer',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','subtract','union','intersect','fillet','chamfer',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -47,7 +47,7 @@ export class Compiler{
   this.errors=makeErrorList();this.scene=empty('Vormo model')
   this.materials=new Map();this.defs=new Map();this.params=new Map();this.checks=[];this.warnings=[]
   // ids maps every generated ID to a part or a group. order lists parts as they were made.
-  this.groups=[];this.boundsOf=boundsOf;this.prototypes=new Map();this.libraryMaterials=new Set();this.copySets=[];this.exact=new Map();this.grids=new Map()
+  this.groups=[];this.boundsOf=boundsOf;this.figures=new Map();this.prototypes=new Map();this.libraryMaterials=new Set();this.copySets=[];this.exact=new Map();this.grids=new Map()
   this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
   this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
@@ -302,7 +302,7 @@ export class Compiler{
   // Texture coordinates come last. Until here vertex numbers match the authored cages.
   for(const node of scene.nodes){
    const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
-   if(['decal','terrain'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
+   if(['decal','terrain','figure'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
    if(atlas)node.uv={atlas:atlas.margin}
    else if(settings.fit&&hasMaps(settings))node.uv={fit:true}
    // Results of cuts and blobs have no direction of their own. They keep the projection from six sides.
