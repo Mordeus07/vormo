@@ -22,7 +22,7 @@ export const photoLevels={draft:[480,384,24],standard:[800,640,96],final:[1600,1
 function refined(scene){
  const surfaces=scene.presentation?.surfaces||{},decals=Object.values(surfaces).some(settings=>settings.decal)
  // Decals were cut from the original triangles, so their parts must not change.
- return decals||scene.motion?scene:{...scene,nodes:scene.nodes.map(node=>node.kind==='mesh'||node.detail||scene.nodes.length>400?node:{...node,detail:'high'})}
+ return decals||scene.motion?scene:{...scene,nodes:scene.nodes.map(node=>node.kind==='mesh'||node.detail||node.copies||scene.nodes.length>400?node:{...node,detail:'high'})}
 }
 function readMaterial(name,object,scene,unit,addImage){
  const {finishes={},surfaces={}}=scene.presentation||{},style=finishes[name],settings=surfaces[name]||{},{material}=object,usual=physical[style]||{}
@@ -81,36 +81,75 @@ export function prepare(result,{angle='perspective',width,height,samples,camera,
    }
    return known.get(pixels)
   }
+  // Meshes with copies are stored once, after the others.
   model.root.traverse(object=>{if(object.isMesh)meshes.push(object)})
+  meshes.sort((a,b)=>Boolean(a.isInstancedMesh)-Boolean(b.isInstancedMesh))
   let count=0
   for(const {geometry} of meshes)count+=(geometry.index||geometry.attributes.position).count/3
   const tri=new Float32Array(9*count),nor=new Float32Array(9*count),uv=new Float32Array(6*count),mat=new Uint16Array(count),p=vec(),normalMatrix=new T.Matrix3()
   let t=0
+  const parts=[]
   for(const object of meshes){
    const {geometry,matrixWorld,name}=object,{position,normal,uv:at}=geometry.attributes,index=geometry.index,n=(index||position).count,id=materials.length
    materials.push(readMaterial(name,object,scene,unit,addImage));names.push(name);normalMatrix.getNormalMatrix(matrixWorld)
+   if(object.isInstancedMesh)parts.push({object,from:t,to:t+n/3})
    for(let i=0;i<n;i+=3,t++){
     mat[t]=id
     for(let k=0;k<3;k++){
      const v=index?index.getX(i+k):i+k
-     p.fromBufferAttribute(position,v).applyMatrix4(matrixWorld).sub(middle).multiplyScalar(unit).toArray(tri,9*t+3*k)
+     p.fromBufferAttribute(position,v)
+     if(!object.isInstancedMesh)p.applyMatrix4(matrixWorld).sub(middle).multiplyScalar(unit)
+     p.toArray(tri,9*t+3*k)
      p.fromBufferAttribute(normal,v).applyNormalMatrix(normalMatrix).toArray(nor,9*t+3*k)
      if(at){uv[6*t+2*k]=at.getX(v);uv[6*t+2*k+1]=at.getY(v)}
     }
    }
   }
-  const tree=buildTree(tri),sorted=(Type,source,size)=>{const out=shared(Type,new Type(source.length));tree.order.forEach((from,to)=>{for(let k=0;k<size;k++)out[size*to+k]=source[size*from+k]});return out}
-  const data={tri:sorted(Float32Array,tri,9),nor:sorted(Float32Array,nor,9),uv:sorted(Float32Array,uv,6),mat:sorted(Uint16Array,mat,1),bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),
+  const tree=forest(tri,parts),sorted=(Type,source,size)=>{const out=shared(Type,new Type(source.length));tree.order.forEach((from,to)=>{for(let k=0;k<size;k++)out[size*to+k]=source[size*from+k]});return out}
+  const data={copies:placeCopies(parts,tree.roots,middle,unit),tri:sorted(Float32Array,tri,9),nor:sorted(Float32Array,nor,9),uv:sorted(Float32Array,uv,6),mat:sorted(Uint16Array,mat,1),bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),
    materials,textures:images,table:reflectionTable(),width,height,samples,limit,maxDepth,salt}
+  data.air=stage.sky?.air?stage.sky.air*unit:0
   Object.assign(data,lighting(stage,(box.min.y-middle.y)*unit,scene))
   data.emitters=findEmitters(data)
   data.camera=aim(stage,angle,data,names,focus,{middle,unit,floor:data.floor?.y??-Infinity})
   return data
  }finally{runtime?.dispose();model.dispose()}
 }
-function findEmitters({tri,mat,materials}){
+// One tree for everything that stands alone, and one for each mesh that is copied. They share their arrays.
+function forest(tri,parts){
+ const count=tri.length/9,alone=parts.length?parts[0].from:count,pieces=[[0,alone],...parts.map(({from,to})=>[from,to])],order=new Uint32Array(count),bounds=[],links=[],roots=[]
+ let nodes=0
+ for(const [from,to] of pieces){
+  const tree=buildTree(tri.subarray(9*from,9*to))
+  tree.order.forEach((k,i)=>{order[from+i]=from+k})
+  for(let i=0;i<tree.links.length;i+=2)tree.links[i]+=tree.links[i+1]?from:nodes
+  roots.push(nodes);nodes+=tree.links.length/2;bounds.push(tree.bounds);links.push(tree.links)
+ }
+ const join=(Type,list)=>{const out=new Type(list.reduce((sum,x)=>sum+x.length,0));let at=0;for(const x of list){out.set(x,at);at+=x.length}return out}
+ return {order,bounds:join(Float32Array,bounds),links:join(Int32Array,links),roots:roots.slice(1)}
+}
+function placeCopies(parts,roots,middle,unit){
+ if(!parts.length)return null
+ const count=parts.reduce((sum,{object})=>sum+object.count,0),boxes=new Float32Array(9*count),matrices=new Float32Array(12*count),inverse=new Float32Array(12*count),own=new Int32Array(count),matrix=new T.Matrix4(),world=new T.Matrix4().makeScale(unit,unit,unit).multiply(new T.Matrix4().makeTranslation(-middle.x,-middle.y,-middle.z)),p=vec()
+ let i=0
+ parts.forEach(({object},part)=>{
+  object.geometry.computeBoundingBox()
+  const {min,max}=object.geometry.boundingBox
+  for(let k=0;k<object.count;k++,i++){
+   object.getMatrixAt(k,matrix);matrix.premultiply(world);own[i]=roots[part]
+   const write=(out,{elements:e})=>{for(let r=0;r<3;r++)for(let c=0;c<4;c++)out[12*i+4*r+c]=e[4*c+r]}
+   write(matrices,matrix)
+   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+   for(let q=0;q<8;q++){p.set(q&1?min.x:max.x,q&2?min.y:max.y,q&4?min.z:max.z).applyMatrix4(matrix);p.toArray().forEach((x,d)=>{lo[d]=Math.min(lo[d],x);hi[d]=Math.max(hi[d],x)})}
+   boxes.set([...lo,...hi,...lo],9*i);write(inverse,matrix.invert())
+  }
+ })
+ const tree=buildTree(boxes),sorted=(Type,source,size)=>{const out=shared(Type,new Type(source.length));tree.order.forEach((from,to)=>{for(let k=0;k<size;k++)out[size*to+k]=source[size*from+k]});return out}
+ return {bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),roots:sorted(Int32Array,own,1),matrices:sorted(Float32Array,matrices,12),inverse:sorted(Float32Array,inverse,12),alone:parts[0].from}
+}
+function findEmitters({tri,mat,materials,copies}){
  const list=[],sums=[0]
- for(let t=0;t<mat.length;t++){
+ for(let t=0;t<(copies?copies.alone:mat.length);t++){
   const {glow,color}=materials[mat[t]]
   if(!(glow>0))continue
   const o=9*t,a=[3,4,5].map(k=>tri[o+k]-tri[o+k-3]),b=[6,7,8].map(k=>tri[o+k]-tri[o+k-6]),area=Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])/2
@@ -136,7 +175,7 @@ function lighting(stage,floorY,scene){
   if(power!==1)picture={...picture,rgb:picture.rgb.map(x=>x*power)}
  }else if(stage.sky){
   const sun=direction(...stage.sky.sun)
-  picture=makeSky(sun,stage.sky.haze)
+  picture=makeSky(sun,stage.sky.haze,{misty:stage.floor===false})
   if(picture.sun.some(c=>c>0))lights.push(lamp(sun,.0047*Math.max(1,stage.sky.haze/2.5),picture.sun,1,true))
  }else{
   // The floor and bounced light brighten a real studio, so the lamps are set lower than in the fast preview.
@@ -156,13 +195,15 @@ function lighting(stage,floorY,scene){
  return {lights,env,backdrop,floor:stage.floor===false?null:{y:floorY-1e-4,x:0,z:0,inner:2.2,outer:7,material}}
 }
 // Place a camera so that the wanted triangles fill the frame.
-function aim(stage,angle,{tri,mat,width,height},names,focus,{middle,unit,floor}){
- const views={front:[0,0,1],side:[1,0,0],top:[0,1,0]},back=vec(...(views[angle]||direction(...stage.camera))).normalize()
+function aim(stage,angle,{tri,mat,width,height,copies},names,focus,{middle,unit,floor}){
+ const views={front:[0,0,1],side:[1,0,0],top:[0,1,0]},eye=stage.eye&&!views[angle]&&!focus?stage.eye.map(p=>vec(...p).sub(middle).multiplyScalar(unit)):null
+ const back=eye?eye[0].clone().sub(eye[1]).normalize():vec(...(views[angle]||direction(...stage.camera))).normalize()
  const right=(Math.abs(back.y)>.99999?vec(1,0,0):vec().crossVectors(vec(0,1,0),back)).normalize(),up=vec().crossVectors(back,right)
  const lens=stage.lens||85,halfWidth=18/lens,halfHeight=halfWidth*height/width,mx=halfWidth*.78,my=halfHeight*.8
  const wanted=focus?new Set(focus.map(id=>names.indexOf(id))):null,points=[]
- const step=Math.max(1,Math.floor(mat.length/200000))
- for(let t=0;t<mat.length;t+=step)if(!wanted||wanted.has(mat[t]))for(let k=0;k<3;k++){const p=vec().fromArray(tri,9*t+3*k);points.push([p.dot(right),p.dot(up),p.dot(back)])}
+ const alone=copies?copies.alone:mat.length,step=Math.max(1,Math.floor(alone/200000))
+ if(copies&&!wanted)for(let i=0;i<copies.links.length;i+=2)if(copies.links[i+1])for(let k=0;k<8;k++){const b=copies.bounds,p=vec(b[3*i+(k&1?0:3)],b[3*i+(k&2?1:4)],b[3*i+(k&4?2:5)]);points.push([p.dot(right),p.dot(up),p.dot(back)])}
+ for(let t=0;t<alone;t+=step)if(!wanted||wanted.has(mat[t]))for(let k=0;k<3;k++){const p=vec().fromArray(tri,9*t+3*k);points.push([p.dot(right),p.dot(up),p.dot(back)])}
  // Each side of the frame gives a plane that all points must stay behind.
  let x=0,y=0,z=1
  const reach=(axis,slope)=>{let high=-Infinity,low=-Infinity;for(const p of points){const a=p[axis]/slope+p[2],b=-p[axis]/slope+p[2];if(a>high)high=a;if(b>low)low=b}return {distance:(high+low)/2,center:(high-low)/2*slope}}
@@ -171,7 +212,8 @@ function aim(stage,angle,{tri,mat,width,height},names,focus,{middle,unit,floor})
  }
  let origin=vec().addScaledVector(right,x).addScaledVector(up,y).addScaledVector(back,z)
  if(origin.y<floor+.02)origin.y=floor+.02
- let target=points.length?points.reduce((sum,p)=>sum+p[2],0)/points.length:0
+ if(eye){origin=eye[0];z=origin.dot(back)}
+ let target=eye?eye[1].dot(back):points.length?points.reduce((sum,p)=>sum+p[2],0)/points.length:0
  if(stage.focusOn){
   const id=names.indexOf(stage.focusOn);let nearest=-Infinity
   for(let t=0;t<mat.length;t++)if(mat[t]===id)for(let k=0;k<3;k++)nearest=Math.max(nearest,vec().fromArray(tri,9*t+3*k).dot(back))

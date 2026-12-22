@@ -71,6 +71,12 @@ IK: in the rig, ik grip root shoulder mid elbow tip (x,y,z) bend positive [withi
 check clearance wave [hand,arm_*] [table] min 2mm [from 0 to 1.5] proves a gap for the whole time, also between keys. check angle wave elbow at .5 equals 30 within .1. check distance for slides. check weights body.
 correct bend on body drive elbow from 0 to 100 ease in { reshapes skin as a joint turns, with rows preserve volume [strength 0..1] and move|inflate|smooth region. check volume body in wave at 1 min .98. check area body in wave at 1 min .2. check intersections body in wave at 1.`,
  appearance:lookSpec,
+ world:`terrain land (width,depth) cells 200 [base 5m] [mat] { shapes ground around the origin. Rows, from top to bottom: noise height h size s [detail 5] [seed 1], ridges height h size s (sharp mountains), hill (x,z) radius r height h, ridge [(x,z),...] width w height h, flat (x,z) size (w,d) [level y] blend b, river [(x,z),...] width w depth d, path [(x,z),...] width w blend b, erode drops 40000, cover #color [slope 30] [above y] [below y] [along [...] width w] [blend b].
+height(land,x,z) and slope(land,x,z) read the ground in any expression. random(i) and random(i,j) give repeatable numbers from 0 to 1.
+road main [(x,z),...] width 8m on land [lift 3cm] [level] [dash (3m,5m)] [closed] [straight] mat asphalt. level also suits river water.
+place homes of cottage { takes rows copy at (x,y,z) [turn 30] [scale 1.2 or (x,y,z)] [from source], also inside repeat and if. scatter forest of [pine,oak] on land count 4000 [seed 1] [spacing 2m] [scale (.7,1.3)] [slope 30] [above y] [below y] [inside (x,z) (x,z)] [avoid [road,homes] by 2m] [lean 1] [sink 10cm]. Sources are built at the origin and drawn only where copied, up to 400000 times. forest.count is the number placed. Use these for anything that repeats more than about 30 times.
+include "std/nature" and "std/city" bring light trees, houses and cars. Declare mat std_leaves #... again to recolor them.
+For pictures: ground none, camera from (x,y,z) to (x,y,z) lens 35, sky (azimuth,elevation) haze 3 air 1500m. vormo build --lod adds lighter files.`,
  manufacture:`vormo export file.vo3 --to=step,3mf,stl --out=dir writes files for CAD programs and 3D printers in millimetres with Z up. STEP keeps planes, cylinders, cones, spheres, rings and their fillets as exact surfaces, and free curves as smooth splines. The report counts flatFaces when a shape could not be matched. Only closed parts can be exported.
 vormo section file.vo3 --at=y=6mm writes the cut as DXF for laser cutting and as an SVG drawing with dimensions, and reports areas and hole diameters.
 check thickness part min 1.2mm, check overhang part atmost 45deg (faces that need supports), check gap shaft hole min .05mm max .15mm (fit), assert abs(part.width-40mm) <= .1mm (tolerance).`,
@@ -81,9 +87,15 @@ Work in short rounds: write the main volumes, check, render, look at the image, 
 }
 export const topicNames=Object.keys(topics)
 const title=name=>'## '+name+'\n'+topics[name]
-export const reference='Vormo '+version+' language reference. Topics: '+topicNames.join(', ')+'.\n\n'+topicNames.map(title).join('\n\n')
+// An agent reads the first part for every model, and one of the other topics when the task needs it.
+const more={solids:'cuts, joins, fillets and chamfers',forms:'sweeps, lofts, curved panels and curves',organic:'characters, soft shapes and sculpting',textures:'images, patterns, labels and unwrapping',motion:'joints, skins, clips, inverse kinematics and clearance proofs',
+ world:'terrain, roads, forests, cities and any large number of copies',manufacture:'STEP, 3MF, STL, drawings, fits and 3D printing',appearance:'lights, cameras, finishes and realistic pictures'}
+const core=topicNames.filter(name=>!Object.hasOwn(more,name)),intro='Vormo '+version+' language reference.'
+export const reference=intro+' This is the core. Read more with vormo spec TOPIC (or vormo_spec with a topic), or everything with vormo spec all:\n'+Object.entries(more).map(([name,text])=>'- '+name+': '+text).join('\n')+'\n\n'+core.map(title).join('\n\n')
+const everything=intro+' Topics: '+topicNames.join(', ')+'.\n\n'+topicNames.map(title).join('\n\n')
 export function specification(topic){
  if(topic===undefined)return reference
- if(!Object.hasOwn(topics,topic))throw Error('Unknown topic '+topic+'. Choose '+topicNames.join(', '))
+ if(topic==='all')return everything
+ if(!Object.hasOwn(topics,topic))throw Error('Unknown topic '+topic+'. Choose all, '+topicNames.join(', '))
  return title(topic)
 }

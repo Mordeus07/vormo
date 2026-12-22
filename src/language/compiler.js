@@ -16,7 +16,7 @@ import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','subtract','union','intersect','fillet','chamfer',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','subtract','union','intersect','fillet','chamfer',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -47,7 +47,7 @@ export class Compiler{
   this.errors=makeErrorList();this.scene=empty('Vormo model')
   this.materials=new Map();this.defs=new Map();this.params=new Map();this.checks=[];this.warnings=[]
   // ids maps every generated ID to a part or a group. order lists parts as they were made.
-  this.groups=[];this.boundsOf=boundsOf;this.exact=new Map();this.grids=new Map()
+  this.groups=[];this.boundsOf=boundsOf;this.prototypes=new Map();this.libraryMaterials=new Set();this.copySets=[];this.exact=new Map();this.grids=new Map()
   this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
   this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
@@ -72,7 +72,7 @@ export class Compiler{
   for(const row of rows){
    const s=new Statement(this,row,scope)
    try{
-    if(++this.steps>18000||scope.depth>16){
+    if(++this.steps>(scope.editing?.mode==='place'?1500000:18000)||scope.depth>16){
      const {report}=this.caught(()=>s.failHead('LIMIT','Expansion budget exceeded','Reduce repeat counts or remove recursive definitions.'))
      throw Object.assign(new Diagnostic(report.code,report.line,report.column,report.message,report.hint),{fatal:true})
     }
@@ -134,7 +134,7 @@ export class Compiler{
  newId(s){
   const id=s.scope.prefix+s.declare()+s.scope.suffix
   if(this.ids.has(id))s.failHead('DUPLICATE','Duplicate part '+id,'Change the name or instance prefix.')
-  if(this.order.length>=1600)s.failHead('LIMIT','Too many parts','Use fewer than 1601 parts.')
+  if(this.order.length>=6000)s.failHead('LIMIT','Too many parts','Use at most 6000 parts. Repeat a part with place or scatter instead of building it again.')
   return id
  }
  addPart(s,node,v){
@@ -224,6 +224,7 @@ export class Compiler{
   const {scene,consumed,errors}=this
   scene.nodes=scene.nodes.filter(node=>!consumed.has(node.id))
   if(!scene.nodes.length&&!errors.size)this.guard(()=>problem(null,'EMPTY','No geometry','Declare at least one shape.'))
+  this.finishCopies()
   this.finishMotion()
   this.finishAppearance()
   let summary
@@ -243,6 +244,18 @@ export class Compiler{
   const report=errors.report()
   if(this.warnings.length)report.warnings=this.warnings
   throw new CompileError(report,result)
+ }
+ // Parts that were copied are drawn at every place of a copy, and not where they were built.
+ finishCopies(){
+  for(const node of this.scene.nodes){
+   const part=this.parts.get(node.id),items=this.prototypes.get(node.id)||part.kind==='decal'&&this.prototypes.get(part.on)
+   if(!items)continue
+   if(!this.prototypes.has(node.id))this.prototypes.set(node.id,items)
+   const data=new Float32Array(items.length*10)
+   items.forEach(({at,turn,scale},i)=>data.set([...at,...turn,...scale],10*i))
+   node.copies={count:items.length,data:Buffer.from(data.buffer).toString('base64')}
+   delete node.ground
+  }
  }
  // A decal moves with the part it was pressed onto.
  followTargets(){
@@ -276,7 +289,7 @@ export class Compiler{
   })
   scene.motion={rigs:[...rigs.values()],clips:[...clips.values()],attachments:[...attachments.values()],skins:[...skinBinds.values()]}
  }
- follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch'].includes(this.parts.get(node.id).kind)}
+ follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch','road'].includes(this.parts.get(node.id).kind)}
  finishAppearance(){
   const {scene,consumed,painted,surfaceSettings}=this,variants=new Map()
   for(const {id} of scene.nodes){
@@ -289,18 +302,19 @@ export class Compiler{
   // Texture coordinates come last. Until here vertex numbers match the authored cages.
   for(const node of scene.nodes){
    const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
-   if(this.parts.get(node.id).kind==='decal')continue // Its picture is already in place.
+   if(['decal','terrain'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
    if(atlas)node.uv={atlas:atlas.margin}
    else if(settings.fit&&hasMaps(settings))node.uv={fit:true}
    // Results of cuts and blobs have no direction of their own. They keep the projection from six sides.
    else if(settings.tile)node.uv={tile:settings.tile,...(settings.wrap&&this.follows(node)?{wrap:true}:{})}
   }
-  if(this.configured.size||this.styles.size||this.materialSettings.size)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
+  if(this.configured.size||this.styles.size||this.materialSettings.size||Object.keys(surfaceSettings).length)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
   if(this.images.size)scene.images=Object.fromEntries([...this.images].map(([name,data])=>[name,data.toString('base64')]))
  }
  summarize(model){
   const {rigs,clips,attachments,skinBinds,scene}=this
   const summary={ok:true,model:scene.name,parameters:Object.fromEntries(this.params),parts:scene.nodes.length,triangles:model.summary.triangles,bounds:model.summary.bounds,checks:this.checks.length}
+  if(this.copySets.length)Object.assign(summary,{copies:Object.fromEntries(this.copySets.map(set=>[set.id,set.count])),drawnTriangles:model.summary.drawn})
   if(!scene.motion)return summary
   const total=read=>[...rigs.values()].reduce((sum,rig)=>sum+read(rig),0)
   summary.motion={rigs:rigs.size,joints:total(rig=>rig.joints.length),clips:[...clips.values()].map(({id,rig,duration})=>({id,rig,duration})),attachments:attachments.size,skins:skinBinds.size}

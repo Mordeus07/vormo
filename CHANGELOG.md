@@ -26,6 +26,13 @@
 - `vormo section --at=y=6mm` draws a cut as DXF and SVG with dimensions and hole diameters.
 - `check overhang part atmost 45deg` finds faces that a 3D printer has to support.
 
+### Landscapes and cities
+- `terrain` with hills, mountains, rivers, building sites, erosion and painted covers. `height(land,x,z)` and `slope(land,x,z)` read the ground.
+- `road` follows the ground, also for road markings and water.
+- `place` and `scatter` draw a part or group up to 400,000 times from one stored mesh. The GLB uses EXT_mesh_gpu_instancing.
+- `random(i,j)`, `std/nature`, `std/city`, replaceable library materials.
+- `camera from ... to ...`, `ground none`, mist with `sky ... air 1500m`, and `build --lod`.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

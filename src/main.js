@@ -4,6 +4,7 @@ import {isMainThread} from 'node:worker_threads'
 import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
+import {simplifyFar} from './lod.js'
 import {compile,CompileError} from './language/compiler.js'
 import {reference,specification} from './language/reference.js'
 import version from 'vormo-version'
@@ -36,7 +37,7 @@ Options
  --out=folder          where build and render write, default beside the source
  --photo               trace light rays for a realistic picture   --samples=n  rays per pixel
  --quality=draft|standard|final   --view=perspective|front|side|top   --flat
- --look=studio|daylight|dusk|neon   --lights
+ --look=studio|daylight|dusk|neon   --lights   --lod also build lighter files for distant views
  --camera=azimuth,elevation       direction in degrees, 0 looks at the front
  --focus=part,group               fill the frame with these parts
  --clip=name --time=seconds       pose of the image
@@ -204,11 +205,12 @@ async function cli(){
  }
  if(!verb||[verb,input,...args].includes('--help'))return console.log(usage)
  if(!input||!['check','build','inspect','render','topology','export','section'].includes(verb))throw Error(usage)
- let cutAt='z=0',formats=['step'],real=false,samples,quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
+ let cutAt='z=0',formats=['step'],real=false,samples,quality='standard',look,flatMode=false,lights=false,lod=false,vertex,face,clip,time
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,camera,focus,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
+  else if(arg==='--lod')lod=true
   else if(arg.startsWith('--quality='))quality=arg.slice(10)
   else if(arg==='--photo')real=true
   else if(arg.startsWith('--at='))cutAt=arg.slice(5)
@@ -268,6 +270,10 @@ async function cli(){
   if(verb==='build'){
    const bin=finishGLB(await glb(r.scene),r.scene,r.stage,lights)
    files.push([base+'.scene.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
+   if(lod)for(const [level,far,tolerance] of [[1,'low',.004],[2,'far',.02]]){
+    const light=simplifyFar(compile(fs.readFileSync(input,'utf8'),set,{audit:false,far,...fileAccess(input,root)}),tolerance),data=finishGLB(await glb(light.scene),light.scene,light.stage,lights)
+    files.push([base+'.lod'+level+'.glb',data]);(out.lod??=[]).push({level,triangles:build(light.scene).summary.triangles})
+   }
    const modeled=r.scene.nodes.filter(n=>r.editable.has(n.id)).map(n=>[n.id,r.editable.get(n.id)])
    if(modeled.length){
     files.push([base+'.obj',objFile(modeled)],[base+'.topology.json',JSON.stringify({units:'m',meshes:modeled.map(([id,mesh])=>({id,...mesh}))})+'\n'])

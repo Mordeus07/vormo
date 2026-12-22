@@ -219,6 +219,16 @@ function openForm(rings,{thickness=0,normal=false,breaks=[]}={}){
  }
  return builder.build()
 }
+// Strips of road or ribbon, each a grid of points, joined into one mesh with the same thickness downward.
+export function makeRibbon(strips,thickness){
+ const out={position:[],normal:[],uv:[],index:[]}
+ for(const rings of strips){
+  const mesh=openForm(rings,{thickness}),first=out.position.length/3
+  for(const key of ['position','normal','uv'])for(const x of mesh[key])out[key].push(x)
+  for(const i of mesh.index)out.index.push(i+first)
+ }
+ return out
+}
 function boundaries(rings,open,closedVolume=false){
  const edges={start:rings[0],end:rings.at(-1)}
  const adjacent={start:rings[1],end:rings.at(-2)}

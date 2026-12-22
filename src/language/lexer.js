@@ -1,6 +1,6 @@
 import {problem} from './diagnostics.js'
 
-const blockCommands=new Set(['repeat','def','group','if','mesh','brushes','rig','skin','clip','correct','blob'])
+const blockCommands=new Set(['repeat','def','group','if','mesh','brushes','rig','skin','clip','correct','blob','terrain','place'])
 const pattern=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|m|deg)?(?![a-zA-Z0-9_])|[a-zA-Z][a-zA-Z0-9_]*|==|!=|<=|>=|[+\-*/%=<>(){},.\[\]?:]/y
 
 // Turn source text into nested rows of tokens. `errors` receives problems that affect one line only.

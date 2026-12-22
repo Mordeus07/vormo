@@ -1,6 +1,7 @@
 // A tree of boxes over triangles, split by surface area. Everything lives in flat arrays that threads can share.
 const bins=16
 export function buildTree(tri){
+ if(!tri.length)return {bounds:Float32Array.from([1,1,1,-1,-1,-1]),links:Int32Array.from([0,1]),order:new Uint32Array(0)}
  const count=tri.length/9,order=new Uint32Array(count),lo=new Float32Array(3*count),hi=new Float32Array(3*count)
  for(let i=0;i<count;i++){
   order[i]=i

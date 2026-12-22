@@ -170,7 +170,7 @@ async function main(){
  await initializeBooleans()
  const sections={recovery,units,logic,groups,outlines,contact,review,mechanisms,files}
  for(const [name,run] of Object.entries(sections))try{run()}catch(error){error.message='['+name+'] '+error.message;throw error}
- assert.ok(specification().length<16000)
+ assert.ok(specification().length<9000&&specification("all").length<34000)
  console.log(JSON.stringify({passed:true,sections:Object.keys(sections)},null,2))
 }
 main().catch(error=>{console.error(error.report||error);process.exitCode=1})

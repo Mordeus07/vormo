@@ -9,7 +9,7 @@ Deliver the `.vo3` source and the files the user asked for. The [compiler](scrip
 
 ## Read the syntax
 
-Run `vormo spec basics`, `vormo spec shapes`, `vormo spec logic`, `vormo spec groups` and `vormo spec checks` before the first model of a session. Read other topics when the brief needs them:
+Run `vormo spec` before the first model of a session. It prints the core of the language. Read another topic with `vormo spec TOPIC` when the brief needs it:
 
 | The brief needs | Topic |
 | --- | --- |
@@ -17,8 +17,10 @@ Run `vormo spec basics`, `vormo spec shapes`, `vormo spec logic`, `vormo spec gr
 | Curved panels, rails, hulls | `forms` |
 | Animals, characters, soft or hand-shaped parts | `organic` |
 | Hinges, drawers, arms, walking, any clip | `motion` |
-| Pictures, wood boards, labels, painting | `textures` |
-| Light, camera, finishes | `appearance` |
+| Pictures, patterns, wood boards, labels, painting | `textures` |
+| Terrain, roads, forests, cities, anything repeated more than 30 times | `world` |
+| STEP, 3D printing, laser cutting, fits | `manufacture` |
+| Light, camera, finishes, glass, realistic pictures | `appearance` |
 
 ## Work in rounds
 

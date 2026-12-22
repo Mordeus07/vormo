@@ -33,6 +33,18 @@ function textureDensity({pos,uv,index,N}){
  }
  return solid?Math.sqrt(flat/solid):0
 }
+// Matrices of all copies in the scaled scene, 12 numbers each, with a sphere around each copy.
+function placements(object,center,scale){
+ object.geometry.computeBoundingSphere()
+ const {center:middle,radius}=object.geometry.boundingSphere,count=object.count,rows=new Float32Array(12*count),balls=new Float32Array(4*count),matrix=new T.Matrix4(),p=vec()
+ for(let i=0;i<count;i++){
+  object.getMatrixAt(i,matrix)
+  const e=matrix.elements,grow=Math.max(Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),Math.hypot(e[8],e[9],e[10]))
+  for(let r=0;r<3;r++)for(let k=0;k<4;k++)rows[12*i+4*r+k]=scale*(e[4*k+r]-(k===3?center.getComponent(r):0))
+  p.copy(middle).applyMatrix4(matrix).sub(center).multiplyScalar(scale).toArray(balls,4*i);balls[4*i+3]=radius*grow*scale
+ }
+ return {count,rows,balls}
+}
 function meshData(scene,pose){
  const m=build(scene)
  let runtime
@@ -43,7 +55,7 @@ function meshData(scene,pose){
    runtime.pose(pose.clip,pose.time)
    runtime.bakeSkinned()
   }
-  const b=pose?new T.Box3().setFromObject(m.root,true):m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
+  const b=pose&&!scene.nodes.some(n=>n.copies)?new T.Box3().setFromObject(m.root,true):m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
   if(!Number.isFinite(scale))throw Error('No measurable geometry')
   const list=[],surfaces=[]
   m.root.traverse(o=>{
@@ -52,8 +64,11 @@ function meshData(scene,pose){
    const index=o.geometry.index?.array||null,N=p.count
    let pos=new Float32Array(3*N),normal=new Float32Array(3*N)
    const nm=new T.Matrix3().getNormalMatrix(o.matrixWorld),v=vec()
+   const copies=o.isInstancedMesh?placements(o,c,scale):null
    for(let i=0;i<N;i++){
-    v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(c).multiplyScalar(scale).toArray(pos,i*3)
+    // A copied mesh keeps its own coordinates. Each copy is placed while it is drawn.
+    if(copies)v.fromBufferAttribute(p,i).toArray(pos,i*3)
+    else v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(c).multiplyScalar(scale).toArray(pos,i*3)
     v.fromBufferAttribute(n,i).applyNormalMatrix(nm).toArray(normal,i*3)
    }
    const mtl=o.material,style=scene.presentation?.finishes?.[o.name],id=surfaces.length
@@ -62,7 +77,7 @@ function meshData(scene,pose){
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
     ...readMaps(settings,scene.images),clear:settings.clear??physical[style]?.clear??0,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
-   list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.vormoDoubleSided,screen:new Float32Array(3*N)})
+   list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.vormoDoubleSided,screen:new Float32Array(3*N),copies})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
  }finally{runtime?.dispose();m.dispose()}
@@ -70,7 +85,15 @@ function meshData(scene,pose){
 // An orthographic camera and the shadow cameras use the exact same vertex transforms.
 function project(list,b){
  let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
- for(let {pos,screen:s} of list){
+ for(let {pos,screen:s,copies} of list){
+  if(copies){
+   const {count,balls}=copies
+   for(let i=0;i<count;i++){
+    const x=balls[4*i],y=balls[4*i+1],z=balls[4*i+2],r=balls[4*i+3],u=x*b.x.x+y*b.x.y+z*b.x.z,v=x*b.y.x+y*b.y.y+z*b.y.z
+    if(u-r<left)left=u-r;if(u+r>right)right=u+r;if(v-r<bottom)bottom=v-r;if(v+r>top)top=v+r
+   }
+   continue
+  }
   for(let i=0;i<s.length;i+=3){
    let x=pos[i],y=pos[i+1],z=pos[i+2],u=x*b.x.x+y*b.x.y+z*b.x.z,v=x*b.y.x+y*b.y.y+z*b.y.z
    s[i]=u;s[i+1]=v;s[i+2]=x*b.z.x+y*b.z.y+z*b.z.z
@@ -79,8 +102,36 @@ function project(list,b){
  }
  return {left,right,top,bottom}
 }
-function raster(list,w,h,ox,oy,k,depth,buf,surfaces){
+// Draw every copy of a mesh. Copies outside the picture are skipped, and tiny ones become a single dot.
+function rasterCopies(item,basis,w,h,ox,oy,k,depth,buf,surfaces){
+ const {copies:{count,rows,balls},pos,normal,N,id}=item,placed={...item,copies:null,pos:item.placedPos??=new Float32Array(3*N),normal:item.placedNormal??=new Float32Array(3*N)},{x:bx,y:by,z:bz}=basis
+ for(let i=0;i<count;i++){
+  const o=12*i,cx=balls[4*i],cy=balls[4*i+1],cz=balls[4*i+2],r=balls[4*i+3]*k,u=ox+k*(cx*bx.x+cy*bx.y+cz*bx.z),v=oy-k*(cx*by.x+cy*by.y+cz*by.z)
+  if(u+r<0||u-r>=w||v+r<0||v-r>=h)continue
+  if(r<.6){
+   const px=Math.round(u),py=Math.round(v),z=cx*bz.x+cy*bz.y+cz*bz.z,at=py*w+px
+   if(px>=0&&px<w&&py>=0&&py<h&&z>depth[at]){depth[at]=z;if(buf){buf.id[at]=id;buf.nx[at]=0;buf.ny[at]=1;buf.nz[at]=0}}
+   continue
+  }
+  const [a,b,c,d,e,f,g,q,l,m,n,t]=rows.subarray(o,o+12),P=placed.pos,M=placed.normal,s=placed.screen
+  for(let j=0;j<3*N;j+=3){
+   const x=pos[j],y=pos[j+1],z=pos[j+2],X=a*x+b*y+c*z+d,Y=e*x+f*y+g*z+q,Z=l*x+m*y+n*z+t
+   P[j]=X;P[j+1]=Y;P[j+2]=Z;s[j]=X*bx.x+Y*bx.y+Z*bx.z;s[j+1]=X*by.x+Y*by.y+Z*by.z;s[j+2]=X*bz.x+Y*bz.y+Z*bz.z
+  }
+  if(buf){
+   // Normals turn with the copy and lean against its stretching.
+   const sx=1/(a*a+e*e+l*l),sy=1/(b*b+f*f+m*m),sz=1/(c*c+g*g+n*n)
+   for(let j=0;j<3*N;j+=3){const x=normal[j]*sx,y=normal[j+1]*sy,z=normal[j+2]*sz;M[j]=a*x+b*y+c*z;M[j+1]=e*x+f*y+g*z;M[j+2]=l*x+m*y+n*z}
+  }
+  rasterMeshes([placed],w,h,ox,oy,k,depth,buf,surfaces)
+ }
+}
+function raster(list,w,h,ox,oy,k,depth,buf,surfaces,basis){
  depth.fill(-Infinity)
+ rasterMeshes(list.filter(item=>!item.copies),w,h,ox,oy,k,depth,buf,surfaces)
+ for(const item of list)if(item.copies)rasterCopies(item,basis,w,h,ox,oy,k,depth,buf,surfaces)
+}
+function rasterMeshes(list,w,h,ox,oy,k,depth,buf,surfaces){
  for(const {screen:s,pos,index,N,normal:n,uv,id,doubleSided} of list){
   const cut=surfaces?.[id].cut
   for(let i=0;i<s.length;i+=3){s[i]=ox+k*s[i];s[i+1]=oy-k*s[i+1]}
@@ -143,7 +194,7 @@ function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null){
  const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
  const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
  g.k=k
- raster(drawn||list,w,h,ox,oy,k,g.depth,g,surfaces)
+ raster(drawn||list,w,h,ox,oy,k,g.depth,g,surfaces,cam)
  g.ox=ox;g.oy=oy
  // Extend projection rays to a matte studio floor and fading horizon.
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -212,7 +263,7 @@ function visibility(list,g,l,mode,samples,res){
   let theta=s*2.399963,radius=samples===1?0:l.size*Math.sqrt((s+.5)/samples)
   const n=l.dir.clone().addScaledVector(base.x,Math.cos(theta)*radius).addScaledVector(base.y,Math.sin(theta)*radius).normalize()
   const b=basis(n),p=b.x,q=b.y
-  project(list,b);raster(list,res,res,half,half,k,map,null)
+  project(list,b);raster(list,res,res,half,half,k,map,null,null,b)
   for(let i=0;i<vis.length;i++){
    if(id[i]===-2){vis[i]=1;continue}
    let ax=x[i],ay=y[i],az=z[i]
@@ -372,7 +423,7 @@ function shade(g,surfaces,stage,lights){
 function glaze(list,surfaces,g,cam,stage,lights,pixels){
  const {w,h,k,ox,oy}=g,front={depth:new Float32Array(w*h),id:new Int16Array(w*h).fill(-1)}
  for(const s of ['nx','ny','nz','tx','ty','tz','hand','u','v'])front[s]=new Float32Array(w*h)
- project(list,cam);raster(list,w,h,ox,oy,k,front.depth,front,surfaces)
+ project(list,cam);raster(list,w,h,ox,oy,k,front.depth,front,surfaces,cam)
  const V=cam.z,exposure=2**stage.exposure
  for(let i=0;i<w*h;i++){
   if(front.id[i]<0||front.depth[i]<=g.depth[i])continue

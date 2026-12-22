@@ -34,7 +34,8 @@ export function decodeHDR(data){
 
 // The clear sky of Preetham, Shirley and Smits (1999) for a direction toward the sun and a turbidity (haze).
 // Values are scaled so that the open sky gives about the light level of the studio.
-export function makeSky(sun,haze,width=512,height=256){
+// Below the horizon the picture fades out, or stays misty when there is no floor to cover it.
+export function makeSky(sun,haze,{width=512,height=256,misty=false}={}){
  const T=haze,angle=Math.acos(Math.max(-1,Math.min(1,sun[1]))),rgb=new Float32Array(width*height*3)
  const zenithY=Math.max(.05,(4.0453*T-4.971)*Math.tan((4/9-T/120)*(Math.PI-2*angle))-.2155*T+2.4192)
  const cubic=(a,b)=>[0,1,2].reduce((sum,i)=>sum+T**(2-i)*(a[i][0]*angle**3+a[i][1]*angle**2+a[i][2]*angle+a[i][3]),0)*b
@@ -52,7 +53,7 @@ export function makeSky(sun,haze,width=512,height=256){
    const phi=(i+.5)/width*2*Math.PI-Math.PI,dx=Math.sin(phi)*flat,dz=Math.cos(phi)*flat
    const cosGamma=Math.max(-1,Math.min(1,dx*sun[0]+y*sun[1]+dz*sun[2])),gamma=Math.acos(cosGamma)
    const Y=zenithY*shape(shapes[0],y,gamma,cosGamma)/base[0],x=zx*shape(shapes[1],y,gamma,cosGamma)/base[1],v=zy*shape(shapes[2],y,gamma,cosGamma)/base[2]
-   const X=x/v*Y,Z=(1-x-v)/v*Y,o=3*(j*width+i),dim=theta>Math.PI/2?Math.max(0,1-(theta-Math.PI/2)*4):1
+   const X=x/v*Y,Z=(1-x-v)/v*Y,o=3*(j*width+i),dim=theta>Math.PI/2?misty?1-.35*Math.min(1,(theta-Math.PI/2)*2):Math.max(0,1-(theta-Math.PI/2)*4):1
    rgb[o]=Math.max(0,3.2406*X-1.5372*Y-.4986*Z)*.055*dim;rgb[o+1]=Math.max(0,-.9689*X+1.8758*Y+.0415*Z)*.055*dim;rgb[o+2]=Math.max(0,.0557*X-.204*Y+1.057*Z)*.055*dim
   }
  }

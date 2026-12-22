@@ -1,0 +1,37 @@
+// Trees, bushes and rocks for landscapes. Every definition stands at the origin and is light enough for thousands of copies.
+
+// Replace a material such as std_leaves by declaring it again in your own file.
+mat std_bark #5d4433 metal 0 rough .95
+mat std_needles #2c4a2c metal 0 rough .95
+mat std_leaves #4f7032 metal 0 rough .9
+mat std_grass #6d8a3f metal 0 rough .95
+mat std_stone #8b867c metal 0 rough .95
+
+// Conifer with skirts of needles. tall is the full height.
+def pine(tall) {
+ cylinder trunk (tall*.022,tall*.3) std_bark at (0,tall*.15,0) detail low
+ lathe needles [(0,tall*.16),[(tall*(.2-.045*i)*.98,tall*(.16+.2*i)),(tall*(.075-.012*i),tall*(.38+.2*i))] for i in 3,(tall*.09,tall*.74),(0,tall)] std_needles detail low
+}
+// Broad tree with a crown of overlapping clouds of leaves.
+def tree(tall) {
+ cylinder trunk (tall*.03,tall*.5) std_bark at (0,tall*.25,0) detail low
+ repeat i in 5 {
+  let a = i*72+20
+  let r = i == 4 ? 0 : tall*.16
+  sphere leaves (tall*(.17+.05*random(i,3))) std_leaves at (r*cos(a),tall*(i == 4 ? .82 : .6+.08*random(i,5)),r*sin(a)) detail low
+ }
+ allow overlap [leaves_*]
+}
+def bush(size) {
+ repeat i in 3 {
+  sphere leaves (size*(.32+.1*random(i,1))) std_leaves at (size*.3*cos(i*120),size*.25,size*.3*sin(i*120)) detail low
+ }
+ allow overlap [leaves_*]
+}
+// Tuft of grass made of crossed blades.
+def grass(tall) {
+ extrude blades (tall*.02) [(-tall*.35,0),(-tall*.2,0),(-tall*.32,tall*.8),(-tall*.12,0),(0,0),(tall*.02,tall),(tall*.12,0),(tall*.22,0),(tall*.36,tall*.7),(tall*.32,0)] std_grass detail low
+}
+def rock(size) {
+ ellipsoid stone (size,size*.7,size*.8) std_stone at (0,size*.2,0) turn (12,30,8) detail low
+}

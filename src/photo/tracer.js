@@ -48,9 +48,9 @@ function dielectric(cos,eta){
 }
 
 export function makeTracer(scene){
- const {tri,nor,uv,mat,bounds,links,materials,textures,lights,env,emitters,floor,backdrop,table,limit=Infinity,maxDepth=12}=scene
- const sampler=makeSampler(),{pair}=sampler,stack=new Int32Array(128),hasTriangles=mat.length>0
- let hitT=0,hitTri=-1,hitU=0,hitV=0
+ const {tri,nor,uv,mat,bounds,links,materials,textures,lights,env,emitters,floor,backdrop,table,copies,air=0,limit=Infinity,maxDepth=12}=scene
+ const sampler=makeSampler(),{pair}=sampler,stack=new Int32Array(128),hasTriangles=links.length>0&&bounds[0]<=bounds[3]
+ let hitCopy=-1,hitT=0,hitTri=-1,hitU=0,hitV=0
 
  // --- Rays --------------------------------------------------------------------
  function opaqueAt(t,u,v){
@@ -62,10 +62,40 @@ export function makeTracer(scene){
  }
  // With `any` the search stops at the first triangle closer than `far`.
  function cast(ox,oy,oz,dx,dy,dz,far,any){
-  hitT=far;hitTri=-1
-  if(!hasTriangles)return false
+  hitT=far;hitTri=-1;hitCopy=-1
+  if(hasTriangles&&descend(0,0,ox,oy,oz,dx,dy,dz,any)&&any)return true
+  if(copies){
+   // A tree over the boxes of all copies. Inside a copy the ray moves into the coordinates of its mesh.
+   const {bounds:b,links:l,roots,inverse}=copies,ix=1/dx,iy=1/dy,iz=1/dz
+   let top=0,node=0
+   for(;;){
+    const x0=(b[6*node]-ox)*ix,x1=(b[6*node+3]-ox)*ix,y0=(b[6*node+1]-oy)*iy,y1=(b[6*node+4]-oy)*iy,z0=(b[6*node+2]-oz)*iz,z1=(b[6*node+5]-oz)*iz
+    const n=Math.max(Math.min(x0,x1),Math.min(y0,y1),Math.min(z0,z1),0),f=Math.min(Math.max(x0,x1),Math.max(y0,y1),Math.max(z0,z1),hitT)
+    if(n<=f*1.0000004){
+     const count=l[2*node+1],first=l[2*node]
+     if(!count){
+      // Follow the ray: the child that lies toward its start comes first.
+      const a=6*first,c=a+6,ahead=(b[a]+b[a+3]-b[c]-b[c+3])*dx+(b[a+1]+b[a+4]-b[c+1]-b[c+4])*dy+(b[a+2]+b[a+5]-b[c+2]-b[c+5])*dz>0
+      if(ahead){stack[top++]=first;node=first+1}else{stack[top++]=first+1;node=first}
+      continue
+     }
+     for(let i=first;i<first+count;i++){
+      const o=12*i,before=hitTri
+      hitTri=-1
+      const found=descend(roots[i],top,inverse[o]*ox+inverse[o+1]*oy+inverse[o+2]*oz+inverse[o+3],inverse[o+4]*ox+inverse[o+5]*oy+inverse[o+6]*oz+inverse[o+7],inverse[o+8]*ox+inverse[o+9]*oy+inverse[o+10]*oz+inverse[o+11],
+       inverse[o]*dx+inverse[o+1]*dy+inverse[o+2]*dz,inverse[o+4]*dx+inverse[o+5]*dy+inverse[o+6]*dz,inverse[o+8]*dx+inverse[o+9]*dy+inverse[o+10]*dz,any)
+      if(found){hitCopy=i;if(any)return true}else hitTri=before
+     }
+    }
+    if(!top)break
+    node=stack[--top]
+   }
+  }
+  return hitTri>=0
+ }
+ function descend(root,base,ox,oy,oz,dx,dy,dz,any){
   const ix=1/dx,iy=1/dy,iz=1/dz
-  let top=0,node=0
+  let top=base,node=root
   for(;;){
    const count=links[2*node+1],first=links[2*node]
    if(count){
@@ -95,11 +125,27 @@ export function makeTracer(scene){
     if(left){node=first;continue}
     if(right){node=first+1;continue}
    }
-   if(!top)return hitTri>=0
+   if(top===base)return hitTri>=0
    node=stack[--top]
   }
  }
  const blocked=(ox,oy,oz,dx,dy,dz,far)=>floor&&dy<0&&(floor.y-oy)/dy>near&&(floor.y-oy)/dy<far||cast(ox,oy,oz,dx,dy,dz,far,true)
+
+ // Edges and shading normal of the triangle that was hit, in the scene.
+ let ex=0,ey=0,ez=0,hx=0,hy=0,hz=0
+ function readHit(){
+  const o=9*hitTri,w=1-hitU-hitV
+  ex=tri[o+3]-tri[o];ey=tri[o+4]-tri[o+1];ez=tri[o+5]-tri[o+2];hx=tri[o+6]-tri[o];hy=tri[o+7]-tri[o+1];hz=tri[o+8]-tri[o+2]
+  nx=w*nor[o]+hitU*nor[o+3]+hitV*nor[o+6];ny=w*nor[o+1]+hitU*nor[o+4]+hitV*nor[o+7];nz=w*nor[o+2]+hitU*nor[o+5]+hitV*nor[o+8]
+  if(hitCopy>=0){
+   const m=copies.matrices,k=12*hitCopy,a=m[k],b=m[k+1],c=m[k+2],d=m[k+4],e=m[k+5],f=m[k+6],g=m[k+8],h=m[k+9],i=m[k+10]
+   let x=ex,y=ey,z=ez;ex=a*x+b*y+c*z;ey=d*x+e*y+f*z;ez=g*x+h*y+i*z
+   x=hx;y=hy;z=hz;hx=a*x+b*y+c*z;hy=d*x+e*y+f*z;hz=g*x+h*y+i*z
+   x=nx/(a*a+d*d+g*g);y=ny/(b*b+e*e+h*h);z=nz/(c*c+f*f+i*i);nx=a*x+b*y+c*z;ny=d*x+e*y+f*z;nz=g*x+h*y+i*z
+  }
+  gx=ey*hz-ez*hy;gy=ez*hx-ex*hz;gz=ex*hy-ey*hx
+  const n=1/Math.hypot(gx,gy,gz);gx*=n;gy*=n;gz*=n
+ }
 
  // --- Lights --------------------------------------------------------------------
  const sky=new Float64Array(3)
@@ -280,6 +326,10 @@ export function makeTracer(scene){
     const {absorb}=materials[media[inside-1]]
     if(absorb){tr*=Math.exp(-absorb[0]*t);tg*=Math.exp(-absorb[1]*t);tb*=Math.exp(-absorb[2]*t)}
    }
+   if(air&&step===0){
+    // Mist between the camera and a distant surface takes on the color of the sky near the horizon.
+    const clear=Math.exp(-t/air);lookUp(dx,Math.max(.03,dy),dz);add(0,sky[0]*(1-clear),sky[1]*(1-clear),sky[2]*(1-clear));tr*=clear;tg*=clear;tb*=clear
+   }
    if(onFloor){
     material=floor.material;gx=nx=0;gy=ny=1;gz=nz=0;front=true
     if(backdrop){
@@ -287,20 +337,17 @@ export function makeTracer(scene){
      if(fade>0){backdropAt(0);add(depth,tr*sky[0]*fade,tg*sky[1]*fade,tb*sky[2]*fade);tr*=1-fade;tg*=1-fade;tb*=1-fade;if(fade>=.999){if(!seen)out.ar=backdrop[0],out.ag=backdrop[1],out.ab=backdrop[2];break}}
     }
    }else{
-    const i=hitTri,o=9*i,w=1-hitU-hitV;u=hitU;v=hitV
-    material=materials[mat[i]]
-    const ax=tri[o+3]-tri[o],ay=tri[o+4]-tri[o+1],az=tri[o+5]-tri[o+2],cx=tri[o+6]-tri[o],cy=tri[o+7]-tri[o+1],cz=tri[o+8]-tri[o+2]
-    gx=ay*cz-az*cy;gy=az*cx-ax*cz;gz=ax*cy-ay*cx
-    let n=1/Math.hypot(gx,gy,gz);gx*=n;gy*=n;gz*=n
+    const i=hitTri,w=1-hitU-hitV;u=hitU;v=hitV
+    material=materials[mat[i]];readHit()
+    const ax=ex,ay=ey,az=ez,cx=hx,cy=hy,cz=hz
     front=gx*dx+gy*dy+gz*dz<0
-    nx=w*nor[o]+u*nor[o+3]+v*nor[o+6];ny=w*nor[o+1]+u*nor[o+4]+v*nor[o+7];nz=w*nor[o+2]+u*nor[o+5]+v*nor[o+8]
-    n=1/(Math.hypot(nx,ny,nz)||1);nx*=n;ny*=n;nz*=n
+    const n=1/(Math.hypot(nx,ny,nz)||1);nx*=n;ny*=n;nz*=n
     if(!front){gx=-gx;gy=-gy;gz=-gz;nx=-nx;ny=-ny;nz=-nz}
     // A smooth normal can point away from the ray near an edge. Use the face there.
     if(!(-(nx*dx+ny*dy+nz*dz)>.01)||nx*gx+ny*gy+nz*gz<.05){nx=gx;ny=gy;nz=gz}
     if(material.glow>0&&(front||material.double||!material.closed)){
      let k=1
-     if(!sharp){const p=glowDensity(i,dx,dy,dz,t);k=bsdf*bsdf/(bsdf*bsdf+p*p)}
+     if(!sharp&&hitCopy<0){const p=glowDensity(i,dx,dy,dz,t);k=bsdf*bsdf/(bsdf*bsdf+p*p)}
      add(depth,tr*material.color[0]*material.glow*k,tg*material.color[1]*material.glow*k,tb*material.color[2]*material.glow*k)
     }
     if(material.mapped){
@@ -434,12 +481,9 @@ export function makeTracer(scene){
    if(hit){
     const p=pr*e0+pg*e1+pb*e2
     wr*=e0/p;wg*=e1/p;wb*=e2/p
-    const o=9*hitTri,ax=tri[o+3]-tri[o],ay=tri[o+4]-tri[o+1],az=tri[o+5]-tri[o+2],cx=tri[o+6]-tri[o],cy=tri[o+7]-tri[o+1],cz=tri[o+8]-tri[o+2],w=1-hitU-hitV
-    gx=ay*cz-az*cy;gy=az*cx-ax*cz;gz=ax*cy-ay*cx
-    let n=1/Math.hypot(gx,gy,gz);gx*=n;gy*=n;gz*=n
+    readHit()
     if(gx*dx+gy*dy+gz*dz<0){gx=-gx;gy=-gy;gz=-gz}
-    nx=w*nor[o]+hitU*nor[o+3]+hitV*nor[o+6];ny=w*nor[o+1]+hitU*nor[o+4]+hitV*nor[o+7];nz=w*nor[o+2]+hitU*nor[o+5]+hitV*nor[o+8]
-    n=nx*gx+ny*gy+nz*gz
+    let n=nx*gx+ny*gy+nz*gz
     if(n<.05){nx=gx;ny=gy;nz=gz}else{n=1/Math.hypot(nx,ny,nz);nx*=n;ny*=n;nz*=n}
     walk[0]=x;walk[1]=y;walk[2]=q;walk[3]=wr;walk[4]=wg;walk[5]=wb
     return true

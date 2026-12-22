@@ -15,6 +15,7 @@ export const cadFormats=['step','3mf','stl']
 function solidsOf(result){
  const model=build({...empty(),nodes:result.scene.nodes.map(({uv,...node})=>node)}),list=[],p=new Vector3()
  try{
+  if(result.scene.nodes.some(node=>node.copies))throw new CadError('Copies from place and scatter cannot be exported for manufacturing',{hint:'Export a single source part, or build the parts with repeat.'})
   for(const node of result.scene.nodes){
    const part=result.parts.get(node.id)
    if(part.kind==='decal')continue

@@ -4,7 +4,7 @@ import {readEnvironment,readImage} from '../images.js'
 import {patterns} from '../../maps.js'
 import {UnwrapError} from '../../uv.js'
 
-export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow','sky','environment']
+export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','sky','environment']
 
 function once(s,key){
  const {configured}=s.c
@@ -50,8 +50,17 @@ function shadows(s){
 // camera (30,16) lens 50 aperture 2.8 focus label
 function camera(s){
  once(s,'camera')
- const [azimuth,elevation]=s.angles(2),{stage}=s.c
- stage.camera=[range(s,azimuth,-360,360),range(s,elevation,0,90)]
+ const {stage}=s.c
+ if(s.eat('from')){
+  // A camera at a place in the scene, for streets and rooms.
+  const from=s.lengths(3);s.take('to')
+  const to=s.lengths(3),d=from.map((x,i)=>x-to[i]),far=Math.hypot(...d)
+  if(far<1e-6)s.failHead('CAMERA','The camera looks at itself','Give two different points.')
+  stage.eye=[from,to];stage.camera=[Math.atan2(d[0],d[2])*180/Math.PI,Math.max(0,Math.asin(d[1]/far)*180/Math.PI)]
+ }else{
+  const [azimuth,elevation]=s.angles(2)
+  stage.camera=[range(s,azimuth,-360,360),range(s,elevation,0,90)]
+ }
  while(s.peek()){
   const t=s.tok(),key=s.name()
   if(key==='lens'){const q=s.expression();stage.lens=range(s,q.l===1?q.v*1000:q.v,12,600)}
@@ -68,8 +77,14 @@ function sky(s){
  once(s,'sky')
  const [azimuth,elevation]=s.angles(2)
  let haze=2.5
- if(s.eat('haze'))haze=range(s,s.number(),2,10)
- s.c.stage.sky={sun:[range(s,azimuth,-360,360),range(s,elevation,1,90)],haze}
+ let air
+ while(s.peek()){
+  const t=s.tok(),key=s.name()
+  if(key==='haze')haze=range(s,s.number(),2,10)
+  else if(key==='air')air=range(s,s.length(),.1,1e6)
+  else s.fail('LIGHT','Unknown sky option '+key,'Use haze, or air 2000m for mist in the distance.',{},t)
+ }
+ s.c.stage.sky={sun:[range(s,azimuth,-360,360),range(s,elevation,1,90)],haze,...(air?{air}:{})}
 }
 // environment "studio.hdr" turn 90 power 1
 function environment(s){
@@ -85,7 +100,8 @@ function environment(s){
 }
 function ground(s){
  once(s,'ground')
- if(!s.peek().startsWith('#'))s.fail('COLOR','Missing ground color','Use ground #rrggbb.')
+ if(s.eat('none')){s.c.stage.floor=false;return}
+ if(!s.peek().startsWith('#'))s.fail('COLOR','Missing ground color','Use ground #rrggbb, or ground none for a landscape without a studio floor.')
  s.c.stage.ground=s.take().v
 }
 const level=(key,low,high)=>s=>{once(s,key);s.c.stage[key]=range(s,s.number(),low,high)}
@@ -93,7 +109,7 @@ function detail(s){
  const {c}=s
  if(c.density!==undefined||c.scene.nodes.length)s.failHead('DETAIL','Set model detail once, before shapes','Per-shape detail is allowed after dimensions.')
  const density=s.name()
- if(density==='cad'||!Object.hasOwn(detailLevels,density))s.failHead('DETAIL','Unknown detail '+density,'Use low, standard or high.')
+ if(density==='cad'||density==='far'||!Object.hasOwn(detailLevels,density))s.failHead('DETAIL','Unknown detail '+density,'Use low, standard or high.')
  c.density=density
 }
 function budget(s){
@@ -110,7 +126,12 @@ const mapFields=['image','normal','roughness','metalness']
 const materialFields=[...Object.keys(materialRanges),...lengthFields,...mapFields,'tile','fit','wrap']
 const ownDetail=['walnut','oak','brushed','woven','concrete','rubber']
 function material(s){
- const {c}=s,name=s.declare(),values={},settings={},used=new Set()
+ const {c}=s,given=s.peek(),library=Boolean(s.head.file?.startsWith('std/'))
+ // Materials of the built-in libraries can be replaced, before or after the include.
+ if(library&&c.materials.has(given)){s.j=s.tokens.length;return}
+ if(!library&&c.libraryMaterials.delete(given)){c.rootNames.delete(given);s.scope.local.delete(given);c.styles.delete(given);c.materialSettings.delete(given)}
+ if(library)c.libraryMaterials.add(given)
+ const name=s.declare(),values={},settings={},used=new Set()
  if(Object.hasOwn(finishes,s.peek())){
   const style=s.take().v
   ;[values.color,values.metal,values.rough]=finishes[style]

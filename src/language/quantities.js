@@ -35,6 +35,11 @@ export function shared(a,b){
  if(isBare(b)||a.l===b.l&&a.a===b.a)return a
  return null
 }
+function scatterHash(a,b,c){
+ let h=0x9e3779b9
+ for(const x of [a,b,c]){const n=Math.round(x*1e6);h=Math.imul(h^(n|0),0x85ebca6b);h=Math.imul(h^h>>>13^Math.floor(n/4294967296),0xc2b2ae35);h^=h>>>16}
+ return (h>>>0)/4294967296
+}
 const degrees=180/Math.PI
 const same=run=>(...q)=>{
  const unit=q.reduce((a,b)=>a&&shared(a,b))
@@ -49,6 +54,8 @@ export const functions=new Map(Object.entries({
  sqrt:[1,q=>!q.bool&&q.l%2===0&&q.a%2===0&&quantity(Math.sqrt(q.v),q.l/2,q.a/2)],
  hypot:[2,same(Math.hypot)],
  abs:[1,same(Math.abs)],ceil:[1,same(Math.ceil)],floor:[1,same(Math.floor)],round:[1,same(Math.round)],
+ // The same numbers always give the same result, so a model never changes by itself.
+ random:[[1,2,3],(a,b=quantity(0),c=quantity(0))=>[a,b,c].every(q=>!q.bool)&&quantity(scatterHash(a.v,b.v,c.v))],
  min:[2,same(Math.min)],max:[2,same(Math.max)]
 }))
 export function arithmetic(op,a,b){

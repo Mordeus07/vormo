@@ -22,7 +22,9 @@ function shape(s,command){
  else if(command==='sphere')node.size=Array(3).fill(args[0]*2)
  else{node.kind=command==='box'?'box':'sphere';node.size=args}
  if(c.density&&c.density!=='standard')node.detail=c.density
- if(c.options.cad)node.detail='cad'
+ // Exact export and distant versions of a model choose the sampling themselves.
+ const forced=c.options.cad?'cad':c.options.far
+ if(forced)node.detail=forced
  if(c.materials.has(s.peek())){
   const material=s.take().v
   Object.assign(node,c.materials.get(material));c.paint(id,{material})
@@ -30,8 +32,8 @@ function shape(s,command){
  const place=readPlacement(s,(option,t)=>{
   if(option==='detail'){
    const value=s.name()
-   if(value==='cad'||!Object.hasOwn(detailLevels,value))s.fail('DETAIL','Unknown detail '+value,'Use low, standard or high.',{},t)
-   if(c.options.cad)return true
+   if(value==='cad'||value==='far'||!Object.hasOwn(detailLevels,value))s.fail('DETAIL','Unknown detail '+value,'Use low, standard or high.',{},t)
+   if(forced)return true
    if(value==='standard')delete node.detail
    else node.detail=value
   }else if(option==='cap'&&command==='tube')node.cap=true

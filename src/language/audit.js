@@ -8,7 +8,7 @@ const round=x=>Math.round(x*1e7)/1e7
 // Review a finished model for mistakes that nobody wrote a check for. Warnings never stop a build.
 // Every rule here stays silent on parts that are embedded in each other on purpose.
 export function audit(c,summary){
- const {contacts,warnings,allowed}=c,parts=c.scene.nodes.map(node=>c.parts.get(node.id)).filter(part=>part.kind!=='decal'),index=new Map(parts.map((part,i)=>[part.id,i]))
+ const {contacts,warnings,allowed}=c,parts=c.scene.nodes.map(node=>c.parts.get(node.id)).filter(part=>part.kind!=='decal'&&!c.prototypes.has(part.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
  const warn=(code,message,hint,details)=>warnings.push({code,...lineOf(details.parts),message,hint,...details})
  const lineOf=ids=>({line:c.parts.get(ids[0]).line})
  const moving=new Set([...c.attachments.keys(),...c.skinBinds.keys()]),markers=new Set([...c.rigs.values()].flatMap(rig=>(rig.ik||[]).map(chain=>chain.marker).filter(Boolean)))
@@ -96,7 +96,7 @@ export function audit(c,summary){
  const extent=Math.max(...summary.bounds.extent)
  if(extent>50&&c.bareSizes)warn('SCALE','The model is '+Math.round(extent)+' m long and uses sizes without a unit','Bare numbers are metres. Write 200mm or 20cm if that was meant.',{parts:[parts.reduce((a,b)=>Math.max(b.width,b.height,b.depth)>Math.max(a.width,a.height,a.depth)?b:a).id]})
 
- const rank=['FLOATING','HIDDEN','COPIES_OVERLAP','COPLANAR','NO_MATERIAL','SCALE','DECAL']
+ const rank=['FLOATING','HIDDEN','COPIES_OVERLAP','COPLANAR','NO_MATERIAL','SCALE','DECAL','SCATTER']
  warnings.sort((a,b)=>rank.indexOf(a.code)-rank.indexOf(b.code)||a.line-b.line)
  if(warnings.length>limits.listed*2){summary.moreWarnings=warnings.length-limits.listed*2;warnings.length=limits.listed*2}
  if(warnings.length)summary.warnings=warnings

@@ -6,7 +6,7 @@ import {projectUV,unwrap,wrapUV} from './uv.js'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
 // `cad` is used only while a model is converted to exact surfaces.
-export const detailLevels={cad:{circle:96,sphere:[64,32],torus:[32,96],tube:[96,24,8],box:8,bevel:12},low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
+export const detailLevels={far:{circle:6,sphere:[6,4],torus:[4,8],tube:[4,4,1],box:1,bevel:1},cad:{circle:96,sphere:[64,32],torus:[32,96],tube:[96,24,8],box:8,bevel:12},low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const num=(n,a=-1e4,b=1e4)=>Number.isFinite(n)&&n>=a&&n<=b
 const vec=(p,d=3,min)=>Array.isArray(p)&&p.length===d&&p.every(v=>num(v,min))
@@ -16,13 +16,14 @@ export const empty=(name='Untitled')=>({format:'vormo/1',name,units:'m',nodes:[]
 export const defaults={pos:[0,0,0],rot:[0,0,0],scale:[1,1,1],size:[1,1,1],color:'#dbe2ed',metal:.2,rough:.4,glow:0,radius:0}
 export function validate(s){
  check(obj(s)&&s.format==='vormo/1'&&s.units==='m'&&typeof s.name==='string'&&s.name.length<100&&Array.isArray(s.nodes),'Expected a vormo/1 scene in metres')
- check(s.nodes.length<=1600,'Limit 1600 objects')
+ check(s.nodes.length<=6000,'Limit 6000 objects')
  let map=new Map(),cost=0
  for(let n of s.nodes){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided','uv'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided','uv','copies'].includes(key),'unknown field '+key)
+ if('copies'in n)ok(obj(n.copies)&&Number.isInteger(n.copies.count)&&n.copies.count>0&&typeof n.copies.data==='string'&&n.kind!=='group'&&n.parent===undefined,'copies need a count and their placements')
  if('uv'in n)ok(obj(n.uv)&&(num(n.uv.tile,1e-5)||n.uv.fit===true||num(n.uv.atlas,0,64)),'uv needs tile, fit or atlas')
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
  if('doubleSided'in n)ok(n.kind==='mesh'&&typeof n.doubleSided==='boolean','doubleSided is only valid on derived surfaces')
@@ -36,7 +37,7 @@ export function validate(s){
   const data=n.mesh
   ok(obj(data)&&Array.isArray(data.position)&&Array.isArray(data.normal)&&Array.isArray(data.uv)&&Array.isArray(data.index),'invalid derived mesh')
   const count=data.position.length/3
-  ok(Number.isInteger(count)&&count>2&&count<=600000&&data.normal.length===3*count&&data.uv.length===2*count&&data.index.length>0&&data.index.length%3===0&&data.index.length<=600000,'invalid derived mesh dimensions')
+  ok(Number.isInteger(count)&&count>2&&count<=600000&&data.normal.length===3*count&&data.uv.length===2*count&&data.index.length>0&&data.index.length%3===0&&data.index.length<=3000000,'invalid derived mesh dimensions')
   ok(data.position.every(Number.isFinite)&&data.normal.every(Number.isFinite)&&data.uv.every(Number.isFinite)&&data.index.every(i=>Number.isInteger(i)&&i>=0&&i<count),'invalid mesh data')
  }else ok(!('mesh'in n),'mesh data applies only to derived meshes')
  if('parent'in n)ok(typeof n.parent==='string','invalid parent')
@@ -153,9 +154,21 @@ function mapped(n,plain){
  copy.userData={...kept.userData}
  return copy
 }
+// One mesh drawn at many places. Its own position and rotation move into the vertices, so that each copy is a plain placement.
+export function readCopies({count,data}){
+ const bytes=Buffer.from(data,'base64'),values=new Float32Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+count*40))
+ return {count,values}
+}
+function copied(n,geometry,material,shapes){
+ const local=new T.Matrix4().compose(new T.Vector3(...(n.pos||[0,0,0])),new T.Quaternion().setFromEuler(new T.Euler(...(n.rot||[0,0,0]).map(T.MathUtils.degToRad))),new T.Vector3(...(n.scale||[1,1,1])))
+ const own=geometry.clone().applyMatrix4(local),{count,values}=readCopies(n.copies),mesh=new T.InstancedMesh(own,material,count),matrix=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),k=new T.Vector3()
+ shapes.set(n,own)
+ for(let i=0;i<count;i++)mesh.setMatrixAt(i,matrix.compose(p.fromArray(values,10*i),q.fromArray(values,10*i+3),k.fromArray(values,10*i+7)))
+ return mesh
+}
 export function build(s){
  validate(s)
- let root=new T.Group(),objects=new Map(),mats=new Map(),shapes=new Map(),count=0
+ let root=new T.Group(),objects=new Map(),mats=new Map(),shapes=new Map(),count=0,drawn=0
  root.name=s.name
  for(let n of s.nodes){
  let o
@@ -170,16 +183,19 @@ export function build(s){
  shapes.set(k,made)
  }
  let g=shapes.get(k)
- count+=(g.index||g.attributes.position).count/3
+ const triangles=(g.index||g.attributes.position).count/3
+ count+=triangles;drawn+=triangles*(n.copies?.count||1)
  check(count<=1500000,'Too many triangles')
- o=new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
+ o=n.copies?copied(n,g,mats.get(key),shapes):new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
  o.name=n.id;o.userData.id=n.id
  if(n.doubleSided)o.userData.vormoDoubleSided=true
  if(n.kind==='mesh')o.userData.vormoBoolean=true
+ if(!n.copies){
  if(n.pos)o.position.fromArray(n.pos)
  if(n.rot)o.rotation.set(...n.rot.map(T.MathUtils.degToRad))
  if(n.scale)o.scale.fromArray(n.scale)
+ }
  objects.set(n.id,o)
  }
  for(let n of s.nodes)(n.parent?objects.get(n.parent):root).add(objects.get(n.id))
@@ -188,7 +204,11 @@ export function build(s){
  function box(o){
  if(bounds.has(o))return bounds.get(o)
  let a=new T.Box3()
- if(o.isMesh){
+ if(o.isInstancedMesh){
+ o.geometry.computeBoundingBox()
+ const v=new T.Vector3(),matrix=new T.Matrix4(),{min,max}=o.geometry.boundingBox
+ for(let i=0;i<o.count;i++){o.getMatrixAt(i,matrix);for(let k=0;k<8;k++)a.expandByPoint(v.set(k&1?min.x:max.x,k&2?min.y:max.y,k&4?min.z:max.z).applyMatrix4(matrix))}
+ }else if(o.isMesh){
  const p=o.geometry.attributes.position,v=new T.Vector3()
  for(let i=0;i<p.count;i++)a.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))
  }else for(let ch of o.children)a.union(box(ch))
@@ -213,7 +233,7 @@ export function build(s){
  if(!i.isEmpty()&&arr(i.getSize(new T.Vector3())).every(x=>x>.0001))issues.push({id:n.id,code:'bounds_overlap',other:id,region:info(i)})
  }
  }
- const summary={name:s.name,units:'m',objects:objects.size,meshes:s.nodes.filter(n=>n.kind!=='group').length,triangles:count,materials:mats.size,bounds:info(all),tests,issues}
+ const summary={name:s.name,units:'m',objects:objects.size,meshes:s.nodes.filter(n=>n.kind!=='group').length,triangles:count,drawn,materials:mats.size,bounds:info(all),tests,issues}
  return {root,objects,summary,box,inspect(id){
  if(!id)return {...summary,roots:s.nodes.filter(n=>!n.parent).map(n=>n.id)}
  const node=s.nodes.find(n=>n.id===id),o=objects.get(id);check(o,'Unknown object '+id)

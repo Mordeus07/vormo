@@ -13,6 +13,10 @@ Vormo is a small text language that lets AI agents build 3D models and check the
 | ![Olive oil bottle](docs/images/bottle.jpg) | ![Front fender](docs/images/fender.jpg) |
 | [bottle.vo3](examples/bottle.vo3): hollow glass, oil and a printed label, drawn with `render --photo` | [fender.vo3](examples/fender.vo3): one wrapped skin whose wall is measured everywhere |
 
+![Town in a valley](docs/images/city.jpg)
+
+[city.vo3](examples/city.vo3): 88,000 houses, trees and tufts of grass in a 10 MB file, drawn with `render --photo`
+
 ## A first model
 
 ~~~vormo
@@ -55,12 +59,13 @@ vormo build table.vo3 --out=models
 | Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
 | Curved panels and trim | `sweep`, `loft`, `surface`, `patch` |
 | Characters and soft shapes | `blob`, `sculpt`, `retopo` |
+| Landscapes and cities | `terrain`, `road`, `place`, `scatter`, `include "std/city"` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
 | Finish | patterns, PNG and JPG images with relief, `decal`, glass, automatic UV unwrapping |
 | Files for making | exact STEP, 3MF, STL, and DXF drawings of a cut |
 | Pictures | a fast preview, and `render --photo` with traced light |
 
-`vormo spec` prints the whole reference in about 11 KB. `vormo spec groups` prints one topic. The [guides](docs) go deeper.
+`vormo spec` prints the core of the language in about 7 KB and lists the other topics. `vormo spec world` prints one of them, `vormo spec all` everything. The [guides](docs) go deeper.
 
 ## Install
 

@@ -1,0 +1,89 @@
+// A small town in a valley. Every house, tree and lamp is stored once and drawn thousands of times.
+model "Town in a valley"
+include "std/nature"
+include "std/city"
+param trees = 7000
+param tufts = 80000
+param hour = 34
+
+sky (-52,hour) haze 3 air 1500m
+ground none
+camera from (-135m,62m,165m) to (25m,20m,-15m) lens 35
+
+terrain land (480m,420m) cells 260 {
+ ridges height 70m size 260m seed 11
+ noise height 4m size 60m seed 5
+ flat (20m,10m) size (190m,130m) level 22m blend 55m
+ river [(-240m,120m),(-110m,95m),(20m,112m),(140m,98m),(240m,130m)] width 16m depth 4m
+ erode drops 50000 seed 3
+ path [(-240m,-10m),(-100m,8m),(20m,10m),(150m,4m),(240m,30m)] width 11m blend 10m
+ cover #5d7638
+ cover #6f7f42 above 30m blend 8m
+ cover #7f776a slope 33
+ cover #eef1f4 above 62m blend 6m
+ cover #b3a47c along [(-240m,120m),(-110m,95m),(20m,112m),(140m,98m),(240m,130m)] width 26m
+}
+mat asphalt #44464a metal 0 rough .92
+mat stripe #e6e2d6 metal 0 rough .8
+mat stream water #7fb0b5 depth 3m
+road river_water [(-240m,120m),(-110m,95m),(20m,112m),(140m,98m),(240m,130m)] width 22m lift 1.8m level on land stream
+
+road main [(-240m,-10m),(-100m,8m),(20m,10m),(150m,4m),(240m,30m)] width 8m on land asphalt
+road main_line [(-240m,-10m),(-100m,8m),(20m,10m),(150m,4m),(240m,30m)] width 16cm lift 5cm dash (3m,5m) on land stripe
+road north [(-60m,8m),(-58m,-24m),(-52m,-48m)] width 5m on land asphalt
+road ring [(-52m,-26m),(20m,-24m),(92m,-26m),(96m,8m)] width 5m on land asphalt
+
+// One plan of each building. The rows below only decide where it stands.
+use cottage = house(9m,8m,1)
+use villa = house(11m,9m,2)
+use flats = tower(16m,14m,7)
+use street_lamp = lamp(5m)
+use sedan = car()
+
+place homes of [cottage,villa] {
+ repeat i in 11 {
+  repeat row in 3 {
+   let x = -48m+i*13m+2m*random(i,row)
+   let z = row == 0 ? 28m : row == 1 ? -9m : -42m
+   let back = row == 0 ? 180 : 0
+   if random(i,row,4) > .45 {
+    copy at (x,height(land,x,z),z) turn back+8*random(i,row,2)-4 scale (1,.9+.3*random(i,row,3),1) from villa
+   } else {
+    copy at (x,height(land,x,z),z) turn back+8*random(i,row,2)-4 from cottage
+   }
+  }
+ }
+}
+place blocks of flats {
+ repeat i in 5 {
+  let x = -38m+i*27m
+  let z = 58m
+  copy at (x,height(land,x,z),z) turn 180 scale (1,.7+.6*random(i,7),1)
+ }
+}
+place lamps of street_lamp {
+ repeat i in 16 {
+  let x = -96m+i*15m
+  let z = 13.5m-(i%2)*10.5m
+  copy at (x,height(land,x,z),z) turn i%2 == 0 ? 180 : 0
+ }
+}
+place cars of sedan {
+ repeat i in 12 {
+  let x = -90m+i*19m+6m*random(i,1)
+  let side = i%2 == 0 ? 1 : -1
+  let z = 9m-abs(x-20m)*.03+side*2m
+  copy at (x,height(land,x,z)+4cm,z) turn side*90
+ }
+}
+use fir = pine(9m)
+use oak = tree(7m)
+use shrub = bush(1.6m)
+use tuft = grass(45cm)
+use boulder = rock(1.4m)
+scatter forest of [fir,fir,oak] on land count trees seed 1 spacing 2.6m scale (.6,1.35) slope 34 below 60m avoid [river_water,main,north,ring,homes,blocks,lamps] by 5m sink 15cm
+scatter hedges of shrub on land count 900 seed 6 spacing 1.5m scale (.6,1.4) slope 20 inside (-80m,-70m) (125m,90m) avoid [river_water,main,north,ring,homes,blocks,cars] by 50cm
+scatter stones of boulder on land count 700 seed 9 spacing 2m scale (.3,1.6) slope 60 avoid [river_water,main,north,ring,homes,blocks] by 1m lean .6
+scatter meadow of tuft on land count tufts seed 4 scale (.6,1.5) slope 30 below 58m avoid [river_water,main,north,ring,homes,blocks] by 20cm lean .5
+assert forest.count > trees*.8
+assert land.top > 40m

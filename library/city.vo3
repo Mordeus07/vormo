@@ -1,0 +1,50 @@
+// Buildings and street furniture for cities. The front of every definition faces +Z, and it stands on the ground at the origin.
+
+// Replace a material such as std_plaster by declaring it again in your own file.
+mat std_plaster #d9d2c3 metal 0 rough .9
+mat std_roof #8c4a37 metal 0 rough .85
+mat std_door #4a3526 metal 0 rough .6
+mat std_window #39505f metal .1 rough .12
+mat std_brick bricks tile 1.2m
+mat std_concrete #b4b3ae metal 0 rough .85
+mat std_metal #55595e metal .7 rough .45
+mat std_glow #ffe2b0 glow 3
+mat std_car lacquer #a8323a rough .2
+mat std_rubber #1d1d1f metal 0 rough .85
+
+// Family house with a gable roof, a door and windows.
+def house(width,depth,floors) {
+ let h = floors*2.8m
+ box walls (width,h,depth) std_plaster floor
+ extrude roof (depth+80cm) [(-width/2-40cm,h-5cm),(width/2+40cm,h-5cm),(0,h+width*.42)] std_roof
+ box door (1m,2.1m,8cm) std_door at (0,1.07m,depth/2)
+ box chimney (60cm,1.8m,60cm) std_brick at (width*.25,h+width*.3,-depth*.2)
+ repeat f in floors {
+  repeat i in 2 {
+   box window (1.2m,1.3m,6cm) std_window at ((i*2-1)*width*.3,f*2.8m+1.6m,depth/2)
+   box window_back (1.2m,1.3m,6cm) std_window at ((i*2-1)*width*.3,f*2.8m+1.6m,-depth/2)
+  }
+ }
+}
+// Block of flats or offices with bands of windows.
+def tower(width,depth,floors) {
+ let h = floors*3.2m
+ box body (width,h,depth) std_concrete floor
+ repeat f in floors {
+  box band (width+6cm,1.7m,depth+6cm) std_window at (0,f*3.2m+2m,0)
+ }
+ box plant (width*.4,2.4m,depth*.4) std_concrete at (0,h+1.2m,0)
+}
+def lamp(tall) {
+ cylinder pole (6cm,tall) std_metal at (0,tall/2,0) detail low
+ box arm (10cm,8cm,1.4m) std_metal at (0,tall,60cm)
+ box light (22cm,6cm,50cm) std_glow at (0,tall-7cm,1.1m)
+}
+// Simple car, 4.3 m long, that drives toward +Z.
+def car() {
+ box body (1.8m,62cm,4.3m) std_car round 14cm at (0,58cm,0)
+ box cabin (1.6m,55cm,2.2m) std_window round 16cm at (0,1.1m,-15cm)
+ repeat i in 4 {
+  cylinder tire (32cm,24cm) std_rubber turn (0,0,90) at (((i%2)*2-1)*82cm,32cm,(floor(i/2)*2-1)*1.35m) detail low
+ }
+}

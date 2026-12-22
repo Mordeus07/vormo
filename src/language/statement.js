@@ -1,3 +1,4 @@
+import {heightAt,slopeAt} from '../terrain.js'
 import {Skipped,problem} from './diagnostics.js'
 import {accepts,arithmetic,describe,expected,functions,isBare,lengthOf,parseNumber,quantity,shared,truth} from './quantities.js'
 
@@ -118,9 +119,10 @@ export class Statement{
   this.checkPoison(name)
   return name+index
  }
- ref({group=false,index=true}={}){
+ ref({group=false,index=true,copies=false}={}){
   const t=this.tok(),name=this.name(),value=this.lookup(name,t,index?this.index():'')
   if(!value.id)this.fail('TYPE',name+' is not a part','Use an existing part here.',{},t)
+  if(value.copies&&!copies)this.fail('TYPE',name+' is a set of copies','Checks and placements work on one part. Use '+value.of[0]+' before it is copied, or read '+name+'.count.',{},t)
   if(value.group&&!value.lo){
    if(this.c.errors.size)throw new Skipped()
    this.fail('TYPE',name+' has no parts','Add a shape to its block.',{},t)
@@ -134,7 +136,7 @@ export class Statement{
    const t=this.tok(),name=this.name()
    if(this.eat('*')){
     for(let p=this.scope.prefix;;p=p.replace(/[^_]*_$/,'')){
-     const list=[...this.c.ids.values()].filter(value=>!value.group&&value.id.startsWith(p+name))
+     const list=[...this.c.ids.values()].filter(value=>!value.group&&!value.copies&&value.id.startsWith(p+name))
      if(list.length)return list
      if(!p)break
     }
@@ -142,7 +144,7 @@ export class Statement{
     this.fail('UNBOUND','No parts match '+name+'*','Check the generated IDs and declaration order.',{},t)
    }
    const value=this.lookup(name,t,this.index())
-   if(!value.id)this.fail('TYPE',name+' is not a part','Use a part ID.',{},t)
+   if(!value.id||value.copies)this.fail('TYPE',name+' is not a part','Use a part ID.',{},t)
    return value.group?this.c.visibleMembers(value):value
   }).flat()
  }
@@ -316,9 +318,18 @@ export class Statement{
   if(/^(?:\d|\.\d)/.test(t.v)){this.j++;return this.finite(parseNumber(t.v),t)}
   const key=this.name()
   if(this.peek()==='('){
+   if(key==='height'||key==='slope'){
+    // height(land,x,z) is the ground level at a place, and slope(land,x,z) its steepness.
+    this.take('(');const token=this.tok(),name=this.name(),land=this.dry?null:this.lookup(name,token)
+    if(land&&!land.field)this.fail('TYPE',name+' is not a terrain','Name a terrain.',{},token)
+    this.take(',');const x=this.length();this.take(',');const z=this.length();this.take(')')
+    if(this.dry)return quantity(0)
+    return key==='height'?lengthOf(heightAt(land.field,x,z)):{v:slopeAt(land.field,x,z).angle,l:0,a:1}
+   }
    const fn=functions.get(key)
    if(!fn)this.fail('FUNCTION','Unknown function '+key,'Choose '+[...functions.keys()].join(', ')+'.',{},t)
-   const args=this.tuple(fn[0],'(',')',()=>this.expression())
+   const args=this.tuple(Array.isArray(fn[0])?null:fn[0],'(',')',()=>this.expression())
+   if(Array.isArray(fn[0])&&!fn[0].includes(args.length))this.fail('ARITY',key+' takes '+fn[0].join(' or ')+' values','Write '+key+'(i) or '+key+'(i,j).',{},t)
    if(this.dry)return quantity(0)
    if(key==='sqrt'&&args[0].v<0&&args[0].v>-1e-12)args[0]={...args[0],v:0}
    const result=fn[1](...args)
