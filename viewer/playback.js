@@ -3,9 +3,10 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 
 const byId=id=>document.getElementById(id)
+const take=byId('take')
 const viewport=byId('viewport'),status=byId('status'),timeline=byId('timeline'),time=byId('time'),play=byId('play')
 const specs={
- reach:{title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4},
+ reach:{title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4,clip:'trackEased'},
  drawer:{title:'Cobalt instrument drawer',fit:.378,targetY:.058,camera:[.65,.72,1.26],openAt:1.5},
  hinge:{title:'Field instrument enclosure',fit:.289,targetY:.084,camera:[.7,.55,1.2],openAt:1.3},
  limb:{title:'Stylized character arm',fit:.452,targetY:.181,camera:[.38,.13,1.25],openAt:1.1}
@@ -72,6 +73,19 @@ async function start(){
   active.mixer.setTime(cursor)
   showTime(cursor,active.duration)
  }
+ function selectClip(name,seconds){
+  const clip=active.clips.find(value=>value.name===name)
+  if(!clip)return
+  active.mixer.stopAllAction()
+  active.action=active.mixer.clipAction(clip).setLoop(T.LoopOnce,1)
+  active.action.clampWhenFinished=true
+  active.duration=clip.duration
+  playingState(false)
+  byId('clip').textContent=clip.name
+  timeline.max=String(clip.duration)
+  take.value=clip.name
+  seek(seconds)
+ }
  async function choose(id){
   if(id===selected)return
   selected=id
@@ -84,14 +98,12 @@ async function start(){
    if(!cache.has(id)){
     const data=Uint8Array.from(atob(window.n3Glbs[id]),byte=>byte.charCodeAt(0))
     cache.set(id,loader.parseAsync(data.buffer,'').then(gltf=>{
-     const clip=gltf.animations[0],mixer=new T.AnimationMixer(gltf.scene)
+     const mixer=new T.AnimationMixer(gltf.scene)
      gltf.scene.traverse(object=>{
       if(object.isMesh){object.castShadow=true;object.receiveShadow=true}
       if(object.isSkinnedMesh)object.frustumCulled=false
      })
-     const action=mixer.clipAction(clip).setLoop(T.LoopOnce,1)
-     action.clampWhenFinished=true
-     return {name:clip.name,mixer,action,duration:clip.duration,model:gltf.scene}
+     return {mixer,clips:gltf.animations,model:gltf.scene}
     }).catch(error=>{cache.delete(id);throw error}))
    }
    const model=await cache.get(id)
@@ -106,9 +118,10 @@ async function start(){
    camera.zoom=1
    controls.update();resize()
    byId('title').textContent=spec.title
-   byId('clip').textContent=model.name
-   timeline.max=String(model.duration)
-   seek(spec.openAt)
+   take.replaceChildren(...model.clips.map(clip=>new Option(
+    clip.name==='track'?'Linear':clip.name==='trackEased'?'Eased':clip.name,clip.name)))
+   take.hidden=model.clips.length<2
+   selectClip(spec.clip||model.clips[0].name,spec.openAt)
    status.textContent=''
    play.disabled=false;timeline.disabled=false
   }catch(error){
@@ -118,6 +131,7 @@ async function start(){
    console.error(error)
   }
  }
+ take.addEventListener('change',()=>selectClip(take.value,cursor))
  for(const id of Object.keys(specs))byId(id).addEventListener('click',()=>choose(id))
  play.addEventListener('click',()=>{
   if(playing){playingState(false);return}

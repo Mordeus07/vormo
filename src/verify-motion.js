@@ -20,13 +20,14 @@ function errorFrom(actual,expected,label){
  assert.ok(error<tolerance,label+': '+error+' m error')
  return error
 }
-async function read(name,clipName,duration,paths){
+async function read(name,clipName,duration,paths,clipCount=1){
  const file=fs.readFileSync(path.join(dir,name+'.glb'))
  const gltf=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'')
- assert.equal(gltf.animations.length,1)
- assert.equal(gltf.animations[0].name,clipName)
- assert.ok(Math.abs(gltf.animations[0].duration-duration)<1e-6)
- const animation=gltf.parser.json.animations[0]
+ assert.equal(gltf.animations.length,clipCount)
+ gltf.testClip=gltf.animations.find(clip=>clip.name===clipName)
+ assert.ok(gltf.testClip,'Could not load '+clipName)
+ assert.ok(Math.abs(gltf.testClip.duration-duration)<1e-6)
+ const animation=gltf.parser.json.animations.find(clip=>clip.name===clipName)
  assert.deepEqual(animation.channels.map(channel=>channel.target.path).sort(),paths.slice().sort())
  for(const channel of animation.channels){
   assert.equal(animation.samplers[channel.sampler].interpolation,'LINEAR')
@@ -36,7 +37,7 @@ async function read(name,clipName,duration,paths){
 }
 function sampler(gltf){
  const mixer=new AnimationMixer(gltf.scene)
- const action=mixer.clipAction(gltf.animations[0]).setLoop(LoopOnce,1)
+ const action=mixer.clipAction(gltf.testClip).setLoop(LoopOnce,1)
  action.clampWhenFinished=true
  return time=>{
   action.reset().play()
@@ -159,30 +160,35 @@ async function verifyDrawer(file,travel){
  return {file:file+'.glb',clip:'pull',durationSeconds:3,travelMm:Math.round(travel*1000),maxErrorM,
   samples:samples.map(([seconds,fraction,latchDegrees])=>({seconds,distanceM:travel*fraction,latchDegrees}))}
 }
-async function verifyReach(){
- const model=await read('reach','track',4,['rotation','rotation','translation']),seek=sampler(model)
+async function verifyReach(eased){
+ const name=eased?'trackEased':'track'
+ const model=await read('reach',name,4,['rotation','rotation','translation'],2),seek=sampler(model)
  const shoulder=node(model,'__n3_8_reachRig_shoulder'),elbow=node(model,'__n3_8_reachRig_elbow')
  const cursor=node(model,'cursor'),tool=node(model,'toolCenter'),foot=node(model,'foot')
  assert.equal(elbow.parent,shoulder)
  assert.equal(tool.parent,elbow)
- const channels=model.parser.json.animations[0].channels
+ const channels=model.parser.json.animations.find(animation=>animation.name===name).channels
  const targets=channels.map(({target})=>[model.parser.json.nodes[target.node].name,target.path])
  assert.deepEqual(targets.sort(),[[shoulder.name,'rotation'],[elbow.name,'rotation'],[cursor.name,'translation']].sort())
  const points=[[0,v(.177,.160,0)],[.75,v(.140,.233,0)],[1.4,v(.052,.263,0)],
   [2.15,v(-.041,.244,0)],[2.95,v(.020,.196,0)],[4,v(.177,.160,0)]]
  let maxErrorM=0,maxTargetErrorM=0,sumSquaredErrors=0,maxLinkLengthErrorM=0,step=1,sampleCount=0
- const times=new Set([...Array.from({length:481},(_,i)=>i/120),...points.map(([time])=>time),4.25])
+ const times=new Set([...Array.from({length:481},(_,i)=>i/120),...points.map(([time])=>time),.1875,.5625,4.25])
  const expectedShoulder=v(0,.075,0),expectedFoot=v(0,.0065,0)
  for(const time of [...times].sort((a,b)=>a-b)){
   seek(time)
   while(step<points.length-1&&time>points[step][0])step++
   const [start,a]=points[step-1],[end,b]=points[step]
-  const target=a.clone().lerp(b,(Math.min(time,end)-start)/(end-start))
+  const fraction=(Math.min(time,end)-start)/(end-start)
+  const progress=eased?3*fraction**2-2*fraction**3:fraction
+  const target=a.clone().lerp(b,progress)
   const hand=world(tool),middle=world(elbow),base=world(shoulder)
   const error=hand.distanceTo(target)
   assert.ok(error<.00012,'Tool misses the target at '+time+' s by '+error+' m')
   assert.ok(middle.clone().sub(base).cross(hand.clone().sub(middle)).z>0,'Arm changed bend direction')
-  maxTargetErrorM=Math.max(maxTargetErrorM,errorFrom(world(cursor),target,'Target marker at '+time))
+  const markerError=world(cursor).distanceTo(target)
+  assert.ok(markerError<(eased?.0001:2e-6),'Incorrect marker speed or position at '+time)
+  maxTargetErrorM=Math.max(maxTargetErrorM,markerError)
   errorFrom(base,expectedShoulder,'Shoulder at '+time)
   errorFrom(world(foot),expectedFoot,'Stand at '+time)
   maxLinkLengthErrorM=Math.max(maxLinkLengthErrorM,Math.abs(base.distanceTo(middle)-.126),
@@ -192,10 +198,21 @@ async function verifyReach(){
   sampleCount++
  }
  assert.ok(maxLinkLengthErrorM<2e-6,'Link stretch during reach')
- return {file:'reach.glb',clip:'track',durationSeconds:4,sampleCount,maxErrorM,maxTargetErrorM,
+ const firstLeg=points[1][1].clone().sub(points[0][1])
+ function measuredProgress(time){
+  seek(time)
+  return world(cursor).sub(points[0][1]).dot(firstLeg)/firstLeg.lengthSq()
+ }
+ const quarterProgress=measuredProgress(.1875),threeQuarterProgress=measuredProgress(.5625)
+ const first20msProgress=measuredProgress(.02),last20msProgress=1-measuredProgress(.73)
+ assert.ok(Math.abs(quarterProgress-(eased?.15625:.25))<.0013)
+ assert.ok(Math.abs(threeQuarterProgress-(eased?.84375:.75))<.0013)
+ assert.ok(first20msProgress<(eased?.003:.028)&&last20msProgress<(eased?.003:.028))
+ return {file:'reach.glb',clip:name,durationSeconds:4,sampleCount,maxErrorM,maxTargetErrorM,
+  quarterProgress,threeQuarterProgress,first20msProgress,last20msProgress,
   rmsErrorM:Math.sqrt(sumSquaredErrors/sampleCount),maxLinkLengthErrorM}
 }
-Promise.all([verifyReach(),verifyDrawer('drawer',.145),verifyDrawer('wide/drawer',.168),verifyHinge(),verifyLimb()]).then(models=>{
+Promise.all([verifyReach(true),verifyReach(false),verifyDrawer('drawer',.145),verifyDrawer('wide/drawer',.168),verifyHinge(),verifyLimb()]).then(models=>{
  console.log(JSON.stringify({passed:true,playback:'Three.js GLTFLoader and AnimationMixer',models},null,2))
 }).catch(error=>{console.error(error);process.exitCode=1})
 

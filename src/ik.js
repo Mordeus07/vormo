@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {easeProgress,easeCurvature} from './easing.js'
 
 const radians=Math.PI/180
 const epsilon=1e-8
@@ -49,14 +50,15 @@ function solvePath(chain,targets,duration){
  const where={chain:id}
  ensure(targets.length>=2&&targets[0].time===0,'IK target track needs two or more keys and must start at 0',where)
  let previous=-1
- const points=targets.map(({time,point,line})=>{
+ const points=targets.map(({time,point,line,ease})=>{
   const detail={...where,targetLine:line,time}
   ensure(time<=duration&&Math.fround(time)>Math.fround(previous),'IK target times must increase within the clip duration',detail)
+  ensure(time!==0||!ease,'The first IK target has no incoming segment to ease',detail)
   previous=time
   const local=vector(point).sub(root),z=local.dot(normalAxis),u=local.dot(basisX),v=local.dot(basisY),radius=Math.hypot(u,v)
   ensure(Math.abs(z)<=epsilon,'IK target is outside the joint plane',{...detail,planeOffsetM:z})
   ensure(radius>=inner&&radius<=outer+epsilon,'IK target is outside the reach of the two links',{...detail,radiusM:radius})
-  return {time,u,v,heading:Math.atan2(v,u)}
+  return {time,u,v,ease,heading:Math.atan2(v,u)}
  })
  const anglePair=({u,v,heading})=>{
   const cosine=clamp((u*u+v*v-a*a-b*b)/(2*a*b),-1,1)
@@ -69,11 +71,12 @@ function solvePath(chain,targets,duration){
  const solve=point=>anglePair(point).map((angle,index)=>angle+adjustments[index])
  const poses=[{time:0,angles:solve(points[0])}]
  let errorBoundM=0
- function subdivide(start,end,first,last,depth){
+ function subdivide(start,end,first,last,segment,depth){
   const swing=(last[0]-first[0])*radians
   const fold=(last[1]-first[1])*radians
   // A rotating link's deviation from its chord is bounded by length * angular change² / 8.
-  const bound=(a*swing*swing+b*(swing+fold)**2)/8
+  const fraction=(end.time-start.time)/(segment.end.time-segment.start.time)
+  const bound=(a*swing*swing+b*(swing+fold)**2+segment.curvatureM*fraction*fraction)/8
   if(bound<=tolerance){
    ensure(poses.length<1024,'IK bake exceeds its key budget',{...where,time:end.time})
    poses.push({time:end.time,angles:last})
@@ -83,10 +86,12 @@ function solvePath(chain,targets,duration){
   const time=(start.time+end.time)/2
   ensure(depth<20&&Math.fround(time)>Math.fround(start.time)&&Math.fround(time)<Math.fround(end.time),
    'IK target segment cannot meet the bake tolerance',{...where,time})
-  const u=(start.u+end.u)/2,v=(start.v+end.v)/2
+  const left=segment.start,right=segment.end
+  const progress=easeProgress(right.ease,(time-left.time)/(right.time-left.time))
+  const u=left.u+(right.u-left.u)*progress,v=left.v+(right.v-left.v)*progress
   const mid={time,u,v,heading:unwrap(Math.atan2(v,u),(start.heading+end.heading)/2)},angles=solve(mid)
-  subdivide(start,mid,first,angles,depth+1)
-  subdivide(mid,end,angles,last,depth+1)
+  subdivide(start,mid,first,angles,segment,depth+1)
+  subdivide(mid,end,angles,last,segment,depth+1)
  }
  for(let i=1;i<points.length;i++){
   const start=points[i-1],end=points[i],du=end.u-start.u,dv=end.v-start.v,length2=du*du+dv*dv
@@ -95,7 +100,8 @@ function solvePath(chain,targets,duration){
   ensure(radius>=inner-epsilon*.01&&radius>epsilon*.99,
    'IK target segment crosses the inner reach limit',{...where,from:start.time,to:end.time,radiusM:radius})
   end.heading=unwrap(end.heading,start.heading)
-  subdivide(start,end,poses.at(-1).angles,solve(end),0)
+  const segment={start,end,curvatureM:Math.sqrt(length2)*easeCurvature(end.ease)}
+  subdivide(start,end,poses.at(-1).angles,solve(end),segment,0)
  }
  const keys=[]
  for(const {time,angles} of poses){
@@ -105,7 +111,9 @@ function solvePath(chain,targets,duration){
    keys.push({joint,time,angle:clamp(angle,...limits)})
   }
  }
- return {keys,reach:{chain:id,targets,errorBoundM,bakedPoses:poses.length}}
+ const reach={chain:id,targets,errorBoundM,bakedPoses:poses.length}
+ if(chain.marker&&targets.some(key=>key.ease))reach.markerKeys=poses.map(({time})=>({time,point:targetAt(reach,time)}))
+ return {keys,reach}
 }
 
 export function bakeIK(rig,authored,targets,duration){
@@ -132,7 +140,7 @@ export function targetAt(reach,time){
  for(let i=1;i<targets.length;i++){
   const a=targets[i-1],b=targets[i]
   if(time<=b.time){
-   const fraction=(time-a.time)/(b.time-a.time)
+   const fraction=easeProgress(b.ease,(time-a.time)/(b.time-a.time))
    return a.point.map((value,index)=>value+(b.point[index]-value)*fraction)
   }
  }

@@ -104,7 +104,7 @@ async function test(){
   input:[make(1,'initialize',{protocolVersion:'2025-11-25'}),make(2,'tools/call',{name:'n3_check',arguments:{source:modelSource,params:cases[1][1],verbose:true}})].join('\n')+'\n'})
  assert.equal(r.status,0,r.stderr)
  const [init,result]=r.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.9.0')
+ assert.equal(init.result.serverInfo.version,'0.10.0')
  assert.equal(JSON.parse(result.result.content[0].text).checks,13)
  console.log(JSON.stringify({passed:true,models,twistDegreesMeasuredFromVertices:90,trimRangeVerified:true,invalidCases:10,mcpVerified:true},null,2))
 }

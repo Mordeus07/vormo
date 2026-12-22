@@ -71,3 +71,18 @@ check reach track grip at 2.53 within .12mm
 check reach track grip at 3.55 within .12mm
 check reach track grip at 4 within .12mm
 
+clip trackEased on reachRig duration 4 {
+ target grip at 0 point (177mm,160mm,0)
+ target grip at .75 point (140mm,233mm,0) ease inOut
+ target grip at 1.4 point (52mm,263mm,0) ease inOut
+ target grip at 2.15 point (-41mm,244mm,0) ease inOut
+ target grip at 2.95 point (20mm,196mm,0) ease inOut
+ target grip at 4 point (177mm,160mm,0) ease inOut
+}
+check reach trackEased grip at .1875 within .12mm
+check reach trackEased grip at .5625 within .12mm
+check reach trackEased grip at 1.125 within .12mm
+check reach trackEased grip at 2.15 within .12mm
+check reach trackEased grip at 3.4 within .12mm
+check reach trackEased grip at 4 within .12mm
+

@@ -6,11 +6,12 @@ import {makeLoft,makeSweep,compareSeams,validateSection} from './forms.js'
 import {auditIntersections} from './intersections.js'
 import {meshProbe} from './probes.js'
 import {jointProperty,jointValueAt,makeRig,makeClip,makeSkin,measureReach} from './rig.js'
+import {easings} from './easing.js'
 import {brush,renderMesh,ringCage,splitEdge,subdivide,topologySummary,requireMesh} from './sculpt.js'
 import {projectCage,deviation,silhouette} from './retopo.js'
 import {build,empty,detailLevels} from './core.js'
 
-export const reference = `N3 v0.9. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.10. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -23,7 +24,7 @@ Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,heig
 Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
 Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\nForms: profile outline [(x,y),...] is a CCW closed cross-section. section name at z [(x,y),...] declares a named XY station. sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel; capped by default, use uncapped to leave ends open. loft solid [a,b,c] smooth steps 10 mat steel creates a capped solid from equal CCW sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses sections strictly increasing in X; omit thickness for a two-sided surface. Thickness is along -Y. Loft and surface accept range (startZ,endZ) to trim at station planes. check intersections part tests the generated triangles. check seam a end b start within .1mm angle 15deg compares corresponding boundary vertices and optionally the sampled tangent angle. Surface boundaries are start, end, left and right.
 Sculpting: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { opens an explicit editable cage, with vertex (x,y,z) and face [vertexIDs] rows, zero-based IDs, three or four vertices per face, outward winding. subdivide fine base steps 2 uses Catmull–Clark. split edited fine edge (v0,v1) splits the selected edge. region cheek at (x,y,z) radius (rx,ry,rz) mirror x defines a brush volume. sculpt edited fine { uses move cheek by (dx,dy,dz), inflate cheek by d, smooth cheek strength s steps n, or vertex ID at (x,y,z) rows. Close blocks with } on its own line. brushes name { stores reusable edits; sculpt result base using name applies them to another cage. retopo game edited guide base budget 1400 maxmove 20mm fits a guide to a sculpt; maxmove is optional. Cooked inputs are consumed for export and still available by ID. check faces game atmost 1400. check deviation game edited within 4mm measures sampled bidirectional surface distance. check silhouette game edited min .97 compares four orthographic masks. Use node n3.cjs topology source.n3 --part=game to get editable face loops and stable local IDs.
-Motion: rig name { declares joint id [parent id] at (worldX,worldY,worldZ) axis (x,y,z) limits (min,max). Use slide id with the same fields for a linear joint with distance limits in metres. attach part to rig.joint preserves its rest transform. skin part to rig { accepts blend jointA jointB along y from a to b and optional vertex ID weights [(joint,weight),...]. Blend uses rest-world X, Y or Z and smooth interpolation. Up to four influences per vertex. clip name on rig duration seconds { accepts key joint at seconds angle degrees for a rotating joint or key slideId at seconds distance length for a sliding joint. Keys must start at 0 per joint and increase in time. check weights part checks normalization. check angle clip joint at seconds equals degrees within toleranceDeg. Use check distance for a sliding joint. Build exports glTF node animation and skinning. Render with --clip=name --time=seconds.\nIK: inside a rig, declare ik grip root shoulder mid elbow tip (x,y,z) bend positive [within .1mm] [marker cursor]. The root and its immediate rotation child must share a plane and axis. In a clip, write target grip at seconds point (x,y,z). Use two or more target keys starting at zero. Target segments interpolate in a straight line, respecting link reach and baked joint limits. check reach clip grip at seconds within .1mm measures tip tracking. Marker parts follow the same target in the GLB.\n`+lookSpec
+Motion: rig name { declares joint id [parent id] at (worldX,worldY,worldZ) axis (x,y,z) limits (min,max). Use slide id with the same fields for a linear joint with distance limits in metres. attach part to rig.joint preserves its rest transform. skin part to rig { accepts blend jointA jointB along y from a to b and optional vertex ID weights [(joint,weight),...]. Blend uses rest-world X, Y or Z and smooth interpolation. Up to four influences per vertex. clip name on rig duration seconds { accepts key joint at seconds angle degrees for a rotating joint or key slideId at seconds distance length for a sliding joint. Keys must start at 0 per joint and increase in time. check weights part checks normalization. check angle clip joint at seconds equals degrees within toleranceDeg. Use check distance for a sliding joint. Build exports glTF node animation and skinning. Render with --clip=name --time=seconds.\nIK: inside a rig, declare ik grip root shoulder mid elbow tip (x,y,z) bend positive [within .1mm] [marker cursor]. The root and its immediate rotation child must share a plane and axis. In a clip, write target grip at seconds point (x,y,z). Use two or more target keys starting at zero. Target segments interpolate in a straight line, respecting link reach and baked joint limits. check reach clip grip at seconds within .1mm measures tip tracking. Marker parts follow the same target in the GLB. Append ease linear|in|out|inOut to the ending key or target of a segment to change its timing. Use linear (default) on the first key. Curves export as sampled rotation or translation channels.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -178,16 +179,22 @@ export function compile(source,settings={}){
      take('at');const point=tuple(3);take('axis');const axis=tuple(3);take('limits');const limits=tuple(2)
      editing.joints.push({id,parent,point,axis,limits,line:head.line,...(cmd==='slide'?{kind:'slide'}:{})})
     }else if(mode==='clip'){
+     const readEase=()=>{
+      if(!eat('ease'))return {}
+      const ease=name()
+      if(!easings.includes(ease))fail('RIG','Unknown animation easing '+ease,'Use linear, in, out or inOut.',{},head)
+      return ease==='linear'?{}:{ease}
+     }
      if(cmd==='target'){
       const chain=name();take('at');const time=expr();take('point');const point=tuple(3)
-      editing.targets.push({chain,time,point,line:head.line})
+      editing.targets.push({chain,time,point,line:head.line,...readEase()})
       end();continue
      }
      if(cmd!=='key')fail('RIG','Expected a key or target row','Key a joint angle, distance or IK target.',{},head)
      const joint=name();take('at');const time=expr(),property=name()
      if(property!=='angle'&&property!=='distance')fail('RIG','Expected angle or distance','Use angle for a joint and distance for a slide.',{},head)
      const value=expr()
-     editing.keys.push({joint,time,[property]:value,line:head.line})
+     editing.keys.push({joint,time,[property]:value,line:head.line,...readEase()})
     }else if(mode==='skin'){
      if(cmd==='blend'){
       if(editing.blend)fail('RIG','Duplicate blend row','Use one default blend per skin.',{},head)

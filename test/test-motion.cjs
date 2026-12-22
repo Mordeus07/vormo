@@ -41,7 +41,10 @@ async function main(){
   [reach.replace('target grip at .75','target wrong at .75'),'Unknown IK chain'],
   [reach.replace(' axis (0,0,1) limits (0,155)',' axis (0,1,0) limits (0,155)'),'axes must point'],
   [reach.replace('target grip at 0','key elbow at 0 angle 20\n target grip at 0'),'already has an authored key'],
-  [reach.replace('attach nozzle to','attach cursor to'),'unique visible part']
+  [reach.replace('attach nozzle to','attach cursor to'),'unique visible part'],
+  [reach.replace('ease inOut','ease spring'),'Unknown animation easing'],
+  [reach.replace('target grip at 0 point (177mm,160mm,0)','target grip at 0 point (177mm,160mm,0) ease in'),'first IK target'],
+  [hinge.replace('key hinge at 0 angle 0','key hinge at 0 angle 0 ease out'),'first joint key']
  ]
  for(const [source,message] of invalid)reject(source,message)
  const solved=compile(reach)
@@ -49,7 +52,12 @@ async function main(){
  assert.ok(baked.bakedPoses>baked.targets.length)
  assert.ok(baked.errorBoundM<=.0001)
  assert.equal(solved.summary.motion.ikChains,1)
- assert.equal(solved.checks.length,7)
+ assert.equal(solved.checks.length,13)
+ const easedReach=solved.scene.motion.clips.find(clip=>clip.id==='trackEased').reaches[0]
+ assert.ok(easedReach.markerKeys.length>easedReach.targets.length)
+ assert.ok(easedReach.errorBoundM<=.0001)
+ const quarter=solved.checks.find(check=>check.what==='reach trackEased.grip'&&check.time===.1875)
+ assert.ok(Math.abs(quarter.target[0]-(.177+(.14-.177)*.15625))<1e-12)
 
  const preBent=compile(`box reference (1cm,1cm,1cm)
 rig bent {
@@ -107,6 +115,36 @@ check angle spin shaft at 2.5 equals 540
  assert.throws(()=>request('n3_render',{source:limb,clip:'flex',time:2.5}),/outside/)
 
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
+ const easedHinge=hinge.replace('key hinge at 1 angle 95','key hinge at 1 angle 95 ease in')
+  .replace('equals 47.5','equals 23.75')
+ const easedDrawer=drawer.replace('key carriage at 1.3 distance travel','key carriage at 1.3 distance travel ease out')
+  .replace('equals travel/2','equals travel*.75')
+ const [{sample:rotation},{sample:translation}]=await Promise.all(
+  [[easedHinge,'rotation'],[easedDrawer,'translation']].map(async ([source,property])=>{
+   const result=compile(source),binary=Buffer.from(await glb(result.scene)),json=jsonFromGLB(binary)
+   const [animation]=json.animations
+   const channel=animation.channels.find(value=>value.target.path===property)
+   const sampler=animation.samplers[channel.sampler]
+   const binaryStart=28+binary.readUInt32LE(12)
+   const read=accessor=>{
+    const item=json.accessors[accessor],view=json.bufferViews[item.bufferView]
+    const stride={SCALAR:1,VEC3:3,VEC4:4}[item.type]
+    const start=binaryStart+(view.byteOffset||0)+(item.byteOffset||0)
+    return Array.from({length:item.count},(_,i)=>Array.from({length:stride},(_,j)=>binary.readFloatLE(start+4*(i*stride+j))))
+   }
+   const times=read(sampler.input).flat(),positions=read(sampler.output)
+   assert.ok(times.length>10,'Eased GLB should contain sampled intermediate keys')
+   assert.ok(times.every((time,index)=>!index||time>times[index-1]))
+   return {sample(time){
+    const i=times.findIndex(value=>value>=time),fraction=(time-times[i-1])/(times[i]-times[i-1])
+    return positions[i].map((value,j)=>positions[i-1][j]+(value-positions[i-1][j])*fraction)
+   }}
+  })
+ )
+ const quaternion=rotation(.5),angle=2*Math.atan2(Math.abs(quaternion[0]),quaternion[3])*180/Math.PI
+ assert.ok(Math.abs(angle-23.75)<.021)
+ assert.ok(Math.abs(translation(.8)[2]-(.058+.145*.75))<.000021)
+
  const proc=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{
   encoding:'utf8',maxBuffer:4*1024*1024,input:[
    rpc(1,'tools/call',{name:'n3_check',arguments:{source:limb,verbose:true}}),
@@ -118,7 +156,7 @@ check angle spin shaft at 2.5 equals 540
  assert.equal(JSON.parse(checked.result.content[0].text).motion.skins,1)
  assert.deepEqual(JSON.parse(rendered.result.content[0].text).pose,{clip:'flex',time:1.1})
  assert.equal(rendered.result.content[1].mimeType,'image/png')
- console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,sliderLimitsAndResize:true,inverseKinematics:true,preBentNegativeBranch:true,mcpPose:true},null,2))
+ console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,sliderLimitsAndResize:true,inverseKinematics:true,preBentNegativeBranch:true,ikAndJointEasing:true,mcpPose:true},null,2))
 }
 main().catch(error=>{console.error(error);process.exitCode=1})
 

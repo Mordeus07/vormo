@@ -3,6 +3,7 @@ import {
  Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
 import {bakeIK,makeIKChains,targetAt,tipPosition} from './ik.js'
+import {bakeEasedKeys,easeProgress} from './easing.js'
 
 export class RigError extends Error{
  constructor(message,details={}){super(message);this.details=details}
@@ -43,7 +44,7 @@ export function makeClip(id,rig,duration,keys,targets=[]){
  ensureRig(keys.length+targets.length>0&&keys.length+targets.length<=2048,'A clip requires 1 to 2048 key or target rows')
  const baked=bakeIK(rig,keys,targets,duration),tracks=new Map()
  for(const key of [...keys,...baked.keys]){
-  const {joint,time,line}=key,j=rig.joints.find(j=>j.id===joint)
+  const {joint,time,line,ease}=key,j=rig.joints.find(j=>j.id===joint)
   const where={joint,keyLine:line,time}
   ensureRig(j,'Unknown joint '+joint,where)
   const property=jointProperty(j),value=key[property]
@@ -51,6 +52,7 @@ export function makeClip(id,rig,duration,keys,targets=[]){
   ensureRig(time>=0&&time<=duration,'Key time is outside the clip duration',where)
   ensureRig(value>=j.limits[0]&&value<=j.limits[1],'Joint '+property+' is outside its limits',{...where,[property]:value,limits:j.limits})
   const track=tracks.get(joint)||[]
+  ensureRig(track.length||!ease,'The first joint key has no incoming segment to ease',where)
   ensureRig(track.length?time>track.at(-1).time:time===0,'Each joint track must start at 0 and use increasing key times',where)
   const prior=track.at(-1)
   if(prior){
@@ -62,12 +64,28 @@ export function makeClip(id,rig,duration,keys,targets=[]){
     previous=sample
    }
   }
-  track.push({time,[property]:value})
+  track.push({time,[property]:value,...(ease?{ease}:{})})
   tracks.set(joint,track)
  }
  ensureRig([...tracks.values()].some(t=>t.length>=2),'A clip needs at least one joint with two or more keys')
- return {id,rig:rig.id,duration,tracks:[...tracks].map(([joint,keys])=>({joint,keys})),
-  ...(baked.reaches.length?{reaches:baked.reaches}:{})}
+ let remaining=16384
+ const prepared=[]
+ for(const [joint,keys] of tracks){
+  if(!keys.some(key=>key.ease)){
+   prepared.push({joint,keys})
+   continue
+  }
+  const property=jointProperty(rig.joints.find(value=>value.id===joint))
+  const bakedKeys=bakeEasedKeys(keys,property,remaining)
+  ensureRig(bakedKeys,'Easing exceeds the clip key budget',{joint})
+  for(let i=1;i<bakedKeys.length;i++){
+   ensureRig(Math.fround(bakedKeys[i].time)>Math.fround(bakedKeys[i-1].time),
+    'Easing samples are too close to represent in a GLB track',{joint,time:bakedKeys[i].time})
+  }
+  remaining-=bakedKeys.length
+  prepared.push({joint,keys,bakedKeys})
+ }
+ return {id,rig:rig.id,duration,tracks:prepared,...(baked.reaches.length?{reaches:baked.reaches}:{})}
 }
 
 export function jointValueAt(clip,joint,property,time){
@@ -75,7 +93,7 @@ export function jointValueAt(clip,joint,property,time){
  if(!track)return 0
  for(let i=1;i<track.length;i++){
   const a=track[i-1],b=track[i]
-  if(time<=b.time)return a[property]+(b[property]-a[property])*(time-a.time)/(b.time-a.time)
+  if(time<=b.time)return a[property]+(b[property]-a[property])*easeProgress(b.ease,(time-a.time)/(b.time-a.time))
  }
  return track.at(-1)[property]
 }
@@ -140,7 +158,7 @@ function quaternionTrack(clip,{node,joint},track){
   rotation.setFromAxisAngle(axis,angle*radians)
   values.push(...rotation.toArray())
  }
- const keys=track.keys
+ const keys=track.bakedKeys||track.keys
  key(keys[0].time,keys[0].angle)
  for(let i=1;i<keys.length;i++){
   const a=keys[i-1],b=keys[i],steps=turnSteps(a,b)
@@ -152,7 +170,7 @@ function quaternionTrack(clip,{node,joint},track){
 }
 
 function translationTrack(clip,{node,axis,restPosition},track){
- const keys=track.keys,times=keys.map(key=>key.time),values=[]
+ const keys=track.bakedKeys||track.keys,times=keys.map(key=>key.time),values=[]
  const point=new Vector3()
  for(const key of keys)values.push(...point.copy(restPosition).addScaledVector(axis,key.distance).toArray())
  if(Math.fround(times.at(-1))<Math.fround(clip.duration)){
@@ -222,9 +240,10 @@ export function animateModel(model,motion){
   for(const reach of clip.reaches||[]){
    const chain=chains.find(value=>value.id===reach.chain)
    if(!chain.marker)continue
-   const {node}=markers.get(chain.marker),times=reach.targets.map(key=>key.time),values=reach.targets.flatMap(key=>key.point)
+   const keys=reach.markerKeys||reach.targets
+   const {node}=markers.get(chain.marker),times=keys.map(key=>key.time),values=keys.flatMap(key=>key.point)
    if(Math.fround(times.at(-1))<Math.fround(clip.duration)){
-    times.push(clip.duration);values.push(...reach.targets.at(-1).point)
+    times.push(clip.duration);values.push(...keys.at(-1).point)
    }
    tracks.push(new VectorKeyframeTrack(node.name+'.position',times,values))
   }

@@ -25,6 +25,8 @@ h2{margin:4px 0;font-size:21px;letter-spacing:-.025em}
 #status{position:absolute;inset:auto 22px 15px;margin:0;color:#e5cfa9}
 .transport{min-height:68px;display:flex;align-items:center;gap:18px;padding:13px 17px;border-top:1px solid #323b46}
 #play{min-width:82px}
+#take{flex:none;color:#edf0f3;background:#232b34;border:1px solid #3d4752;border-radius:6px;padding:8px;font:inherit;font-size:14px}
+#take:focus-visible{outline:2px solid #b2e2cf;outline-offset:3px}
 input{width:100%;accent-color:#b2e2cf;min-width:55px}
 output{color:#d7e0e4;font:13px Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
 footer{color:#aeb8c3;font-size:13px;margin-top:12px}
@@ -33,7 +35,7 @@ footer{color:#aeb8c3;font-size:13px;margin-top:12px}
 </head>
 <body>
 <header>
- <div><div class="brand">N3 / 0.9</div><h1>Animation Lab</h1></div>
+ <div><div class="brand">N3 / 0.10</div><h1>Animation Lab</h1></div>
  <nav aria-label="Example models">
   <button id="reach" type="button" aria-pressed="true">IK reach</button>
   <button id="drawer" type="button" aria-pressed="false">Sliding drawer</button>
@@ -48,6 +50,7 @@ footer{color:#aeb8c3;font-size:13px;margin-top:12px}
  </section>
  <div class="transport">
   <button type="button" id="play" disabled>Play</button>
+  <select id="take" aria-label="Motion timing" hidden></select>
   <input id="timeline" type="range" min="0" max="1" value="0" step="any" aria-label="Animation time" disabled>
   <output id="time" for="timeline">0.00 / 0.00 s</output>
  </div>

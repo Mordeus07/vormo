@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const {rollup}=require('rollup')
 process.chdir(__dirname)
 
-const dist=path.resolve('../../outputs/N3-0.9')
+const dist=path.resolve('../../outputs/N3-0.10')
 const threeRoot=path.resolve('../node_modules/three')
 const manifold=require.resolve('manifold-3d')
 const threeLicense=fs.readFileSync(path.join(threeRoot,'LICENSE'),'utf8')

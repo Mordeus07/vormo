@@ -1,4 +1,4 @@
-# Rigging, inverse kinematics and animation
+# Rigging, inverse kinematics and animation curves
 
 Open **Playback.html** to play or scrub four exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
 
@@ -6,7 +6,7 @@ Open **Playback.html** to play or scrub four exported GLBs in a WebGL 2 browser.
 
 ```powershell
 node n3.cjs check reach.n3 --verbose
-node n3.cjs build reach.n3 --clip=track --time=1.4
+node n3.cjs build reach.n3 --clip=trackEased --time=1.4
 node n3.cjs check drawer.n3 --verbose
 node n3.cjs build drawer.n3 --clip=pull --time=1.5
 node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
@@ -84,7 +84,7 @@ clip track on reachRig duration 4 {
 check reach track grip at .7 within .12mm
 ~~~
 
-Use world-space target points and at least two keys beginning at zero. N3 moves the target on straight segments and holds its last position until the clip ends. An optional `marker cursor` moves the origin of a previously declared standalone part along this path. Omit it if the export only needs the arm.
+Use world-space target points and at least two keys beginning at zero. N3 moves the target on straight segments. You can ease the timing along each segment. The target holds its last position until the clip ends. An optional `marker cursor` moves the origin of a previously declared standalone part along this path. Omit it if the export only needs the arm.
 
 Attach the lower link and the tool to the child joint. Use skin weights for geometry that spans the chain. Each IK-driven joint receives its angles from the bake for that clip. The compiler reports out-of-plane and unreachable targets, segments crossing the inner reach limit, out-of-range joint angles, and conflicting manual keys.
 
@@ -110,7 +110,28 @@ A weight row can name up to four distinct joints. Weights range from zero to one
 
 ## Animate and inspect
 
-A clip belongs to one rig and may key several of its joints. Each keyed joint starts at time zero, increases in time and holds its last angle through the clip end. Unkeyed joints stay at rest. Angles and distances interpolate linearly. GLB export uses quaternion rotation channels and vector translation channels. Use extra keys to shape timing or hold a pose. Current clips support forward-kinematic rotation, sliding motion and linear blend skinning.
+A clip belongs to one rig and may key several of its joints. Each keyed joint starts at time zero, increases in time and holds its last angle through the clip end. Unkeyed joints stay at rest. Angles and distances interpolate linearly by default. GLB export uses quaternion rotation channels and vector translation channels. Use extra keys to shape timing or hold a pose. Current clips support forward-kinematic rotation, sliding motion and linear blend skinning.
+
+## Ease a segment
+
+Append `ease` and a curve name to an ending key. The curve controls the interval from the preceding key to that key. The first key has no incoming interval. A non-linear ease on the first key produces a diagnostic.
+
+| Curve | Progress when the interval is one quarter complete | Timing |
+| --- | ---: | --- |
+| `linear` | 25% | Constant speed on the segment. |
+| `in` | 6.25% | Starts slow and accelerates. |
+| `out` | 43.75% | Starts fast and decelerates. |
+| `inOut` | 15.625% | Starts slow, speeds up, then slows to a stop. |
+
+Use this syntax on angle, sliding distance and IK target keys.
+
+~~~text
+key hinge at 1 angle 95 ease inOut
+key carriage at 1.3 distance travel ease out
+target grip at .75 point (140mm,233mm,0) ease inOut
+~~~
+
+An eased IK segment keeps its straight spatial path. N3 subdivides the clip where the exported interpolation would drift too far from the authored target, taking timing and joint rotation into account. The marker travels on the same sampled schedule. For directly keyed joints, the baked sampling targets .02 degrees of angular error or .02 mm of displacement error before GLB quantization. In the offline viewer, switch the inspection arm between **Linear** and **Eased** to compare the same path at the same playhead time.
 
 Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Review rendered poses for collisions and deformation quality.
 
