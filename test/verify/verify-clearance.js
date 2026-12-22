@@ -15,7 +15,7 @@ const exportTolerance=1e-4
 const search=.04
 
 function compiled(name,params){
- const proc=spawnSync(process.execPath,[path.join(dir,'n3.cjs'),'check',path.join(dir,name+'.n3'),...params,'--verbose'],{encoding:'utf8',maxBuffer:2**25})
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../n3.cjs'),'check',path.join(__dirname,'../../examples',name+'.n3'),...params,'--verbose'],{encoding:'utf8',maxBuffer:2**25})
  assert.equal(proc.status,0,proc.stderr)
  return JSON.parse(proc.stdout).results.filter(result=>result.what.startsWith('clearance'))
 }

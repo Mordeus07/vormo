@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb,studio}=require('./n3.cjs')
+const {initializeBooleans,compile,glb,studio}=require('../dist/n3.cjs')
 const {trianglesFromGLB,auditEdges,crossings}=require('./test-booleans.cjs')
 
 const near=(a,b,tol=2e-6)=>assert(Math.abs(a-b)<=tol,'Expected '+b+' but got '+a)
@@ -24,7 +24,7 @@ const span=values=>Math.max(...values)-Math.min(...values)
 
 async function test(){
  await initializeBooleans()
- const modelSource=fs.readFileSync(path.join(__dirname,'panel.n3'),'utf8')
+ const modelSource=fs.readFileSync(path.join(__dirname,'../examples/panel.n3'),'utf8')
  const cases=[['default',{}],['wide',{width:1.68,length:1.44,shell:.0045}]]
  const models=[]
  for(const [variant,parameters] of cases){
@@ -34,7 +34,7 @@ async function test(){
   const seam=model.checks.find(c=>c.what==='seam hood.end valance.start')
   near(seam.maxGapM,0);assert(seam.maxTangentAngleDeg<40)
   assert(model.checks.filter(c=>c.what.startsWith('intersections ')).every(c=>c.clear))
-  const file=path.join(__dirname,variant,'panel.glb')
+  const file=path.join(__dirname,'../dist/examples',variant,'panel.glb')
   const binary=fs.existsSync(file)?fs.readFileSync(file):await glb(model.scene)
   const hood=trianglesFromGLB(binary,'hood'),valance=trianglesFromGLB(binary,'valance'),trim=trianglesFromGLB(binary,'lower_trim')
   const closedEdges=[hood,valance,trim].map(auditEdges).reduce((a,b)=>a+b,0)
@@ -100,11 +100,11 @@ async function test(){
 
  failure('section a at 0 '+square+'\nsection b at .3 '+square+'\nloft a1 [a,b] range (-.1,.2)','FORM','range must increase')
  const make=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
- const r=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{encoding:'utf8',
+ const r=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{encoding:'utf8',
   input:[make(1,'initialize',{protocolVersion:'2025-11-25'}),make(2,'tools/call',{name:'n3_check',arguments:{source:modelSource,params:cases[1][1],verbose:true}})].join('\n')+'\n'})
  assert.equal(r.status,0,r.stderr)
  const [init,result]=r.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.12.0')
+ assert.equal(init.result.serverInfo.version,require('../package.json').version)
  assert.equal(JSON.parse(result.result.content[0].text).checks,13)
  console.log(JSON.stringify({passed:true,models,twistDegreesMeasuredFromVertices:90,trimRangeVerified:true,invalidCases:10,mcpVerified:true},null,2))
 }

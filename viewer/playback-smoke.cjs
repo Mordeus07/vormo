@@ -6,7 +6,7 @@ const path=require('node:path')
 async function main(){
  const browser=await chromium.launch({executablePath:process.argv[2],args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
  try{
-  const out=path.resolve(__dirname,'../../outputs/N3-0.12')
+  const out=path.resolve(__dirname,'../dist')
   const page=await browser.newPage({viewport:{width:1190,height:900}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))

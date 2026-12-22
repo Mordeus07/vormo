@@ -2,9 +2,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {compile,glb,request,initializeBooleans}=require('./n3.cjs')
+const {compile,glb,request,initializeBooleans}=require('../dist/n3.cjs')
 
-const elbow=fs.readFileSync(path.join(__dirname,'elbow.n3'),'utf8')
+const elbow=fs.readFileSync(path.join(__dirname,'../examples/elbow.n3'),'utf8')
 const near=(actual,expected,tolerance,label)=>assert.ok(Math.abs(actual-expected)<=tolerance,label+': expected '+expected+', got '+actual)
 const block=/correct elbowBend[^]*?\n}\n/
 assert.match(elbow,block)
@@ -109,7 +109,7 @@ async function main(){
  assert.equal(json.animations[0].channels.filter(channel=>channel.target.path==='weights').length,1)
  assert.equal(request('n3_scene',{source:elbow}).motion.skins[0].correctives[0].id,'elbowBend')
 
- const proc=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(
   {jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'n3_check',arguments:{source:elbow,params:{girth:1.15}}}})+'\n'})
  assert.equal(proc.status,0,proc.stderr)
  assert.equal(JSON.parse(JSON.parse(proc.stdout).result.content[0].text).motion.correctives,1)

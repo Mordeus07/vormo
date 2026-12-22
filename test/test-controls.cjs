@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {compile,studio,finishGLB,glb}=require('./n3.cjs')
+const {compile,studio,finishGLB,glb}=require('../dist/n3.cjs')
 function expectReport(text,code){
   try{compile(text)}catch(error){
     assert.equal(error.report?.code,code,error.message)

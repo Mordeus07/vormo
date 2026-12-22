@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const {compile, studio, finishGLB, glb} = require('./n3.cjs')
-const source = fs.readFileSync(path.join(__dirname, 'speaker.n3'), 'utf8')
+const {compile, studio, finishGLB, glb} = require('../dist/n3.cjs')
+const source = fs.readFileSync(path.join(__dirname,'../examples/speaker.n3'), 'utf8')
 function unpack(data) {
   assert.equal(data.toString('ascii', 0, 4), 'glTF')
   assert.equal(data.readUInt32LE(8), data.length)

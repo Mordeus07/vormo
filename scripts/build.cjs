@@ -1,52 +1,54 @@
-const path=require('node:path')
+// Bundles the compiler, the GLB verifiers and the playback page into dist.
 const fs=require('node:fs')
+const path=require('node:path')
 const {rollup}=require('rollup')
-process.chdir(__dirname)
 
-const dist=path.resolve('../../outputs/N3-0.12')
-const threeRoot=path.resolve('../node_modules/three')
-const manifold=require.resolve('manifold-3d')
+const root=path.resolve(__dirname,'..'),dist=path.join(root,'dist'),at=(...parts)=>path.join(root,...parts)
+const threeRoot=at('node_modules/three'),manifold=require.resolve('manifold-3d')
 const threeLicense=fs.readFileSync(path.join(threeRoot,'LICENSE'),'utf8')
 const manifoldLicense=fs.readFileSync(path.join(path.dirname(manifold),'LICENSE'),'utf8')
+const licenses='/* Three.js\n'+threeLicense+'*/\n/* Manifold\n'+manifoldLicense+'*/\n'
 
 async function bundle(input,format){
  const output=await rollup({
-  input,external:id=>id.startsWith('node:')||id==='module',
+  input:at(input),external:id=>id.startsWith('node:')||id==='module',
   plugins:[{name:'local-dependencies',
    resolveId(id){
     if(id==='three')return path.join(threeRoot,'build/three.module.js')
     if(id.startsWith('three/addons/'))return path.join(threeRoot,'examples/jsm',id.slice(13))
     if(id==='manifold-3d')return manifold
     if(id==='n3-manifold-wasm')return '\0n3-manifold-wasm'
+    if(id==='n3-library')return '\0n3-library'
+    if(id==='n3-version')return '\0n3-version'
    },
    load(id){
-    if(id==='\0n3-manifold-wasm'){
-     const wasm=fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64')
-     return 'export default '+JSON.stringify(wasm)
+    if(id==='\0n3-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
+    if(id==='\0n3-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
+    if(id==='\0n3-library'){
+     const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.n3')):[]
+     return 'export default '+JSON.stringify(Object.fromEntries(files.map(name=>['std/'+name.slice(0,-3),fs.readFileSync(at('library',name),'utf8')])))
     }
    }
   }]
  })
- try{return (await output.generate({format})).output[0].code}
+ try{return (await output.generate({format,exports:'auto'})).output[0].code}
  finally{await output.close()}
 }
-
-async function main(){
- fs.mkdirSync(dist,{recursive:true})
- const license='/* Three.js\n'+threeLicense+'*/\n'
- if(process.argv.includes('--playback')){
-  const bundleCode=(await bundle('playback.js','iife')).replace(/<\/script/gi,'<\\/script')
-  const models=Object.fromEntries(['hinge','limb','drawer','reach','popup','elbow'].map(name=>[name,fs.readFileSync(path.join(dist,name+'.glb')).toString('base64')]))
-  const page=fs.readFileSync('playback.html','utf8').replace('/* MODELS */',JSON.stringify(models)).replace('/* PLAYER */',()=>bundleCode)
-  fs.writeFileSync(path.join(dist,'Playback.html'),page.replace('<!-- LICENSE -->',()=>'<template>'+threeLicense+'</template>'))
-  return
- }
- const compiler=await bundle('main.js','cjs')
- fs.writeFileSync(path.join(dist,'n3.cjs'),license+'/* Manifold 3.3.2\n'+manifoldLicense+'*/\n'+compiler)
- fs.writeFileSync(path.join(dist,'verify-motion.cjs'),license+await bundle('verify-motion.js','cjs'))
- for(const name of ['verify-clearance','verify-corrective']){
-  fs.writeFileSync(path.join(dist,name+'.cjs'),license+'/* Manifold 3.3.2\n'+manifoldLicense+'*/\n'+await bundle(name+'.js','cjs'))
- }
+function write(file,text){
+ fs.mkdirSync(path.dirname(path.join(dist,file)),{recursive:true})
+ fs.writeFileSync(path.join(dist,file),text)
 }
-main().catch(error=>{console.error(error);process.exitCode=1})
-
+async function compiler(){
+ write('n3.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
+ for(const name of fs.readdirSync(at('test/verify')))write('verify/'+name.replace(/\.js$/,'.cjs'),licenses+await bundle('test/verify/'+name,'cjs'))
+}
+async function playback(){
+ const code=(await bundle('viewer/playback.js','iife')).replace(/<\/script/gi,'<\\/script')
+ const names=[...code.matchAll(/\bfile: ?["']([a-z-]+)["']/g)].map(match=>match[1])
+ const models=Object.fromEntries(names.map(name=>[name,fs.readFileSync(path.join(dist,'examples',name+'.glb')).toString('base64')]))
+ const page=fs.readFileSync(at('viewer/playback.html'),'utf8').replace('/* MODELS */',()=>JSON.stringify(models)).replace('/* PLAYER */',()=>code)
+  .replaceAll('/* VERSION */',require(at('package.json')).version)
+ write('Playback.html',page.replace('<!-- LICENSE -->',()=>'<template>'+threeLicense+'</template>'))
+}
+module.exports={compiler,playback}
+if(require.main===module)(process.argv.includes('--playback')?playback():compiler()).catch(error=>{console.error(error);process.exitCode=1})

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb}=require('./n3.cjs')
+const {initializeBooleans,compile,glb}=require('../dist/n3.cjs')
 
 function trianglesFromGLB(bytes,name){
  const data=Buffer.from(bytes)
@@ -69,7 +69,7 @@ function bad(source,code,text){
 }
 async function test(){
  await initializeBooleans()
- const src=fs.readFileSync(path.join(__dirname,'enclosure.n3'),'utf8')
+ const src=fs.readFileSync(path.join(__dirname,'../examples/enclosure.n3'),'utf8')
  const variants=[{}, {width:.224,depth:.148,height:.067,wall:.008,screw_radius:.003}]
  const results=[]
  for(let i=0;i<variants.length;i++){
@@ -81,7 +81,7 @@ async function test(){
   assert.equal(model.checks.filter(c=>c.what==='void enclosure').length,29)
   assert(model.checks.some(c=>c.what==='watertight enclosure'&&c.boundaryEdges===0&&c.nonManifoldEdges===0))
   const dir=i===0?'default':'wide'
-  const exported=path.join(__dirname,dir,'enclosure.glb')
+  const exported=path.join(__dirname,'../dist/examples',dir,'enclosure.glb')
   const data=fs.existsSync(exported)?fs.readFileSync(exported):await glb(model.scene)
   const triangles=trianglesFromGLB(data,'enclosure')
   assert.equal(triangles.length,model.scene.nodes.find(n=>n.id==='enclosure').mesh.index.length/3)
@@ -127,10 +127,10 @@ async function test(){
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
  const command=[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',
   {name:'n3_check',arguments:{source:src,params:variants[1],verbose:true}})].join('\n')+'\n'
- const server=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{input:command,encoding:'utf8'})
+ const server=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{input:command,encoding:'utf8'})
  assert.equal(server.status,0,server.stderr)
  const [init,checked]=server.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.12.0')
+ assert.equal(init.result.serverInfo.version,require('../package.json').version)
  const report=JSON.parse(checked.result.content[0].text)
  assert.equal(report.checks,48)
  assert.equal(report.results.filter(check=>check.what==='void enclosure').length,29)

@@ -1,0 +1,22 @@
+{
+  "name": "n3-lang",
+  "version": "0.12.0",
+  "private": true,
+  "description": "A text language and compiler that lets AI agents build checked, parametric 3D models",
+  "bin": { "n3": "dist/n3.cjs" },
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "examples": "node scripts/examples.cjs",
+    "test": "node scripts/test.cjs",
+    "test:browser": "node viewer/playback-smoke.cjs"
+  },
+  "dependencies": {
+    "manifold-3d": "3.3.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.51.1",
+    "rollup": "2.79.2"
+  }
+}

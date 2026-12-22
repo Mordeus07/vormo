@@ -2,10 +2,10 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb}=require('./n3.cjs')
+const {initializeBooleans,compile,glb}=require('../dist/n3.cjs')
 const {trianglesFromGLB,auditEdges,crossings}=require('./test-booleans.cjs')
-const at=(...files)=>path.join(__dirname,...files)
-const text=file=>fs.readFileSync(at(file),'utf8')
+const at=(...files)=>path.join(__dirname,'../dist/examples',...files)
+const text=file=>fs.readFileSync(path.join(__dirname,'../examples',file),'utf8')
 function reject(source,code,message,parameters={}){
  let report
  try{compile(source,parameters)}catch(error){report=error.report}
@@ -139,11 +139,11 @@ async function test(){
  reject(tetra+'\nsculpt out base {\n vertex 11 at (0,0,0)\n}','SCULPT','Unknown vertex')
 
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
- const processResult=spawnSync(process.execPath,[at('n3.cjs'),'mcp'],{encoding:'utf8',
+ const processResult=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{encoding:'utf8',
   input:[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',{name:'n3_topology',arguments:{source,id:'bust',face:720}})].join('\n')+'\n'})
  assert.equal(processResult.status,0,processResult.stderr)
  const [init,reply]=processResult.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.12.0')
+ assert.equal(init.result.serverInfo.version,require('../package.json').version)
  assert.equal(JSON.parse(reply.result.content[0].text).vertices.length,4)
  console.log(JSON.stringify({passed:true,referenceFaces:8272,resultFaces:2068,resultTriangles:low.summary.triangles,
   budget:2150,referenceClosedEdges:before.closedEdges,resultClosedEdges:after.closedEdges,

@@ -1,0 +1,65 @@
+// Original stylized portrait study. Y is up and +Z faces the viewer.
+model "Portrait bust"
+param face_budget = 2150
+param surface_tolerance = 4mm
+param silhouette_target = .98
+look studio
+shadows soft
+ao .9
+camera (24,11)
+ground #586776
+ambient .44
+light key #ffdfbd from (-3,4,5) power 3.2 size .62
+light rim #d8e6ff from (4,3,-3) power 3.9 size .38
+mat clay matte #9d765f rough .52
+cage guide rings 22 [(0mm,113mm,51mm,-10mm),(12mm,130mm,62mm,-8mm),(30mm,132mm,66mm,-8mm),(51mm,125mm,61mm,-8mm),(72mm,96mm,51mm,-6mm),(92mm,71mm,42mm,-3mm),(114mm,53mm,36mm,0mm),(137mm,44mm,37mm,1mm),(153mm,47mm,46mm,8mm),(166mm,52mm,51mm,12mm),(177mm,58mm,54mm,14mm),(188mm,62mm,57mm,14mm),(200mm,65mm,59mm,13mm),(213mm,67mm,59mm,11mm),(227mm,68mm,59mm,9mm),(240mm,67mm,58mm,6mm),(254mm,65mm,58mm,4mm),(270mm,64mm,59mm,1mm),(285mm,60mm,56mm,-1mm),(300mm,53mm,49mm,-3mm),(313mm,41mm,36mm,-4mm),(322mm,25mm,23mm,-5mm),(326mm,12mm,12mm,-5mm)] mat clay
+subdivide dense guide steps 2
+
+region chin at (0,165mm,61mm) radius (35mm,23mm,29mm)
+region jaw at (43mm,177mm,36mm) radius (26mm,30mm,33mm) mirror x
+region cheek at (40mm,214mm,54mm) radius (28mm,26mm,35mm) mirror x
+region temple at (55mm,242mm,30mm) radius (23mm,22mm,38mm) mirror x
+region brow at (25mm,243mm,63mm) radius (25mm,12mm,24mm) mirror x
+region socket at (29mm,232mm,62mm) radius (19mm,12mm,29mm) mirror x
+region eyelid at (28mm,231mm,54mm) radius (13mm,5mm,16mm) mirror x
+region bridge at (0,224mm,69mm) radius (13mm,27mm,31mm)
+region tip at (0,207mm,80mm) radius (14mm,13mm,27mm)
+region ala at (12mm,205mm,73mm) radius (11mm,8mm,25mm) mirror x
+region philtrum at (0,195mm,70mm) radius (7mm,8mm,21mm)
+region upperlip at (0,187mm,71mm) radius (27mm,6mm,24mm)
+region lowerlip at (0,177mm,70mm) radius (25mm,6mm,24mm)
+region mouth_seam at (0,182mm,73mm) radius (27mm,3.7mm,26mm)
+region ear at (64mm,221mm,0mm) radius (22mm,27mm,18mm) mirror x
+region ear_dish at (74mm,224mm,2mm) radius (16mm,15mm,10mm) mirror x
+region lobule at (66mm,199mm,4mm) radius (16mm,10mm,13mm) mirror x
+region collar at (61mm,77mm,33mm) radius (52mm,14mm,32mm) mirror x
+region throat at (0,131mm,38mm) radius (24mm,33mm,19mm)
+region soften at (0,231mm,58mm) radius (74mm,57mm,35mm)
+
+brushes features {
+ move chin by (0,-2mm,6mm)
+ move jaw by (3mm,0,0)
+ move cheek by (2mm,1mm,7mm)
+ move temple by (-2mm,0,-2mm)
+ move brow by (0,0,8mm)
+ move socket by (0,-1mm,-10mm)
+ move eyelid by (0,0,4mm)
+ move bridge by (0,0,13mm)
+ move tip by (0,-1mm,20mm)
+ move ala by (1mm,0,9mm)
+ move philtrum by (0,0,-3mm)
+ move upperlip by (0,0,7mm)
+ move lowerlip by (0,0,7mm)
+ move mouth_seam by (0,0,-5mm)
+ move ear by (19mm,1mm,3mm)
+ move ear_dish by (-7mm,0,0)
+ move lobule by (6mm,0,1mm)
+ move collar by (0,3mm,8mm)
+ move throat by (0,0,4mm)
+ smooth soften strength .09 steps 2
+}
+sculpt portrait dense using features
+check watertight portrait
+check intersections portrait
+
+// The reference build ends at the marker. The following stage fits the guide under budget.

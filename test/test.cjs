@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path'),{spawnSync}=require('node:child_process')
-const rel=name=>path.join(__dirname,name)
+const rel=name=>path.join(__dirname,name==='n3.cjs'?'../dist':'../examples',name)
 const {compile,view,glb,request}=require(rel('n3.cjs'))
 const load=key=>fs.readFileSync(rel(key+'.n3'),'utf8')
 const table=load('table'),speaker=load('speaker')

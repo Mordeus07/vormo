@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {RoundedBoxGeometry} from '../node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {animateModel} from './rig.js'
-import {GLTFExporter} from '../node_modules/three/examples/jsm/exporters/GLTFExporter.js'
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
 export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
