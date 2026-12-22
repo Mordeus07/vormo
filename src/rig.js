@@ -17,7 +17,7 @@ const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
 const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
 
 export function makeRig(id,joints,chains=[]){
- ensureRig(joints.length>=1&&joints.length<=128,'A rig requires 1 to 128 joints')
+ ensureRig(joints.length>=1&&joints.length<=256,'A rig requires 1 to 256 joints')
  const known=new Map()
  for(const joint of joints){
   const {id,parent,point,axis,limits,line}=joint

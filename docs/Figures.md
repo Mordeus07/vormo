@@ -22,6 +22,7 @@ check feet hello within 3mm
 | `jaw`, `nose`, `lips`, `cheeks` | 0 to 1, usually .5 |
 | `skin`, `hair`, `iris`, `lipstick`, `shirt`, `trousers`, `shoes` | Colors. `beard 0..1` darkens the chin. |
 | `sleeves`, `legs` | Length of the clothes: `sleeves .45` ends above the elbow, `legs .4` gives shorts |
+| `haircut`, `length`, `curl`, `skirt`, `skirt_color` | See [hair, fur and cloth](Soft.md) |
 | `barefoot`, `detail low` or `standard` or `high` | |
 | `at (x,y,z)`, `facing 30` | Where the figure stands and which way it looks. Without them it stands at the origin and looks to +Z. |
 

@@ -59,6 +59,7 @@ vormo build table.vo3 --out=models
 | Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
 | Curved panels and trim | `sweep`, `loft`, `surface`, `patch` |
 | People and animals | `person`, `animal`, `act` |
+| Hair, fur and cloth | `haircut`, `skirt`, `fur`, `cloth` |
 | Soft shapes | `blob`, `sculpt`, `retopo` |
 | Landscapes and cities | `terrain`, `road`, `place`, `scatter`, `include "std/city"` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |

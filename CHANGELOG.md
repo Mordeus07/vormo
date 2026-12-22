@@ -38,6 +38,12 @@
 - `act` combines walking, running, jumping, waving, reaching, looking, speech and expressions in one clip. `check feet` measures sliding feet.
 - Joints that turn freely (`ball`), move freely (`free`) or only drive shapes (`dial`), and `chain` for inverse kinematics in space with any number of joints.
 
+### Hair, fur and cloth
+- Nine haircuts for `person`, with `length` and `curl`. Hair consists of strands that grow from the scalp.
+- `skirt` sews a skirt or dress. Skirts and long hair swing in every clip, and `check clothes` measures them against the moving body.
+- `fur` grows fur or grass on any part and follows the skeleton of an animal.
+- `cloth` lets a sheet fall onto solids or hang in the wind, as a closed part or as a clip that repeats.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

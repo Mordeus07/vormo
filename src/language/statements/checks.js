@@ -1,11 +1,11 @@
 import {BufferGeometry,Float32BufferAttribute,Vector3} from 'three'
 import {auditClearance} from '../../clearance.js'
 import {contactTolerance} from '../../contact.js'
-import {measureSkin} from '../../corrective.js'
+import {measureSkin,skinPoints} from '../../corrective.js'
 import {compareSeams} from '../../forms.js'
 import {auditIntersections} from '../../intersections.js'
 import {deviation,silhouette} from '../../retopo.js'
-import {makeStage,transform} from '../../pose.js'
+import {makeStage,readMesh,transform} from '../../pose.js'
 import {wallThickness} from '../../thickness.js'
 import {targetAt} from '../../ik.js'
 import {jointProperty,jointValueAt,measureReach} from '../../rig.js'
@@ -114,6 +114,28 @@ function feet(s){
   deepest=Math.max(deepest,-p[1])
  }
  s.record(most<=limit,'feet '+key,{maxSlipM:snap(most),limitM:limit,time:snap(when),deepestM:snap(deepest),steps:new Set(clip.contacts.map(x=>x.leg+':'+x.cycle)).size,...(clip.gait||{})},'Lower the speed, or make the clip without inplace.')
+}
+// Skirts and long hair must stay outside the body for the whole clip.
+function clothes(s){
+ const {c}=s,key=s.peek(),clip=findClip(s),figure=c.figures.get(clip.rig)
+ if(!figure?.sway?.length)s.failHead('CHECK','No skirt or long hair moves in '+key,'Use a clip of a person with skirt or a long haircut.')
+ s.take('within')
+ const limit=s.length()
+ c.defer(s,()=>{
+  const stage=makeStage(c.rigs.get(clip.rig),clip),parts=figure.sway.map(set=>({set,id:clip.rig+(set.kind==='skirt'?'_skirt':'_hair')})).filter(({id})=>c.skinBinds.has(id)&&!c.consumed.has(id)),turn=figure.place.facing||figure.place.at
+  if(turn)s.failHead('CHECK','Clothes are measured at the origin','Check the same person without at and facing. The motion is the same.')
+  let deepest=0,when=0,where=null,tested=0,which=null
+  for(const {set,id} of parts){
+   const {points}=c.withModel([c.nodes.get(id)],model=>readMesh(model.objects.get(id))),skin=c.skinBinds.get(id),count=points.length/3,every=Math.max(1,Math.floor(count/4000)),rows=[]
+   for(let i=0;i<count;i+=every)rows.push(i)
+   const some={weights:rows.flatMap(i=>skin.weights.slice(4*i,4*i+4)),indices:rows.flatMap(i=>skin.indices.slice(4*i,4*i+4))},rest=Float64Array.from(rows.flatMap(i=>Array.from(points.subarray(3*i,3*i+3))))
+   for(let f=0,frames=Math.max(4,Math.round(clip.duration*15));f<=frames;f++){
+    const time=clip.duration*f/frames,posed=skinPoints(rest,some,c.rigs.get(clip.rig),stage,time),matrices=stage.pose(time)
+    for(let i=0;i<posed.length;i+=3){tested++;const hit=set.bodies(matrices,posed[i],posed[i+1],posed[i+2],0);if(hit&&-hit.distance>deepest){deepest=-hit.distance;when=time;which=id;where=Array.from(posed.subarray(i,i+3))}}
+   }
+  }
+  s.record(deepest<=limit,'clothes '+key,{deepestM:snap(deepest),limitM:limit,time:snap(when),...(where?{point:where.map(snap)}:{}),testedPoints:tested,parts:which?[which]:parts.map(({id})=>id)},'Use a wider or shorter skirt, or a slower movement.')
+ })
 }
 function weights(s){
  const part=s.ref(),bind=s.c.skinBinds.get(part.id)
@@ -302,7 +324,7 @@ function apart(s){
   s.record(!colliding.length,'apart '+list.length+' parts',{pairs,...(colliding.length?{colliding:colliding.slice(0,12),collidingPairs:colliding.length}:{})},'Increase the spacing between the listed pairs.')
  })
 }
-const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,feet,faces,deviation:compareShapes,silhouette:compareShapes,
+const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,feet,clothes,faces,deviation:compareShapes,silhouette:compareShapes,
  seam,void:probe,solid:probe,watertight,thickness,overhang,ground,inside,touch:contact,clear:contact,gap:contact,apart}
 function check(s){
  const t=s.tok(),verb=s.name()

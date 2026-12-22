@@ -1,8 +1,10 @@
 import {Quaternion} from 'three'
 import {geometryKernel} from '../../boolean.js'
 import {animalKinds,makeAnimal} from '../../figure/animal.js'
+import {haircuts} from '../../figure/hair.js'
 import {makePerson,personOptions} from '../../figure/person.js'
 import {performClip} from '../../figure/act.js'
+import {makeBodies,swayClip} from '../../figure/sway.js'
 import {png} from '../../pixels.js'
 import {makeRig} from '../../rig.js'
 
@@ -13,8 +15,8 @@ function once(key,make){
  return kept.get(key)
 }
 export const topLevel=['person','animal','act']
-const lengths=['height'],plain=['female','weight','muscle','age','head','eyes','jaw','nose','lips','cheeks','sleeves','legs','beard'],colors={skin:'skin',hair:'hair',iris:'iris',lipstick:'lipColor',shirt:'shirt',trousers:'trousers',shoes:'shoeColor'}
-const ranges={height:[.3,3],female:[0,1],weight:[0,1],muscle:[0,1],age:[2,95],head:[.7,2.6],eyes:[.7,1.8],sleeves:[.1,1],legs:[.2,1]}
+const lengths=['height'],plain=['female','weight','muscle','age','head','eyes','jaw','nose','lips','cheeks','sleeves','legs','beard','curl','length','skirt'],colors={skin:'skin',hair:'hair',iris:'iris',lipstick:'lipColor',shirt:'shirt',trousers:'trousers',shoes:'shoeColor',skirt_color:'skirtColor'}
+const ranges={height:[.3,3],female:[0,1],weight:[0,1],muscle:[0,1],age:[2,95],head:[.7,2.6],eyes:[.7,1.8],sleeves:[.1,1],legs:[.2,1],length:[.2,2],skirt:[.15,1]}
 // person hero height 1.75m female 1 age 25 skin #c98f6b shirt #2a5d8f
 function person(s){
  const {c}=s,id=s.scope.prefix+s.declare()+s.scope.suffix,o={},seen=new Set(),place={}
@@ -25,20 +27,23 @@ function person(s){
   if(seen.has(key))s.fail('CLAUSE','Duplicate '+key,'Set each option once.',{},t)
   seen.add(key)
   if(readPlace(s,key,place))continue
+  if(key==='haircut'){o.haircut=s.name();if(!Object.hasOwn(haircuts,o.haircut))s.fail('CLAUSE','Unknown haircut '+o.haircut,'Use '+Object.keys(haircuts).join(', ')+'.',c.suggest(o.haircut,Object.keys(haircuts)),t);continue}
   if(key==='barefoot'){o.shoes=false;continue}
   if(key==='detail'){detail=s.name();if(!['low','standard','high'].includes(detail))s.fail('DETAIL','Unknown detail '+detail,'Use low, standard or high.',{},t);continue}
   if(Object.hasOwn(colors,key)){if(!s.peek().startsWith('#'))s.fail('COLOR',key+' needs a color','Write '+key+' #c98f6b.');o[colors[key]]=s.take().v;continue}
-  const all=[...lengths,...plain,...Object.keys(colors),'detail','barefoot','at','facing']
+  const all=[...lengths,...plain,...Object.keys(colors),'detail','barefoot','haircut','at','facing']
   if(!lengths.includes(key)&&!plain.includes(key))s.fail('CLAUSE','Unknown option '+key,'Use '+all.join(', ')+'.',c.suggest(key,all),t)
-  o[key]=lengths.includes(key)?s.length():s.number()
+  o[key==='length'?'hairLength':key]=lengths.includes(key)?s.length():s.number()
   const [low,high]=ranges[key]||[0,1]
-  if(!(o[key]>=low&&o[key]<=high))s.fail('RANGE','Invalid '+key,'Use '+low+' to '+high+(key==='height'?' metres':'')+'.',{value:o[key]},t)
+  const given=o[key==='length'?'hairLength':key]
+  if(!(given>=low&&given<=high))s.fail('RANGE','Invalid '+key,'Use '+low+' to '+high+(key==='height'?' metres':'')+'.',{value:given},t)
  }
  const made=once(JSON.stringify(['person',o,detail]),()=>makePerson(geometryKernel(),o,detail)),placed=moveFigure(made,place),dials=made.dials.map(name=>({id:name,parent:null,point:[0,0,0],axis:[0,1,0],limits:[0,1],kind:'dial'})),rig=makeRig(id,[...placed.joints,...dials])
  c.rigs.set(id,rig);s.bind(s.declared)
  for(const part of placed.parts)addFigurePart(s,id,rig,part)
  const at=name=>made.joints.find(joint=>joint.id===name).point
- c.figures.set(id,{place,rig:makeRig(id,[...made.joints,...dials]),size:o.height??personOptions.height,legLength:at('hip_left')[1]-at('ankle_left')[1]*.3,legs:['left','right'].map((name,k)=>{
+ const unscaled=p=>[p[0]/made.scale,p[1]/made.scale-made.sole,p[2]/made.scale]
+ c.figures.set(id,{place,sway:made.sway.map(set=>({...set,room:set.kind==='skirt'?.026:.02,skin:skinOf(made,set.kind),bodies:makeBodies(set.shapes,{toLocal:unscaled,scale:made.scale})})),rig:makeRig(id,[...made.joints,...dials]),size:o.height??personOptions.height,legLength:at('hip_left')[1]-at('ankle_left')[1]*.3,legs:['left','right'].map((name,k)=>{
   const ankle=at('ankle_'+name),toes=at('toes_'+name),scale=made.scale
   return {upper:'hip_'+name,lower:'knee_'+name,foot:'ankle_'+name,toe:'toes_'+name,phase:{walk:k*.5,run:k*.5},ground:[ankle[0],0,ankle[2]],heel:[ankle[0],0,ankle[2]-5*scale],ball:[toes[0],0,toes[2]]}
  })})
@@ -60,7 +65,7 @@ function animal(s){
  const made=once(JSON.stringify([kind,o,detail]),()=>makeAnimal(geometryKernel(),kind,o,detail)),placed=moveFigure(made,place),rig=makeRig(id,placed.joints)
  c.rigs.set(id,rig);s.bind(s.declared)
  for(const part of placed.parts)addFigurePart(s,id,rig,part)
- c.figures.set(id,{...made,place,rig:makeRig(id,made.joints)})
+ c.figures.set(id,{...made,nose:mover(place).move(made.nose),place,rig:makeRig(id,made.joints)})
 }
 // act hello on hero duration 4 { walk speed 1.3, wave right from 1 to 3, say "Hello" from .5, face smile .7 from 0 to 4 } with one action per line
 function act(s){
@@ -74,7 +79,7 @@ function act(s){
  s.end()
  if(c.clips.size>=64)s.failHead('LIMIT','Clip budget exceeded','Use at most 64 clips.')
  const editing=c.edit(s,{mode:'act',figure,rig:figure.rig,duration,actions:[]})
- try{c.clips.set(id,moveClip(performClip({id,rig:editing.rig,figure,duration,actions:editing.actions,line:s.head.line}),figure.place))}
+ try{let made=performClip({id,rig:editing.rig,figure,duration,actions:editing.actions,line:s.head.line});if(figure.sway?.length)made=swayClip(editing.rig,made,figure.sway);c.clips.set(id,moveClip(made,figure.place))}
  catch(error){if(!error.details)throw error;s.failHead('RIG',error.message,'Change the actions or the duration.',error.details)}
  s.bind(id)
 }
@@ -118,6 +123,12 @@ function actRow(s,command,editing){
  }
  editing.actions.push(action)
 }
+// Points of the hanging part, to check that they stay outside the body while a clip is made.
+function skinOf(made,kind){
+ const part=made.parts.find(part=>part.id===kind);if(!part?.skin)return null
+ const count=part.mesh.position.length/3,every=Math.max(1,Math.floor(count/1500)),rows=[];for(let i=0;i<count;i+=every)rows.push(i)
+ return {points:rows.map(i=>part.mesh.position.slice(3*i,3*i+3)),indices:rows.map(i=>part.skin.indices.slice(4*i,4*i+4)),weights:rows.map(i=>part.skin.weights.slice(4*i,4*i+4))}
+}
 // Where a figure stands and which way it looks. Everything is made at the origin, facing +Z, and moved afterwards.
 function readPlace(s,key,place){
  if(key==='at'){place.at=s.lengths(3);return true}
@@ -140,7 +151,7 @@ function moveClip(clip,place){
  return {...clip,contacts:clip.contacts.map(contact=>({...contact,point:move(contact.point)})),tracks:clip.tracks.map(track=>({...track,keys:track.keys.map(key=>key.turn?{...key,turn:f.clone().multiply(new Quaternion(...key.turn)).multiply(back).toArray()}:key.offset?{...key,offset:spin(key.offset)}:key)}))}
 }
 export function addFigurePart(s,id,rig,{id:name,mesh,rest,shaped=rest,look,joint,skin,shapes=[]}){
- const {c}=s,key=id+'_'+name,node={kind:'mesh',id:key,mesh,color:look.picture?'#ffffff':look.color,metal:0,rough:look.rough}
+ const {c}=s,key=id+'_'+name,node={kind:'mesh',id:key,mesh,color:look.picture?'#ffffff':look.color,metal:0,rough:look.rough,...(look.double?{doubleSided:true}:{})}
  c.count(s,mesh.index.length/3,'Use detail low.')
  const box=c.withModel([node],model=>c.boundsOf(model.box(model.root)))
  const part={id:key,line:s.head.line,kind:'figure',figure:id,...box}

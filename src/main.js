@@ -289,6 +289,7 @@ async function cli(){
 }
 // Reports about a model go to standard output, also when it has errors. Problems with the command go to standard error.
 if(isMainThread&&require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
+export * as poseTools from './pose.js'
 export {geometryKernel as kernel} from './boolean.js'
 export {decodeJPEG} from './jpeg.js'
 export {exportCad,exportSection,parsePlane} from './cad/index.js'

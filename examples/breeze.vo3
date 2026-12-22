@@ -1,0 +1,36 @@
+// Hair, fur and cloth. The dress and the hair follow the walk, and the flag waves in the wind.
+model "Breeze"
+look studio
+camera (28,8) lens 60
+mat wood walnut
+mat linen checker #e9e4d8 #a83a3a tile 14cm metal 0 rough .95 wrap
+mat silk #2f5f8f metal 0 rough .6
+mat post #d8d4cc rough .5
+
+person eva height 1.7m age 26 female 1 weight .35 haircut long hair #2a1710 skin #d9a27e shirt #8a2f4a skirt .62 sleeves .3 detail low
+act stroll on eva duration 2 {
+ walk speed 1.4
+ face smile .5
+}
+animal ember fox at (65cm,0,55cm) height 36cm detail low
+fur coat on ember_body length 2.4cm count 16000
+act trail on ember duration 2 {
+ walk speed 1.4
+}
+
+group table at (-1.15m,0,0) {
+ cylinder top (38cm,3cm) wood at (0,70.5cm,0)
+ cylinder leg (4cm,69cm) wood at (0,34.5cm,0)
+ cylinder foot (22cm,2.5cm) wood at (0,1.25cm,0)
+}
+cloth cover (1.2m,1.2m) at (-1.15m,78cm,0) over table mat linen cells 56
+
+cylinder pole (1.6cm,2.3m) post at (95cm,1.15m,-70cm)
+cloth flag (80cm,52cm) at (1.366m,1.98m,-70cm) turn (90,0,0) pin left wind (6,0,1) mat silk clip wave duration 2 cells 32
+
+check clothes stroll within 1cm
+check feet stroll within 3mm
+check clear cover table_top
+check clear cover table_leg
+check watertight cover
+check watertight flag

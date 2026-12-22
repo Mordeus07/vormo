@@ -8,7 +8,7 @@ const round=x=>Math.round(x*1e7)/1e7
 // Review a finished model for mistakes that nobody wrote a check for. Warnings never stop a build.
 // Every rule here stays silent on parts that are embedded in each other on purpose.
 export function audit(c,summary){
- const {contacts,warnings,allowed}=c,parts=c.scene.nodes.map(node=>c.parts.get(node.id)).filter(part=>!['decal','figure'].includes(part.kind)&&!c.prototypes.has(part.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
+ const {contacts,warnings,allowed}=c,parts=c.scene.nodes.map(node=>c.parts.get(node.id)).filter(part=>!['decal','figure','fur','cloth'].includes(part.kind)&&!c.prototypes.has(part.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
  const warn=(code,message,hint,details)=>warnings.push({code,...lineOf(details.parts),message,hint,...details})
  const lineOf=ids=>({line:c.parts.get(ids[0]).line})
  const moving=new Set([...c.attachments.keys(),...c.skinBinds.keys()]),markers=new Set([...c.rigs.values()].flatMap(rig=>(rig.ik||[]).map(chain=>chain.marker).filter(Boolean)))

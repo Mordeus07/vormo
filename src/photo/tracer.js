@@ -342,9 +342,10 @@ export function makeTracer(scene){
     const ax=ex,ay=ey,az=ez,cx=hx,cy=hy,cz=hz
     front=gx*dx+gy*dy+gz*dz<0
     const n=1/(Math.hypot(nx,ny,nz)||1);nx*=n;ny*=n;nz*=n
-    if(!front){gx=-gx;gy=-gy;gz=-gz;nx=-nx;ny=-ny;nz=-nz}
+    if(!front){gx=-gx;gy=-gy;gz=-gz}
+    if(material.double?nx*dx+ny*dy+nz*dz>0:!front){nx=-nx;ny=-ny;nz=-nz}
     // A smooth normal can point away from the ray near an edge. Use the face there.
-    if(!(-(nx*dx+ny*dy+nz*dz)>.01)||nx*gx+ny*gy+nz*gz<.05){nx=gx;ny=gy;nz=gz}
+    if(!(-(nx*dx+ny*dy+nz*dz)>.01)||nx*gx+ny*gy+nz*gz<(material.double?-.2:.05)){nx=gx;ny=gy;nz=gz}
     if(material.glow>0&&(front||material.double||!material.closed)){
      let k=1
      if(!sharp&&hitCopy<0){const p=glowDensity(i,dx,dy,dz,t);k=bsdf*bsdf/(bsdf*bsdf+p*p)}

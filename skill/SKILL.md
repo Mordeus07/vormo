@@ -16,6 +16,7 @@ Run `vormo spec` before the first model of a session. It prints the core of the 
 | Holes, pockets, rounded or bevelled edges | `solids` |
 | Curved panels, rails, hulls | `forms` |
 | People, animals, walking, talking | `figures` |
+| Fur, grass, tablecloths, flags, dresses, swinging hair | `soft` |
 | Soft or hand-shaped parts, creatures of your own | `organic` |
 | Hinges, drawers, arms, walking, any clip | `motion` |
 | Pictures, patterns, wood boards, labels, painting | `textures` |

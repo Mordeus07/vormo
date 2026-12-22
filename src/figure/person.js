@@ -1,10 +1,12 @@
 import {capsule,ellipsoid,makeField} from './field.js'
+import {makeSheet,sheetMesh} from '../cloth.js'
 import {makeSkinner} from './skinner.js'
 import {multiply,transform,turnAround} from '../pose.js'
 import {Quaternion,Vector3} from 'three'
 import {bodyPoints,bodyShapes} from './body.js'
 import {eyeCenter,eyeRadius,faceShapes,headShapes,jawPivot,jawShare,lidLines,lipLine,mouthWidth,neckShapes} from './head.js'
-import {paintEye,paintHead} from './paint.js'
+import {growHair,haircuts,ribbons,scalpShare} from './hair.js'
+import {hairPicture,paintEye,paintHead} from './paint.js'
 
 const add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const n=Math.hypot(...a)||1;return a.map(x=>x/n)}
 const sides=[['left',1],['right',-1]]
@@ -30,6 +32,40 @@ function personJoints(points,place){
 }
 const widthOf=bone=>/index|middle|ring|little/.test(bone)?.55:/thumb/.test(bone)?.9:/wrist/.test(bone)?1.6:/toes/.test(bone)?1.5:/elbow|knee|ankle/.test(bone)?3.4:/shoulder/.test(bone)?4.6:/hip/.test(bone)?6:/neck|head/.test(bone)?3.5:7
 
+// Where the hanging joints of a skirt and of long hair sit.
+const skirtColumns=20,skirtRows=5
+// Radius of the waistband in a direction: just outside the body, and wider toward the hem.
+function skirtRadius(body,angle,y,t,o){
+ const dx=Math.sin(angle),dz=Math.cos(angle);let low=4,high=40
+ for(let i=0;i<24;i++){const r=(low+high)/2;if(body.distance(dx*r,y,dz*r)<1.9)low=r;else high=r}
+ return high*lerp(1,1.3+.55*o.skirt,t)
+}
+function hangingJoints(o,points,place,styleLength,body){
+ const joints=[],sets=[]
+ if(o.skirt){
+  const top=98,hem=top-(top-12)*o.skirt,chains=[]
+  for(let c=0;c<skirtColumns;c++){
+   const a=c/skirtColumns*2*Math.PI,at=t=>{const wide=skirtRadius(body,a,top,t,o);return [Math.sin(a)*wide,lerp(top,hem,t),Math.cos(a)*wide]},ids=[]
+   for(let k=0;k<skirtRows;k++){const id='skirt'+c+'_'+k;ids.push(id);joints.push({id,parent:k?'skirt'+c+'_'+(k-1):'pelvis',point:at(k/skirtRows),axis:[0,1,0],limits:[0,180],kind:'ball',...(k===skirtRows-1?{tip:at(1)}:{})})}
+   chains.push(ids)
+  }
+  sets.push({kind:'skirt',chains})
+ }
+ if(styleLength>24){
+  const chains=[]
+  for(const [name,x,z] of [['back',0,-7.8],['left',7.6,-3.2],['right',-7.6,-3.2]]){
+   const from=place([x,-3,z]),length=Math.min(60,styleLength-1),ids=[]
+   for(let k=0;k<4;k++){const id='hair_'+name+k,at=t=>{
+     // The chain lies on the back and the shoulders, never inside them.
+     let p=[from[0]*(1+.12*t),from[1]-length*t,from[2]];for(let i=0;i<60&&body.distance(...p)<3.2;i++)p=add(p,[name==='back'?0:Math.sign(x)*.12,0,-.45]);return p
+    };ids.push(id);joints.push({id,parent:k?'hair_'+name+(k-1):'head',point:at(k/4),axis:[0,1,0],limits:[0,180],kind:'ball',...(k===3?{tip:at(1)}:{})})}
+   chains.push(ids)
+  }
+  sets.push({kind:'hair',chains})
+ }
+ return {joints,sets}
+}
+const lerp=(a,b,t)=>a+(b-a)*t
 export function makePerson(kernel,given={},detail='standard'){
  // Children have a larger head, a narrow straight body and none of the shapes that come with growing up.
  const o={...personOptions,...given},edge=edges[detail],grown=Math.max(0,Math.min(1,((given.age??30)-12)/6)),child=1-grown,body={female:o.female*grown,weight:o.weight,muscle:o.muscle*(.25+.75*grown),child}
@@ -39,10 +75,12 @@ export function makePerson(kernel,given={},detail='standard'){
  const crown=origin[1]+11.4*hs,sole=o.shoes===false?0:2.2,scale=o.height/(crown+sole),toWorld=p=>[p[0]*scale,(p[1]+sole)*scale,p[2]*scale]
  const moved=(shape,by)=>shape.kind===0?{...shape,c:by(shape.c),r:shape.r.map(x=>x*hs),k:shape.k*hs}:{...shape,a:by(shape.a),b:by(shape.b),r1:shape.r1*hs,r2:shape.r2*hs,k:shape.k*hs}
  const trunk=bodyShapes(points,body),necks=neckShapes(body).map(shape=>({...shape,...(shape.kind===0?{c:add(shape.c,[0,163.5,2])}:{a:add(shape.a,[0,163.5,2]),b:add(shape.b,[0,163.5,2])})})),faces=headShapes(face).map(shape=>moved(shape,place))
- const joints=personJoints(points,place)
+ const style=haircuts[o.haircut??(o.age<16||o.female>.5?'bob':'short')],styleLength=style?Math.max(style.top,style.sides)*(o.hairLength??1)*(style.level!==undefined?.5:1):0,hanging=hangingJoints(o,points,place,styleLength,makeField([...trunk,...necks],3))
+ if(o.skirt)o.legs=Math.min(o.legs,.3)
+ const joints=[...personJoints(points,place),...hanging.joints]
  const work=makeSkinner(kernel,{shapes:[...trunk,...necks,...faces],joints,toWorld,widthOf}),{field:skin,parts,order,keep,region,trim,thinner,finish,weights:plain,push,rigid}=work
  const byJaw=(p,values)=>{const q=unplace(p),share=q[1]>-15?jawShare(q):0,head=values.get('head')||0;if(share&&head){values.set('head',head*(1-share));values.set('jaw',head*share)}}
- const weights=(mesh,{jaw=false,field}={})=>plain(mesh,{...(field?{on:field}:{}),...(jaw?{split:byJaw,rounds:0}:{})})
+ const weights=Object.assign((mesh,{jaw=false,field}={})=>plain(mesh,{...(field?{on:field}:{}),...(jaw?{split:byJaw,rounds:0}:{})}),{order})
  try{
   // --- Head
   const low=Math.min(143,points.neck[1]-3),half=11*Math.max(1,hs)
@@ -64,11 +102,12 @@ export function makePerson(kernel,given={},detail='standard'){
   cutters.push(keep(keep(keep(kernel.Manifold.sphere(1,40)).scale([2.45*hs,1.65*hs,3.1*hs])).translate(place([0,-7.1,4.35]))))
   head=thinner(keep(head.subtract(keep(kernel.Manifold.union(cutters)))),edge.keep*hs)
   const [face3d,mouth]=finish(head,skin,p=>{const q=unplace(p);return Math.abs(q[0])<2.7&&q[1]<-4&&q[1]>-9.6&&q[2]>.5&&q[2]<8.75})
-  const painted=paintHead(face3d,{unplace,skin:o.skin||'#d2a184',lips:o.lipColor,brows:o.hair||'#3a2a1e',beard:o.beard||0,female:o.female,age:o.age,size:detail==='low'?512:1024,distanceToLips:makeField(headShapes(face).filter(shape=>shape.lip),1.2).distance})
+  const painted=paintHead(face3d,{unplace,skin:o.skin||'#d2a184',lips:o.lipColor,brows:o.hair||'#3a2a1e',beard:o.beard||0,scalp:o.haircut==='bald'?0:1,female:o.female,age:o.age,size:detail==='low'?512:1024,distanceToLips:makeField(headShapes(face).filter(shape=>shape.lip),1.2).distance})
   face3d.uv=painted.uv
   const shapes=Object.entries(faceShapes({eyes:o.eyes,female:o.female})).map(([id,run])=>({id,run:p=>{const d=run(unplace(p));return d?d.map(x=>x*hs*scale):null}}))
   push('head',face3d,{picture:painted.picture,rough:.52,scatter:true},{skin:weights(face3d,{jaw:true}),shapes})
   push('mouth',mouth,{color:'#5b2323',rough:.45},{skin:weights(mouth,{jaw:true}),shapes})
+  comb({o,face3d,skin,place,unplace,hs,detail,toWorld,push,weights,joints})
   // --- Eyes, teeth and tongue
   const er=eyeRadius*o.eyes*hs
   for(const [name,s] of sides){
@@ -90,10 +129,75 @@ export function makePerson(kernel,given={},detail='standard'){
    const from=at(Math.max(.05,sleeve-.05)),a=[0,1,2].map(k=>Math.min(from[k],wrist[k])-7),b=[0,1,2].map(k=>Math.max(from[k],wrist[k])+7)
    if(sleeve<.93){const arm=finish(thinner(trim(trim(region(skin,a,b,edge.body*.7),from,along),cut,along.map(x=>-x)),edge.keep*1.5),skin);push('arm_'+name,arm,{color:o.skin||'#d2a184',rough:.55,scatter:true},{skin:weights(arm)})}
   }
+  if(o.skirt)sewSkirt({o,skin,push,order,toWorld,detail})
   clothe({o,points,trunk,necks,skin,edge,region,trim,thinner,keep,finish,weights,push,kernel})
   if(o.pose!=='a')relax({parts,joints,order,toWorld,scale})
-  return {parts,joints:joints.map(joint=>({...joint,point:toWorld(joint.point),...(joint.tip?{tip:toWorld(joint.tip)}:{})})),dials:['blink_left','blink_right','smile','frown','pucker','wide','brow_up','brow_down','press'],scale,sole,points,toWorld,options:o}
+  return {parts,joints:joints.map(joint=>({...joint,point:toWorld(joint.point),...(joint.tip?{tip:toWorld(joint.tip)}:{})})),dials:['blink_left','blink_right','smile','frown','pucker','wide','brow_up','brow_down','press'],scale,sole,points,toWorld,options:o,
+   // What long hair and skirts must not pass through.
+   sway:hanging.sets.map(({kind,chains})=>({kind,chains,ring:kind==='skirt',shapes:kind==='skirt'?trunk.filter(shape=>!shape.carve&&/^(pelvis|hip|knee|ankle)/.test(shape.bone)&&!/toes/.test(shape.bone)):[...trunk.filter(shape=>/^(chest|spine)/.test(shape.bone)),...necks,...faces.filter(shape=>!shape.carve&&shape.r?.[0]>4*hs)]}))}
  }finally{work.dispose()}
+}
+// Hair grows from the triangles of the scalp. Long hair follows the neck and the chest below the chin.
+function comb({o,face3d,skin,place,unplace,hs,detail,toWorld,push,weights,joints}){
+ const style=haircuts[o.haircut??(o.age<16||o.female>.5?'bob':'short')]
+ if(!style)return
+ const about={female:o.female,age:o.age},areas=[],faces=[],total={sum:0}
+ for(let i=0;i<face3d.index.length;i+=3){
+  const t=[0,1,2].map(k=>face3d.rest[face3d.index[i+k]]),q=t.map(unplace),middle=q.reduce((s,p)=>add(s,p,1/3),[0,0,0]),share=scalpShare(middle,about)
+  if(share<.05||middle[1]<-7||Math.abs(middle[0])>7.6&&middle[1]<2.6&&middle[2]>-2.6)continue
+  const size=Math.hypot(...cross(add(q[1],q[0],-1),add(q[2],q[0],-1)))*share;if(!(size>0))continue
+  total.sum+=size;areas.push(total.sum);faces.push(q)
+ }
+ const roots=random=>{
+  const x=random()*total.sum;let a=0,b=areas.length-1;while(a<b){const m=(a+b)>>1;if(areas[m]<x)a=m+1;else b=m}
+  const [p,q,r]=faces[a],u=Math.sqrt(random()),v=random(),at=[0,1,2].map(k=>p[k]*(1-u)+q[k]*u*(1-v)+r[k]*u*v),n=skin.slope(place(at))
+  return {p:add(at,n,-.05),n,side:clamp01((4.5-at[1])/5)}
+ }
+ const count=Math.round({low:2600,standard:9500,high:22000}[detail]*style.strands),long=Math.max(style.top,style.sides)*(o.hairLength??1),segments=Math.max(2,Math.min({low:9,standard:14,high:20}[detail],Math.round(long/(style.curl||o.curl?.9:2.2))+2))
+ const strands=growHair({roots,style:{...style,width:style.width*{low:1.9,standard:1,high:.7}[detail]},length:o.hairLength??1,curl:o.curl??0,count,segments,surface:p=>{const q=place(p);return {distance:skin.distance(...q)/hs,slope:skin.slope(q)}},
+  // Keep clear of the shirt over the shoulders.
+  below:p=>.12+1.75*Math.max(0,Math.min(1,(-11.5-p[1])/3))/hs})
+ const center=[0,1.5,-1],mesh=ribbons(strands,{outward:p=>p[1]>-6?add(p,center,-1):[p[0],0,p[2]+1]}),rest=[]
+ for(let i=0;i<mesh.position.length;i+=3)rest.push(place(mesh.position.slice(i,i+3)))
+ const made={rest,position:rest.flatMap(toWorld),normal:mesh.normal,uv:mesh.uv,index:mesh.index}
+ push('hair',made,{picture:hairPicture(o.hair||'#3a2a1e'),rough:.72,double:true},long<14?{joint:'head'}:{skin:hangWeights(rest,unplace,weights.order,joints,skin)})
+}
+const clamp01=x=>x<0?0:x>1?1:x
+// Hair on the skull follows the head. Below it, each hair hangs from the nearest of the swinging chains.
+function hangWeights(rest,unplace,order,joints,skin){
+ const indices=[],weights=[],chains=['back','left','right'].map(name=>[0,1,2,3].map(k=>joints.find(joint=>joint.id==='hair_'+name+k))).filter(list=>list[0])
+ for(const p of rest){
+  const y=unplace(p)[1]
+  let list
+  if(chains.length){
+   const top=chains[0][0].point[1],step=chains[0][0].point[1]-chains[0][1].point[1],level=Math.max(-1,Math.min(3.49,(top-p[1])/step-.5)),k=Math.floor(level),f=level-k,near=chains.map(chain=>({chain,d:Math.hypot(p[0]-chain[0].point[0],p[2]-chain[0].point[2])})).sort((a,b)=>a.d-b.d),share=.5*Math.max(0,1-(near[1].d-near[0].d)/2.2),id=(chain,i)=>i<0?'head':chain[Math.min(3,i)].id
+   list=[[id(near[0].chain,k),(1-f)*(1-share)],[id(near[0].chain,k+1),f*(1-share)],[id(near[1].chain,k),(1-f)*share],[id(near[1].chain,k+1),f*share]]
+   // Hair that lies on the shoulders and the chest moves with them. Only what hangs free swings.
+   const low=clamp01((-9.5-y)/3),lies=low*Math.max(clamp01((6.5-skin.distance(...p))/3.2),clamp01((p[2]+1)/3)),same=new Map();for(const [name,w] of list)same.set(name,(same.get(name)||0)+w*(1-lies))
+   if(lies)same.set('chest',lies);list=[...same].sort((a,b)=>b[1]-a[1]).slice(0,4);while(list.length<4)list.push(['spine',0])
+  }else{const chest=clamp01((-9-y)/9),neck=clamp01((-2-y)/7)*(1-chest);list=[['head',1-neck-chest],['neck',neck],['chest',chest],['spine',0]]}
+  const sum=list.reduce((t,[,w])=>t+w,0);for(const [name,w] of list){indices.push(order.get(name));weights.push(Math.fround(w/sum))}
+ }
+ return {indices,weights}
+}
+// A skirt is cut as a cone, sewn together at the back and dropped onto the hips.
+function sewSkirt({o,skin,push,order,toWorld,detail}){
+ const nx={low:44,standard:84,high:120}[detail],top=98,length=(top-12)*o.skirt,nz=Math.max(6,Math.round(length/({low:4.4,standard:2.3,high:1.6}[detail]))),rest=[],round=Array.from({length:nx+1},(_,i)=>skirtRadius(skin,i/nx*2*Math.PI+Math.PI,top,0,o))
+ for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const t=j/nz,a=i/nx*2*Math.PI+Math.PI,wide=round[i]*lerp(1,1.3+.55*o.skirt,t),wave=1+.05*t*Math.sin(a*11);rest.push(Math.sin(a)*wide*wave/100,(top-length*t)/100,Math.cos(a)*wide*wave/100)}
+ const out=new Float64Array(4),body={out,sample(x,y,z){const d=skin.distance(x*100,y*100,z*100);if(d>4)return false;const g=skin.slope([x*100,y*100,z*100]);out[0]=d/100;out[1]=g[0];out[2]=g[1];out[3]=g[2];return true}}
+ const sheet=makeSheet({rest,nx,nz,pinned:new Set(Array.from({length:nx+1},(_,i)=>i)),margin:.011,colliders:[body],stiff:.45,ring:true})
+ for(let k=0;k<{low:240,standard:420,high:600}[detail];k++)sheet.step(1/500,{damping:3,rub:.12})
+ // Both edges of the seam become one line again.
+ for(let j=0;j<=nz;j++)for(let k=0;k<3;k++){const a=3*(j*(nx+1))+k,b=3*(j*(nx+1)+nx)+k,m=(sheet.x[a]+sheet.x[b])/2;sheet.x[a]=sheet.x[b]=m}
+ const mesh=sheetMesh(sheet.x,nx,nz,.003),count=(nx+1)*(nz+1),made={rest:[],position:[],normal:mesh.normal,uv:mesh.uv,index:mesh.index},indices=[],weights=[]
+ for(let i=0;i<mesh.position.length;i+=3){
+  const p=[0,1,2].map(k=>mesh.position[i+k]*100);made.rest.push(p);made.position.push(...toWorld(p))
+  // Each point follows the two nearest columns of joints and the two levels around it.
+  const own=(i/3)%count,column=own%(nx+1),row=Math.floor(own/(nx+1)),angle=((column/nx+.5)%1)*skirtColumns,c=Math.floor(angle),f=angle-c,level=Math.max(0,Math.min(skirtRows-1,row/nz*skirtRows-.5)),k=Math.floor(level),g=level-k,id=(a,b)=>'skirt'+(a%skirtColumns)+'_'+Math.min(skirtRows-1,b)
+  const list=new Map();for(const [name,w] of [[id(c,k),(1-f)*(1-g)],[id(c,k+1),(1-f)*g],[id(c+1,k),f*(1-g)],[id(c+1,k+1),f*g]])list.set(name,(list.get(name)||0)+w)
+  const four=[...list];while(four.length<4)four.push(['pelvis',0]);for(const [name,w] of four){indices.push(order.get(name));weights.push(Math.fround(w))}
+ }
+ push('skirt',made,{color:o.skirtColor||o.shirt||'#7a3b52',rough:.9},{skin:{indices,weights}})
 }
 // A ball with a clear bulge in front, whose picture is seen straight from the front.
 function eyeball(r,n){

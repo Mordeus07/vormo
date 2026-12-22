@@ -96,7 +96,7 @@ export function makeAnimal(kernel,kind,given={},detail='standard'){
    const list=crest.slice(1).map((b,i)=>capsule(crest[i],b,3,3,2,{bone:'neck'}));list.push(capsule(crest[5],add(crest[5],add([0,-1,0],p.face,9)),2.8,1.6,2,{bone:'head'}));work.soft('mane',list,{color:k.mane,rough:.9},2,3)
   }
   const at=name=>toWorld(p[name]),leg=(upper,lower,foot,toe,paw,phase)=>{const g=at(paw);return {upper,lower,foot,toe,phase,ground:[g[0],0,g[2]],ball:[g[0],0,g[2]+2*scale]}}
-  return {parts,joints:joints.map(j=>({...j,point:toWorld(j.point),...(j.tip?{tip:toWorld(j.tip)}:{})})),dials:[],scale,size:given.height,legLength:given.height*.72,
+  return {parts,joints:joints.map(j=>({...j,point:toWorld(j.point),...(j.tip?{tip:toWorld(j.tip)}:{})})),dials:[],scale,nose:toWorld(p.nose),size:given.height,legLength:given.height*.72,
    legs:[leg('hip_left','knee_left','ankle_left','pawtoe_left','paw_left',{walk:0,trot:0,gallop:0}),leg('shoulder_left','elbow_left','wrist_left','toes_left','toes_left',{walk:.25,trot:.5,gallop:.55}),leg('hip_right','knee_right','ankle_right','pawtoe_right','paw_right',{walk:.5,trot:.5,gallop:.1}),leg('shoulder_right','elbow_right','wrist_right','toes_right','toes_right',{walk:.75,trot:0,gallop:.67})]}
  }finally{work.dispose()}
 }

@@ -47,7 +47,7 @@ function reach(pose,{upper,lower,foot},target,rotation){
 // Feet are planted at fixed places on the ground. Everything else follows from them.
 export function gaitOf(figure,{speed,kind='walk'}){
  const {legs}=figure,length=figure.legLength,run=kind==='run',four=legs.length===4
- const froude=speed/Math.sqrt(9.81*length),frequency=four?({walk:1.15,trot:1.9,gallop:2.1}[kind]||1.2)*Math.sqrt(.55/length)*lerp(.8,1.15,clamp(froude)):run?1.35*Math.sqrt(.9/length)*(1+.12*speed/3):.9*Math.sqrt(.9/length)*Math.pow(Math.max(.05,froude)/.44,.45)
+ const froude=speed/Math.sqrt(9.81*length),frequency=four?({walk:1.15,trot:1.9,gallop:2.1}[kind]||1.2)*Math.sqrt(.55/length)*lerp(.8,1.15,clamp(froude)):run?1.35*Math.sqrt(.9/length)*(1+.12*speed/3):1.02*Math.sqrt(.9/length)*Math.pow(Math.max(.05,froude)/.44,.5)
  // A foot cannot stay behind farther than the leg reaches, so fast steps touch the ground for a shorter time.
  const stride=speed/frequency,duty=Math.min(four?{walk:.64,trot:.48,gallop:.34}[kind]:run?clamp(.42-.03*(speed-2),.24,.42):.61,(four?.82:1.05)*length/stride)
  return {kind,speed,frequency,stride,duty,four,run,phases:legs.map(leg=>leg.phase[kind]??leg.phase.walk)}
@@ -64,9 +64,9 @@ export function stepFrame(figure,pose,gait,time,travel,contacts){
    z=place(cycle)
    if(gait.four){pitch=26*ease(.72,1,s);pivot=ball}
    else if(gait.run){pitch=-8*(1-ease(0,.15,s))+42*ease(.5,1,s);pivot=s<.3?heel:ball}
-   else{pitch=-16*(1-ease(0,.13,s))+36*ease(.62,1,s);pivot=s<.4?heel:ball}
+   else{pitch=-15*(1-ease(0,.13,s))+47*ease(.5,1,s);pivot=s<.4?heel:ball}
   }else{
-   const s=(t-gait.duty)/(1-gait.duty),e=s*s*(3-2*s),swing=gait.four?[26,-12]:gait.run?[42,-8]:[36,-16]
+   const s=(t-gait.duty)/(1-gait.duty),e=s*s*(3-2*s),swing=gait.four?[26,-12]:gait.run?[42,-8]:[47,-15]
    z=lerp(place(cycle),place(cycle+1),e)
    lift=Math.sin(Math.PI*Math.pow(s,.8))*(gait.four?.2:gait.run?.24:.075)*size*(gait.four?clamp(gait.speed/1.5,.4,1.3):gait.run?clamp(gait.speed/3,.7,1.3):1)
    const back=gait.four?55*Math.sin(Math.PI*clamp(s*1.25)):gait.run?48*Math.sin(Math.PI*clamp(s*1.35)):16*Math.sin(Math.PI*clamp(s*1.6))
@@ -76,7 +76,7 @@ export function stepFrame(figure,pose,gait,time,travel,contacts){
   target.z+=z+shift;target.y+=lift
   leg.goal={target,rotation:rotation.clone(),pitch,planted}
   // The part of the foot that touches must stay in one place. This is checked from the finished pose.
-  if(contacts&&planted&&travel)contacts.push({leg:index,cycle,time,joint:leg.foot,point:pivot.toArray(),still:gait.four?t/gait.duty<.7:gait.run?t/gait.duty>.16&&t/gait.duty<.5:t/gait.duty>.14&&t/gait.duty<.6})
+  if(contacts&&planted&&travel)contacts.push({leg:index,cycle,time,joint:leg.foot,point:pivot.toArray(),still:gait.four?t/gait.duty<.7:gait.run?t/gait.duty>.16&&t/gait.duty<.5:t/gait.duty>.14&&t/gait.duty<.98&&(t/gait.duty<.38||t/gait.duty>.42)})
  })
  return {shift:travel?move:0,cycles}
 }
@@ -89,7 +89,7 @@ function walkTwo(figure,pose,gait,time,travel,contacts){
   let short=0
   for(const leg of figure.legs)short=Math.max(short,reach(pose,leg,leg.goal.target,leg.goal.rotation))
   if(short<1e-5)break
-  const root=pose.values.get('root');pose.set('root',[root[0],root[1]-short*1.15-1e-5,root[2]])
+  const root=pose.values.get('root');pose.set('root',[root[0],root[1]-short*1.05-1e-5,root[2]])
  }
  for(const leg of figure.legs)if(leg.toe)pose.set(leg.toe,clamp(leg.goal.planted&&leg.goal.pitch>0?leg.goal.pitch:leg.goal.pitch>0?leg.goal.pitch*.35:0,...pose.joints.get(leg.toe).limits))
  pose.set('spine',turn(gait.run?4:0,-3*strong*Math.cos(a-.4),-1.6*Math.sin(a-.2)).toArray());pose.set('chest',turn(gait.run?3:0,-6*strong*Math.cos(a-.4),-1.2*Math.sin(a-.2)).toArray());pose.set('neck',turn(gait.run?-5:0,2*strong*Math.cos(a-.4)).toArray());pose.set('head',turn(gait.run?-6:-1,2*strong*Math.cos(a-.4),.6*Math.sin(a)).toArray())

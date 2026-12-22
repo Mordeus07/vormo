@@ -8,6 +8,7 @@ const rotate=(angles)=>{
  const [a,b,c]=angles.map(x=>x*Math.PI/180),ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c)
  return [cc*cb,sc*cb,-sb,cc*sb*sa-sc*ca,sc*sb*sa+cc*ca,cb*sa,cc*sb*ca+sc*sa,sc*sb*ca-cc*sa,cb*ca]
 }
+export {prepare as prepareShape}
 function prepare(shape){
  if(shape.kind===0){
   const m=shape.turn?rotate(shape.turn):null,[cx,cy,cz]=shape.c,[rx,ry,rz]=shape.r,least=Math.min(rx,ry,rz)

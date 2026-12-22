@@ -169,7 +169,10 @@ function rasterMeshes(list,w,h,ox,oy,k,depth,buf,surfaces){
      if(!buf)continue
      const m=1-u-v
      buf.id[i]=id
-     buf.nx[i]=facing*(m*n[a]+u*n[b]+v*n[c]);buf.ny[i]=facing*(m*n[a+1]+u*n[b+1]+v*n[c+1]);buf.nz[i]=facing*(m*n[a+2]+u*n[b+2]+v*n[c+2])
+     const vx=m*n[a]+u*n[b]+v*n[c],vy=m*n[a+1]+u*n[b+1]+v*n[c+1],vz=m*n[a+2]+u*n[b+2]+v*n[c+2],V=buf.cam?.z
+     // Thin sheets such as hair carry their own direction. Turn it toward the viewer, whichever side is seen.
+     const seen=doubleSided&&V?vx*V.x+vy*V.y+vz*V.z<0?-1:1:facing
+     buf.nx[i]=seen*vx;buf.ny[i]=seen*vy;buf.nz[i]=seen*vz
      if(uv){
       buf.tx[i]=tx;buf.ty[i]=ty;buf.tz[i]=tz;buf.hand[i]=hand
       buf.u[i]=m*uv[ai]+u*uv[bi]+v*uv[ci];buf.v[i]=m*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]

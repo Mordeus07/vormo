@@ -7,10 +7,11 @@ import * as forms from './forms.js'
 import * as sculpting from './sculpting.js'
 import * as motion from './motion.js'
 import * as figures from './figures.js'
+import * as soft from './soft.js'
 import * as world from './world.js'
 import * as checks from './checks.js'
 
-const modules=[flow,scene,shapes,solids,decals,forms,sculpting,motion,figures,world,checks]
+const modules=[flow,scene,shapes,solids,decals,forms,sculpting,motion,figures,soft,world,checks]
 // Each module exports its commands, and optionally the rows allowed inside its blocks.
 export const handlers=new Map(modules.flatMap(module=>Object.entries(module.commands)))
 export const editors=Object.assign({},...modules.map(module=>module.rows||{}))

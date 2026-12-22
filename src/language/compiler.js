@@ -16,7 +16,7 @@ import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','subtract','union','intersect','fillet','chamfer',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','fur','cloth','subtract','union','intersect','fillet','chamfer',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -289,7 +289,7 @@ export class Compiler{
   })
   scene.motion={rigs:[...rigs.values()],clips:[...clips.values()],attachments:[...attachments.values()],skins:[...skinBinds.values()]}
  }
- follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch','road'].includes(this.parts.get(node.id).kind)}
+ follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch','road','cloth'].includes(this.parts.get(node.id).kind)}
  finishAppearance(){
   const {scene,consumed,painted,surfaceSettings}=this,variants=new Map()
   for(const {id} of scene.nodes){
@@ -302,7 +302,7 @@ export class Compiler{
   // Texture coordinates come last. Until here vertex numbers match the authored cages.
   for(const node of scene.nodes){
    const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
-   if(['decal','terrain','figure'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
+   if(['decal','terrain','figure','fur','cloth'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
    if(atlas)node.uv={atlas:atlas.margin}
    else if(settings.fit&&hasMaps(settings))node.uv={fit:true}
    // Results of cuts and blobs have no direction of their own. They keep the projection from six sides.
