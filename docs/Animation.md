@@ -1,10 +1,12 @@
-# Rigging, sliding joints and animation
+# Rigging, inverse kinematics and animation
 
-Open **Playback.html** to play or scrub three exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+Open **Playback.html** to play or scrub four exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
 
 ## Build and verify
 
 ```powershell
+node n3.cjs check reach.n3 --verbose
+node n3.cjs build reach.n3 --clip=track --time=1.4
 node n3.cjs check drawer.n3 --verbose
 node n3.cjs build drawer.n3 --clip=pull --time=1.5
 node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
@@ -63,6 +65,30 @@ check distance pull carriage at .5 equals travel/2 within .01mm
 ~~~
 
 A clip can mix distances for slides and angles for rotating joints. A distance check measures the authored joint offset at the requested time. Rail engagement, physical clearance and collision need their own checks.
+
+## Reach for a moving target
+
+Define a two-joint IK chain inside a rig. Start with a root rotation joint and its immediate rotation child. Give both joints the same axis direction. The root pivot, child pivot, rest tip and target path share a plane perpendicular to that axis. Choose `bend positive` or `bend negative` to select the bend direction. The sign refers to the solved angle between the two links around the joint axis.
+
+~~~text
+rig reachRig {
+ joint shoulder at (0,75mm,0) axis (0,0,1) limits (-110,165)
+ joint elbow parent shoulder at (126mm,75mm,0) axis (0,0,1) limits (0,155)
+ ik grip root shoulder mid elbow tip (238mm,75mm,0) bend positive within .10mm marker cursor
+}
+clip track on reachRig duration 4 {
+ target grip at 0 point (177mm,160mm,0)
+ target grip at 1.4 point (52mm,263mm,0)
+ target grip at 4 point (177mm,160mm,0)
+}
+check reach track grip at .7 within .12mm
+~~~
+
+Use world-space target points and at least two keys beginning at zero. N3 moves the target on straight segments and holds its last position until the clip ends. An optional `marker cursor` moves the origin of a previously declared standalone part along this path. Omit it if the export only needs the arm.
+
+Attach the lower link and the tool to the child joint. Use skin weights for geometry that spans the chain. Each IK-driven joint receives its angles from the bake for that clip. The compiler reports out-of-plane and unreachable targets, segments crossing the inner reach limit, out-of-range joint angles, and conflicting manual keys.
+
+The chain tolerance controls how closely the baked motion follows its straight target segments. N3 subdivides intervals where joint interpolation would cause too much drift. `check reach` measures the baked tip position against the requested target at a time. GLB playback uses regular animation channels and keeps the arm and optional marker synchronized.
 
 ## Bind a deforming part
 

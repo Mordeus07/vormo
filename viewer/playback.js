@@ -5,6 +5,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 const byId=id=>document.getElementById(id)
 const viewport=byId('viewport'),status=byId('status'),timeline=byId('timeline'),time=byId('time'),play=byId('play')
 const specs={
+ reach:{title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4},
  drawer:{title:'Cobalt instrument drawer',fit:.378,targetY:.058,camera:[.65,.72,1.26],openAt:1.5},
  hinge:{title:'Field instrument enclosure',fit:.289,targetY:.084,camera:[.7,.55,1.2],openAt:1.3},
  limb:{title:'Stylized character arm',fit:.452,targetY:.181,camera:[.38,.13,1.25],openAt:1.1}
@@ -99,7 +100,7 @@ async function start(){
    active=model
    scene.add(model.model)
    fit=spec.fit
-   controls.target.set(id==='limb'?-0.047:0,spec.targetY,id==='drawer'?.07:0)
+   controls.target.set(id==='limb'?-.047:id==='reach'?.06:0,spec.targetY,id==='drawer'?.07:0)
    camera.position.fromArray(spec.camera)
    camera.position.add(controls.target)
    camera.zoom=1
@@ -141,7 +142,7 @@ async function start(){
   controls.update()
   renderer.render(scene,camera)
  })
- await choose('drawer')
+ await choose('reach')
 }
 start().catch(error=>{
  status.textContent='This preview requires a browser with WebGL 2.'

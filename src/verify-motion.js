@@ -159,7 +159,43 @@ async function verifyDrawer(file,travel){
  return {file:file+'.glb',clip:'pull',durationSeconds:3,travelMm:Math.round(travel*1000),maxErrorM,
   samples:samples.map(([seconds,fraction,latchDegrees])=>({seconds,distanceM:travel*fraction,latchDegrees}))}
 }
-Promise.all([verifyDrawer('drawer',.145),verifyDrawer('wide/drawer',.168),verifyHinge(),verifyLimb()]).then(models=>{
+async function verifyReach(){
+ const model=await read('reach','track',4,['rotation','rotation','translation']),seek=sampler(model)
+ const shoulder=node(model,'__n3_8_reachRig_shoulder'),elbow=node(model,'__n3_8_reachRig_elbow')
+ const cursor=node(model,'cursor'),tool=node(model,'toolCenter'),foot=node(model,'foot')
+ assert.equal(elbow.parent,shoulder)
+ assert.equal(tool.parent,elbow)
+ const channels=model.parser.json.animations[0].channels
+ const targets=channels.map(({target})=>[model.parser.json.nodes[target.node].name,target.path])
+ assert.deepEqual(targets.sort(),[[shoulder.name,'rotation'],[elbow.name,'rotation'],[cursor.name,'translation']].sort())
+ const points=[[0,v(.177,.160,0)],[.75,v(.140,.233,0)],[1.4,v(.052,.263,0)],
+  [2.15,v(-.041,.244,0)],[2.95,v(.020,.196,0)],[4,v(.177,.160,0)]]
+ let maxErrorM=0,maxTargetErrorM=0,sumSquaredErrors=0,maxLinkLengthErrorM=0,step=1,sampleCount=0
+ const times=new Set([...Array.from({length:481},(_,i)=>i/120),...points.map(([time])=>time),4.25])
+ const expectedShoulder=v(0,.075,0),expectedFoot=v(0,.0065,0)
+ for(const time of [...times].sort((a,b)=>a-b)){
+  seek(time)
+  while(step<points.length-1&&time>points[step][0])step++
+  const [start,a]=points[step-1],[end,b]=points[step]
+  const target=a.clone().lerp(b,(Math.min(time,end)-start)/(end-start))
+  const hand=world(tool),middle=world(elbow),base=world(shoulder)
+  const error=hand.distanceTo(target)
+  assert.ok(error<.00012,'Tool misses the target at '+time+' s by '+error+' m')
+  assert.ok(middle.clone().sub(base).cross(hand.clone().sub(middle)).z>0,'Arm changed bend direction')
+  maxTargetErrorM=Math.max(maxTargetErrorM,errorFrom(world(cursor),target,'Target marker at '+time))
+  errorFrom(base,expectedShoulder,'Shoulder at '+time)
+  errorFrom(world(foot),expectedFoot,'Stand at '+time)
+  maxLinkLengthErrorM=Math.max(maxLinkLengthErrorM,Math.abs(base.distanceTo(middle)-.126),
+   Math.abs(middle.distanceTo(hand)-.112))
+  maxErrorM=Math.max(maxErrorM,error)
+  sumSquaredErrors+=error**2
+  sampleCount++
+ }
+ assert.ok(maxLinkLengthErrorM<2e-6,'Link stretch during reach')
+ return {file:'reach.glb',clip:'track',durationSeconds:4,sampleCount,maxErrorM,maxTargetErrorM,
+  rmsErrorM:Math.sqrt(sumSquaredErrors/sampleCount),maxLinkLengthErrorM}
+}
+Promise.all([verifyReach(),verifyDrawer('drawer',.145),verifyDrawer('wide/drawer',.168),verifyHinge(),verifyLimb()]).then(models=>{
  console.log(JSON.stringify({passed:true,playback:'Three.js GLTFLoader and AnimationMixer',models},null,2))
 }).catch(error=>{console.error(error);process.exitCode=1})
 

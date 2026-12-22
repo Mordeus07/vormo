@@ -1,0 +1,73 @@
+model "Atlas inspection arm"
+look studio
+camera (14,12)
+ground #4a5866
+shadows soft
+ambient .48
+light key #fff1dc from (-4,5,5) power 3.4 size .5
+light rim #a9cfff from (4,3,-4) power 3.9 size .38
+
+mat basePaint matte #263746 rough .48 metal .2
+mat alloy matte #93a6af rough .39 metal .65
+mat orange matte #d87c38 rough .41
+mat blue matte #315474 rough .45
+mat rubber matte #1e2733 rough .61
+mat lens matte #4ff0d2 rough .42 glow .7
+
+box foot (114mm,13mm,96mm) basePaint at (0,6.5mm,0) bevel 5mm
+box plinth (89mm,17mm,76mm) alloy at (0,20mm,0) bevel 5mm
+box pedestal (57mm,53mm,56mm) basePaint at (0,45mm,0) bevel 7mm
+box inset (29mm,25mm,3mm) rubber at (0,45mm,29mm) bevel 1.4mm
+
+cylinder shoulderHub (26mm,58mm) alloy at (0,75mm,0) turn (90,0,0)
+cylinder shoulderCover (18mm,6mm) blue at (0,75mm,30mm) turn (90,0,0)
+cylinder shoulderSpindle (8mm,3mm) alloy at (0,75mm,34mm) turn (90,0,0)
+box upperLink (119mm,37mm,43mm) orange at (63mm,75mm,0) bevel 9mm
+box upperInset (78mm,14mm,4mm) basePaint at (63mm,75mm,22mm) bevel 1.5mm
+box upperStripe (53mm,3mm,2mm) alloy at (63mm,78mm,24.7mm) bevel .8mm
+
+cylinder elbowHub (22mm,46mm) alloy at (126mm,75mm,0) turn (90,0,0)
+cylinder elbowCover (15mm,5mm) blue at (126mm,75mm,24mm) turn (90,0,0)
+box lowerLink (87mm,28mm,34mm) orange at (170mm,75mm,0) bevel 7mm
+box lowerInset (59mm,10mm,3mm) basePaint at (170mm,75mm,17.5mm) bevel 1.2mm
+box nozzle (22mm,17mm,22mm) blue at (212mm,75mm,0) bevel 3mm
+box forkTop (24mm,7mm,14mm) alloy at (224mm,86mm,0) bevel 2mm
+box forkBottom (24mm,7mm,14mm) alloy at (224mm,64mm,0) bevel 2mm
+ring toolCenter (13mm,2mm) alloy at (238mm,75mm,0)
+sphere cursor (6.5mm) lens at (177mm,160mm,0)
+
+rig reachRig {
+ joint shoulder at (0,75mm,0) axis (0,0,1) limits (-110,165)
+ joint elbow parent shoulder at (126mm,75mm,0) axis (0,0,1) limits (0,155)
+ ik grip root shoulder mid elbow tip (238mm,75mm,0) bend positive within .10mm marker cursor
+}
+attach shoulderCover to reachRig.shoulder
+attach shoulderSpindle to reachRig.shoulder
+attach upperLink to reachRig.shoulder
+attach upperInset to reachRig.shoulder
+attach upperStripe to reachRig.shoulder
+attach elbowHub to reachRig.elbow
+attach elbowCover to reachRig.elbow
+attach lowerLink to reachRig.elbow
+attach lowerInset to reachRig.elbow
+attach nozzle to reachRig.elbow
+attach forkTop to reachRig.elbow
+attach forkBottom to reachRig.elbow
+attach toolCenter to reachRig.elbow
+
+clip track on reachRig duration 4 {
+ target grip at 0 point (177mm,160mm,0)
+ target grip at .75 point (140mm,233mm,0)
+ target grip at 1.4 point (52mm,263mm,0)
+ target grip at 2.15 point (-41mm,244mm,0)
+ target grip at 2.95 point (20mm,196mm,0)
+ target grip at 4 point (177mm,160mm,0)
+}
+check reach track grip at 0 within .12mm
+check reach track grip at .32 within .12mm
+check reach track grip at 1.17 within .12mm
+check reach track grip at 1.4 within .12mm
+check reach track grip at 2.53 within .12mm
+check reach track grip at 3.55 within .12mm
+check reach track grip at 4 within .12mm
+

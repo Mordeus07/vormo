@@ -5,7 +5,7 @@ const {spawnSync}=require('node:child_process')
 const {compile,glb,request,initializeBooleans}=require('./n3.cjs')
 
 const input=name=>fs.readFileSync(path.join(__dirname,name+'.n3'),'utf8')
-const hinge=input('hinge'),limb=input('limb'),drawer=input('drawer')
+const hinge=input('hinge'),limb=input('limb'),drawer=input('drawer'),reach=input('reach')
 function reject(source,message){
  assert.throws(()=>compile(source),error=>error.report?.code==='RIG'&&error.report?.message.includes(message))
 }
@@ -32,9 +32,41 @@ async function main(){
   [drawer.replace('at 1.3 distance travel','at 1.3 angle 30'),'Expected distance key'],
   [drawer.replace('at .3 angle 35','at .3 distance 35mm'),'Expected angle key'],
   [drawer.replace('check distance pull carriage','check angle pull carriage'),'requires a distance check'],
-  [drawer.replace('limits (0,travel)','limits (10mm,travel)'),'rest distance']
+  [drawer.replace('limits (0,travel)','limits (10mm,travel)'),'rest distance'],
+  [reach.replace('(140mm,233mm,0)','(450mm,233mm,0)'),'outside the reach'],
+  [reach.replace('(140mm,233mm,0)','(140mm,233mm,5mm)'),'outside the joint plane'],
+  [reach.replace('(140mm,233mm,0)','(-177mm,-10mm,0)'),'crosses the inner reach'],
+  [reach.replace('(-110,165)','(-110,15)'),'exceeds joint limits'],
+  [reach.replace('at .75 point','at 0 point'),'target times must increase'],
+  [reach.replace('target grip at .75','target wrong at .75'),'Unknown IK chain'],
+  [reach.replace(' axis (0,0,1) limits (0,155)',' axis (0,1,0) limits (0,155)'),'axes must point'],
+  [reach.replace('target grip at 0','key elbow at 0 angle 20\n target grip at 0'),'already has an authored key'],
+  [reach.replace('attach nozzle to','attach cursor to'),'unique visible part']
  ]
  for(const [source,message] of invalid)reject(source,message)
+ const solved=compile(reach)
+ const [baked]=solved.scene.motion.clips[0].reaches
+ assert.ok(baked.bakedPoses>baked.targets.length)
+ assert.ok(baked.errorBoundM<=.0001)
+ assert.equal(solved.summary.motion.ikChains,1)
+ assert.equal(solved.checks.length,7)
+
+ const preBent=compile(`box reference (1cm,1cm,1cm)
+rig bent {
+ joint rootJoint at (0,0,0) axis (0,0,1) limits (-100,100)
+ joint midJoint parent rootJoint at (100mm,0,0) axis (0,0,1) limits (-270,15)
+ ik grip root rootJoint mid midJoint tip (100mm,100mm,0) bend negative
+}
+clip trace on bent duration 2 {
+ target grip at 0 point (100mm,-100mm,0)
+ target grip at 1 point (130mm,-130mm,0)
+}
+check angle trace midJoint at 0 equals -180
+check reach trace grip at .3 within .12mm
+check reach trace grip at 1.8 within .001mm
+`)
+ assert.equal(preBent.checks.length,3)
+
  const extended=compile(drawer,{travel:.168})
  const [slide,hingeJoint]=extended.scene.motion.rigs[0].joints
  assert.equal(slide.kind,'slide')
@@ -86,7 +118,7 @@ check angle spin shaft at 2.5 equals 540
  assert.equal(JSON.parse(checked.result.content[0].text).motion.skins,1)
  assert.deepEqual(JSON.parse(rendered.result.content[0].text).pose,{clip:'flex',time:1.1})
  assert.equal(rendered.result.content[1].mimeType,'image/png')
- console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,sliderLimitsAndResize:true,mcpPose:true},null,2))
+ console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,sliderLimitsAndResize:true,inverseKinematics:true,preBentNegativeBranch:true,mcpPose:true},null,2))
 }
 main().catch(error=>{console.error(error);process.exitCode=1})
 

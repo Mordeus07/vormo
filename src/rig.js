@@ -2,6 +2,7 @@ import {
  AnimationClip, Bone, BufferAttribute, Group, Mesh, Quaternion, QuaternionKeyframeTrack,
  Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
+import {bakeIK,makeIKChains,targetAt,tipPosition} from './ik.js'
 
 export class RigError extends Error{
  constructor(message,details={}){super(message);this.details=details}
@@ -16,7 +17,7 @@ const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
 export const jointProperty=joint=>joint.kind==='slide'?'distance':'angle'
 const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
 
-export function makeRig(id,joints){
+export function makeRig(id,joints,chains=[]){
  ensureRig(joints.length>=1&&joints.length<=128,'A rig requires 1 to 128 joints')
  const known=new Map()
  for(const joint of joints){
@@ -33,14 +34,15 @@ export function makeRig(id,joints){
   ensureRig(limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1]&&Math.max(...limits.map(Math.abs))<=max,limitMessage,where)
   known.set(id,{...joint,axis:axis.map(x=>x/length)})
  }
- return {id,joints:[...known.values()]}
+ const ik=makeIKChains(known,chains)
+ return {id,joints:[...known.values()],...(ik.length?{ik}:{})}
 }
 
-export function makeClip(id,rig,duration,keys){
+export function makeClip(id,rig,duration,keys,targets=[]){
  ensureRig(Math.fround(duration)>0&&duration<=300,'Clip duration must be greater than zero and at most 300 seconds')
- ensureRig(keys.length>0&&keys.length<=2048,'A clip requires 1 to 2048 keys')
- const tracks=new Map()
- for(const key of keys){
+ ensureRig(keys.length+targets.length>0&&keys.length+targets.length<=2048,'A clip requires 1 to 2048 key or target rows')
+ const baked=bakeIK(rig,keys,targets,duration),tracks=new Map()
+ for(const key of [...keys,...baked.keys]){
   const {joint,time,line}=key,j=rig.joints.find(j=>j.id===joint)
   const where={joint,keyLine:line,time}
   ensureRig(j,'Unknown joint '+joint,where)
@@ -64,7 +66,8 @@ export function makeClip(id,rig,duration,keys){
   tracks.set(joint,track)
  }
  ensureRig([...tracks.values()].some(t=>t.length>=2),'A clip needs at least one joint with two or more keys')
- return {id,rig:rig.id,duration,tracks:[...tracks].map(([joint,keys])=>({joint,keys}))}
+ return {id,rig:rig.id,duration,tracks:[...tracks].map(([joint,keys])=>({joint,keys})),
+  ...(baked.reaches.length?{reaches:baked.reaches}:{})}
 }
 
 export function jointValueAt(clip,joint,property,time){
@@ -75,6 +78,12 @@ export function jointValueAt(clip,joint,property,time){
   if(time<=b.time)return a[property]+(b[property]-a[property])*(time-a.time)/(b.time-a.time)
  }
  return track.at(-1)[property]
+}
+
+export function measureReach(clip,chain,reach,time){
+ const target=targetAt(reach,time)
+ const tip=tipPosition(chain,jointValueAt(clip,chain.root,'angle',time),jointValueAt(clip,chain.mid,'angle',time))
+ return {target,tip,errorM:Math.hypot(...tip.map((value,index)=>value-target[index])),bakeBoundM:reach.errorBoundM}
 }
 
 export function makeSkin(part,rig,mesh,blend,overrides){
@@ -156,7 +165,7 @@ function translationTrack(clip,{node,axis,restPosition},track){
 // Construct true node hierarchies, skin attributes, inverse binds and animation tracks.
 export function animateModel(model,motion){
  if(!motion)return {animations:[],dispose(){}}
- const rigs=new Map(),allocated=[],names=new Set()
+ const rigs=new Map(),allocated=[],names=new Set(),markers=new Map()
  model.root.traverse(node=>names.add(node.name))
  function uniqueName(base){
   let name=base
@@ -177,7 +186,13 @@ export function animateModel(model,motion){
    parentNode.add(node)
    branches.set(joint.id,{node,joint,axis:new Vector3(...joint.axis),restPosition:node.position.clone()})
   }
-  rigs.set(rig.id,{branches,bones:[...branches.values()].map(branch=>branch.node)})
+  for(const chain of rig.ik||[]){
+   if(chain.marker){
+    const node=model.objects.get(chain.marker)
+    markers.set(chain.marker,{node,restPosition:node.position.clone()})
+   }
+  }
+  rigs.set(rig.id,{branches,chains:rig.ik||[],bones:[...branches.values()].map(branch=>branch.node)})
  }
  model.root.updateMatrixWorld(true)
  for(const {part,rig,joint} of motion.attachments){
@@ -199,11 +214,20 @@ export function animateModel(model,motion){
  }
  model.root.updateMatrixWorld(true)
  const clips=motion.clips.map(clip=>{
-  const branches=rigs.get(clip.rig).branches
+  const {branches,chains}=rigs.get(clip.rig)
   const tracks=clip.tracks.map(track=>{
    const branch=branches.get(track.joint)
    return branch.joint.kind==='slide'?translationTrack(clip,branch,track):quaternionTrack(clip,branch,track)
   })
+  for(const reach of clip.reaches||[]){
+   const chain=chains.find(value=>value.id===reach.chain)
+   if(!chain.marker)continue
+   const {node}=markers.get(chain.marker),times=reach.targets.map(key=>key.time),values=reach.targets.flatMap(key=>key.point)
+   if(Math.fround(times.at(-1))<Math.fround(clip.duration)){
+    times.push(clip.duration);values.push(...reach.targets.at(-1).point)
+   }
+   tracks.push(new VectorKeyframeTrack(node.name+'.position',times,values))
+  }
   return new AnimationClip(clip.id,clip.duration,tracks)
  })
  function pose(clipName,time){
@@ -214,6 +238,11 @@ export function animateModel(model,motion){
    const property=jointProperty(joint),value=id===clip.rig?jointValueAt(clip,name,property,time):0
    if(property==='distance')node.position.copy(restPosition).addScaledVector(axis,value)
    else node.quaternion.setFromAxisAngle(axis,value*radians)
+  }
+  for(const {node,restPosition} of markers.values())node.position.copy(restPosition)
+  for(const reach of clip.reaches||[]){
+   const chain=rigs.get(clip.rig).chains.find(value=>value.id===reach.chain)
+   if(chain.marker)markers.get(chain.marker).node.position.fromArray(targetAt(reach,time))
   }
   model.root.updateMatrixWorld(true)
  }

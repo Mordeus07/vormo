@@ -1,6 +1,6 @@
-# N3 0.8
+# N3 0.9
 
-See [Animation.md](Animation.md) for joint rigs, sliding joints, rigid attachments, skin weights and offline GLB playback.
+See [Animation.md](Animation.md) for joint rigs, sliding joints, inverse kinematics, skin weights and offline GLB playback.
 
 See [Sculpting.md](Sculpting.md) for editable topology, local sculpting and guided retopology.
 
@@ -24,6 +24,7 @@ node n3.cjs inspect speaker.n3 --part=bass_bolt_2
 node n3.cjs build speaker.n3 width=36cm height=62cm screws=12 --out=larger
 node n3.cjs render speaker.n3 --look=neon --out=neon
 node n3.cjs build table.n3 width=2m depth=90cm --out=wide
+node n3.cjs build reach.n3 --clip=track --time=1.4
 node n3.cjs build drawer.n3 --clip=pull --time=1.5
 node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
 node n3.cjs render limb.n3 --clip=flex --time=1.1
