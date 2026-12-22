@@ -1,0 +1,53 @@
+// Parametric near-field monitor. +Z is the listener.
+model "Studio monitor"
+param width = 30cm
+param height = 50cm
+param depth = 27cm
+param screws = 8
+let r = width * .386
+assert height >= width * 1.5
+assert depth > 6cm
+assert screws >= 3
+assert screws <= 16
+mat shell #303844 metal .22 rough .54
+mat black #10151e rough .68
+mat panel #1c232e metal .32 rough .47
+mat titanium #b1bfcb metal .9 rough .26
+mat amber #ff8d27 metal .36 rough .25
+mat led #80f5d4 glow 2
+mat cone #515966 rough .7
+
+box cabinet (width,height,depth) shell floor round 16mm
+box baffle (width-8mm,height-8mm,16mm) panel front cabinet round 7mm
+check touch cabinet baffle
+
+def driver(a,y) {
+  cylinder seat (a,9mm) black turn (90,0,0) front baffle offset (0,y,0)
+  ring trim (.945*a, .016*a) titanium front seat
+  ring surround (.76*a, .083*a) black front seat
+  lathe diaphragm [(0,0),(.68*a,0),(.72*a,.133*a),(.71*a,.153*a),(.2*a,.038*a),(0,.03*a)] cone turn (90,0,0) front seat
+  ellipsoid dome (.6*a,.6*a,.24*a) black front seat
+  ring voice (.305*a,.014*a) amber front seat gap (.035*a)
+  repeat i in screws {
+    let theta = i * 360 / screws
+    cylinder bolt (.031*a,2mm) titanium front seat turn (90,0,0) offset (.88*a*cos(theta),.88*a*sin(theta),0)
+    box slot (.039*a,.009*a,0.5mm) black front bolt turn (0,0,theta)
+    check touch bolt seat
+  }
+  check touch seat baffle
+  assert seat.left >= baffle.left
+  assert seat.right <= baffle.right
+  assert seat.top <= baffle.top
+  assert seat.bottom >= baffle.bottom
+}
+use bass = driver(r,-height*.112)
+use high = driver(.504*r,height*.276)
+check clear bass_seat high_seat
+box port (width*.66,22mm,8mm) black front baffle offset (0,-height*.415,0) round 4mm
+check clear port bass_seat
+box mark (width*.06,3mm,1mm) amber front baffle offset (width*.395,-height*.415,0)
+cylinder status (2mm,2mm) led front baffle turn (90,0,0) offset (-width*.40,-height*.415,0)
+repeat i in 7 {
+  box fin (3mm,height*.6,22mm) shell behind cabinet offset ((i-3)*15mm,0,0) round 1mm
+}
+check ground cabinet

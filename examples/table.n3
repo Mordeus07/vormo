@@ -1,0 +1,25 @@
+model "Work table"
+param width = 160cm
+param depth = 75cm
+param height = 74cm
+param inset = 7cm
+let leg = 5cm
+let slab = 4cm
+assert height > slab
+assert width > 2*(leg+inset)
+assert depth > 2*(leg+inset)
+mat oak #c99051 rough .44
+mat steel #354259 metal .7
+box top (width,slab,depth) oak round 8mm at (0,height-slab/2,0)
+repeat i in 2 {
+  repeat j in 2 {
+    let x = (2*i-1)*(top.width/2-inset-leg/2)
+    let z = (2*j-1)*(top.depth/2-inset-leg/2)
+    box post (leg,top.bottom,leg) steel under top offset (x,0,z) round 4mm
+    check touch post top
+    check ground post
+  }
+}
+assert top.top == height
+check clear post_0_0 post_0_1
+check clear post_0_0 post_1_0

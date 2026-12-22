@@ -1,0 +1,267 @@
+import {build,empty} from './core.js'
+
+export const reference = `N3 v0.1. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+model "Name"
+param length = 80cm
+let half = length / 2
+mat shell #ff8031 metal 0.3 rough 0.4 glow 0
+box base (length, 4cm, 30cm) shell round 1cm floor
+cylinder stem (4cm, half) shell on base
+check touch stem base
+assert stem.bottom == base.top
+Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
+Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.`
+const tiny=1e-5
+const fns=new Map(Object.entries({
+ sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
+ sqrt:[1,Math.sqrt],abs:[1,Math.abs],ceil:[1,Math.ceil],floor:[1,Math.floor],
+ min:[2,Math.min],max:[2,Math.max]
+}))
+const planes={on:[1,1],under:[1,-1],left:[0,-1],right:[0,1],front:[2,1],behind:[2,-1]}
+const shapes=['box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube']
+const prec={'+':1,'-':1,'*':2,'/':2,'%':2}
+const vector=(a,b,k)=>a.map((v,i)=>v+k*b[i])
+const snap=v=>Math.round(v*1e9)/1e9
+export class Diagnostic extends Error{
+ constructor(code,line,column,message,hint,details={}){
+  super(message);this.report={ok:false,code,line,column,message,hint,...details}
+ }
+}
+function problem(t,code,msg,hint,more){throw new Diagnostic(code,t?.line||1,t?.col||1,msg,hint,more)}
+function lex(text){
+ if(typeof text!=='string'||text.length>250000)problem(null,'SOURCE','Invalid source or source over 250000 characters','Pass N3 source text.')
+ let root=[],blocks=[root],open=[]
+ const re=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|m|deg)?|[a-zA-Z][a-zA-Z0-9_]*|==|!=|<=|>=|[+\-*/%=<>(){},.\[\]]/y
+ for(const [i,line] of text.split(/\r?\n/).entries()){
+  let tokens=[]
+  for(let pos=0;pos<line.length;){
+   re.lastIndex=pos;const hit=re.exec(line)
+   if(!hit)problem({line:i+1,col:pos+1},'TOKEN','Unexpected character '+JSON.stringify(line[pos]),'Use simple names, #rrggbb colors and // comments.')
+   let v=hit[0]
+   if(v.startsWith('//'))break
+   if(v.trim())tokens.push({v,line:i+1,col:pos+1})
+   pos=re.lastIndex
+  }
+  if(!tokens.length)continue
+  const t=tokens[0]
+  if(t.v==='}'){
+   if(tokens.length!==1||blocks.length===1)problem(t,'BLOCK','Unexpected }','Close each block on a separate line.')
+   blocks.pop();open.pop();continue
+  }
+  if(tokens.length>1500)problem(t,'LIMIT','Statement too long','Use fewer profile points.')
+  const row={tokens}
+  blocks.at(-1).push(row)
+  if(['repeat','def'].includes(t.v)){
+   if(tokens.at(-1).v!=='{')problem(t,'BLOCK','Missing {','End the header with { and put } on a separate line.')
+   if(blocks.length>=15)problem(t,'LIMIT','Too many nested blocks','Use at most 14 nested blocks.')
+   tokens.pop();row.body=[];open.push(t);blocks.push(row.body)
+  }
+ }
+ if(open.length)problem(open.at(-1),'BLOCK','Unclosed block','Add a matching } on its own line.')
+ return root
+}
+function bounds(box){
+ const min=box.min.toArray(),max=box.max.toArray(),center=min.map((x,i)=>(x+max[i])/2)
+ return {lo:min,hi:max,mid:center,x:center[0],y:center[1],z:center[2],left:min[0],right:max[0],bottom:min[1],top:max[1],back:min[2],front:max[2],width:max[0]-min[0],height:max[1]-min[1],depth:max[2]-min[2]}
+}
+export function compile(source,settings={}){
+ const scene=empty('N3 model'),rows=lex(source),materials=new Map(),defs=new Map(),ids=new Map(),params=new Map(),checks=[],parts=new Map()
+ let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
+ const overrides=new Map(Object.entries(settings))
+ function block(rows,env,prefix='',suffix='',depth=0){
+  const local=new Set()
+  for(let row of rows){
+   let tokens=row.tokens,j=0
+   const head=tokens[0],eol={v:'',line:head.line,col:tokens.at(-1).col+tokens.at(-1).v.length}
+   const tok=()=>tokens[j]||eol,peek=()=>tok().v
+   const fail=(code,msg,hint,extra,t=tok())=>problem(t,code,msg,hint,{...(prefix||suffix?{instance:prefix+suffix}:{}),...extra})
+   if(++steps>18000||depth>16)fail('LIMIT','Expansion budget exceeded','Reduce repeat counts or remove recursive definitions.')
+   function take(v){let t=tok();if(!t.v||v&&t.v!==v)fail('SYNTAX','Expected '+(v||'a value')+', got '+(t.v||'end of line'),'Check delimiters and argument counts.');j++;return t}
+   const eat=v=>peek()===v?(j++,true):false
+   function name(){let t=take();if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(t.v))fail('NAME','Invalid name','Start a name with a letter. Use only letters, digits and underscores.',{},t);return t.v}
+   function end(){if(peek())fail('EXTRA','Unexpected '+peek(),'Use one statement per line.')}
+   function bind(k,v,global=false){
+    if(local.has(k)||k==='pi'||(!depth&&rootNames.has(k)))fail('DUPLICATE','Duplicate name '+k,'Give each declaration a distinct name.',{},head)
+    local.add(k);if(!depth)rootNames.add(k)
+    if(!global)env.set(k,v)
+   }
+   function resolve(k,t){let v=env.get(k)??ids.get(k);if(v===undefined)fail('UNBOUND','Unknown name '+k,'Declare it earlier. Check spelling and generated instance IDs.',{name:k},t);return v}
+   function ref(){let t=tok(),k=name(),v=resolve(k,t);if(typeof v!=='object')fail('TYPE',k+' is not a part','Use an existing part as the placement target.',{},t);return v}
+   function tuple(n=null,start='(',stop=')',one=()=>expr()){
+    take(start);const a=[]
+    if(!eat(stop)){do{a.push(one())}while(eat(','));take(stop)}
+    if(n!==null&&a.length!==n)fail('ARITY','Expected '+n+' values, got '+a.length,'Use comma-separated arguments.')
+    return a
+   }
+   let nested=0
+   function expr(min=0){
+    if(++nested>50)fail('LIMIT','Expression too deep','Split into let declarations.')
+    const t=tok();let a
+    if(eat('-'))a=-expr(3)
+    else if(eat('+'))a=expr(3)
+    else if(eat('(')){a=expr();take(')')}
+    else if(/^(?:\d|\.\d)/.test(peek())){
+     let lit=take().v;a=parseFloat(lit)*(lit.endsWith('mm')?.001:lit.endsWith('cm')?.01:1)
+    }else{
+     const key=name()
+     if(peek()==='('){
+      const fn=fns.get(key);if(!fn)fail('FUNCTION','Unknown function '+key,'Choose '+[...fns.keys()].join(', '),{},t)
+      a=fn[1](...tuple(fn[0]))
+     }else{
+      let v=resolve(key,t)
+      if(typeof v==='number')a=v
+      else{
+       take('.');let prop=name()
+       if(!Object.hasOwn(v,prop)||typeof v[prop]!=='number')fail('PROPERTY','Unknown numeric property '+prop,'Try width, height, depth, left, right, bottom, top, back, front, x, y or z.',{},t)
+       a=v[prop]
+      }
+     }
+    }
+    while(Object.hasOwn(prec,peek())&&prec[peek()]>min){
+     let op=take().v,b=expr(prec[op])
+     if((op==='/'||op==='%')&&b===0)fail('MATH','Division by zero','Check parameters and denominators.',{},t)
+     a=op==='+'?a+b:op==='-'?a-b:op==='*'?a*b:op==='/'?a/b:a%b
+    }
+    if(!Number.isFinite(a))fail('MATH','Non-finite result','Check square roots, units and denominators.',{},t)
+    nested--;return a
+   }
+   function check(ok,what,details,hint){
+    if(!ok)fail('CONSTRAINT',what+' failed',hint,details,head)
+    checks.push({line:head.line,what,...details})
+   }
+   let cmd=name()
+   if(depth&&['param','model','mat','def'].includes(cmd))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
+   if(cmd==='model'){
+    const t=take()
+    try{if(!t.v.startsWith('"'))throw Error();scene.name=JSON.parse(t.v)}catch{fail('SYNTAX','Invalid title','Use double quotes around the model title.',{},t)}
+    if(!scene.name.length||scene.name.length>96)fail('NAME','Invalid title length','Use 1–96 characters.')
+   }else if(cmd==='param'||cmd==='let'){
+    const k=name();take('=');let v=expr()
+    if(cmd==='param'){
+     if(overrides.has(k)){v=overrides.get(k);usedOverrides.add(k);if(!Number.isFinite(v))fail('PARAM','Invalid override '+k,'Use a finite numeric value in metres.')}
+     params.set(k,v)
+    }
+    bind(k,v)
+   }else if(cmd==='mat'){
+    let k=name(),t=take();if(!t.v.startsWith('#'))fail('COLOR','Expected a hex color','Use #rrggbb.',{},t)
+    let m={color:t.v}
+    while(peek()){
+     let key=name()
+     if(!['metal','rough','glow'].includes(key)||key in m)fail('MATERIAL','Unexpected material field '+key,'Use metal and rough in [0,1] or glow in [0,10].',{},head)
+     m[key]=expr()
+     if(m[key]<0||m[key]>(key==='glow'?10:1))fail('RANGE','Material value out of range','Use metal and rough in [0,1] or glow in [0,10].',{},head)
+    }
+    bind(k,m,true);materials.set(k,m)
+   }else if(cmd==='def'){
+    let k=name(),args=tuple(null,'(',')',name)
+    if(!row.body.length||new Set(args).size!==args.length||args.includes('pi'))fail('DEF','Invalid definition','Use distinct parameters and a nonempty body.',{},head)
+    bind(k,null,true);defs.set(k,{args,body:row.body})
+   }else if(cmd==='use'){
+    let id=name();take('=');let k=name(),def=defs.get(k)
+    if(!def)fail('UNBOUND','Unknown definition '+k,'Define this block before calling it.',{},head)
+    let values=tuple(def.args.length);end();bind(id,null,true)
+    let next=new Map(env);def.args.forEach((v,i)=>next.set(v,values[i]))
+    block(def.body,next,prefix+id+'_',suffix,depth+1)
+   }else if(cmd==='repeat'){
+    let k=name();take('in');let count=expr();end()
+    if(!row.body.length||k==='pi'||!Number.isInteger(count)||count<1||count>512)fail('REPEAT','Invalid repeat','Supply an integer count from 1 to 512 and a nonempty body.',{},head)
+    for(let i=0;i<count;i++)block(row.body,new Map(env).set(k,i),prefix,suffix+'_'+i,depth+1)
+   }else if(cmd==='assert'){
+    const lhs=expr(),op=take().v,rhs=expr()
+    const ops=new Map([['==',Math.abs(lhs-rhs)<=tiny],['!=',Math.abs(lhs-rhs)>tiny],['<=',lhs<=rhs+tiny],['>=',lhs>=rhs-tiny],['<',lhs<rhs],['>',lhs>rhs]])
+    if(!ops.has(op))fail('OPERATOR','Expected a comparison','Use ==, !=, <, >, <= or >=.',{},head)
+    check(ops.get(op),'assert '+op,{left:snap(lhs),right:snap(rhs),delta:snap(lhs-rhs)},'Adjust an input or placement. Delta is left minus right.')
+   }else if(cmd==='check'){
+    let verb=name(),a=ref()
+    if(verb==='ground')check(Math.abs(a.bottom)<=tiny,'ground '+a.id,{gap:snap(a.bottom),partLines:[a.line],moveFirstBy:[0,snap(-a.bottom),0]},'Place with floor or translate Y by '+snap(-a.bottom)+' m.')
+    else{
+     let b=ref()
+     if(!['inside','touch','clear'].includes(verb)||b===a)fail('CHECK','Invalid check','Choose inside, touch or clear and two different parts.',{},head)
+     let gaps=a.lo.map((x,i)=>Math.max(x-b.hi[i],b.lo[i]-a.hi[i]))
+     let space=Math.max(...gaps),margin=Math.min(...a.lo.map((x,i)=>Math.min(x-b.lo[i],b.hi[i]-a.hi[i])))
+     let move=[0,0,0]
+     if(verb==='inside'){
+      if(a.lo.some((x,i)=>a.hi[i]-x>b.hi[i]-b.lo[i]+tiny))move=null
+      else move=a.lo.map((x,i)=>Math.max(0,b.lo[i]-x)+Math.min(0,b.hi[i]-a.hi[i]))
+     }else if(space>0&&verb==='touch'){
+      move=a.lo.map((x,i)=>Math.max(0,b.lo[i]-a.hi[i])+Math.min(0,b.hi[i]-x))
+     }else{
+      let axis=gaps.indexOf(space)
+      move[axis]=a.mid[axis]<=b.mid[axis]?b.lo[axis]-a.hi[axis]:b.hi[axis]-a.lo[axis]
+     }
+     check(verb==='inside'?margin>=-tiny:verb==='touch'?Math.abs(space)<=tiny:space>=-tiny,verb+' '+a.id+' '+b.id,{partLines:[a.line,b.line],axisGaps:gaps.map(snap),moveFirstBy:move?.map(snap)||null,...(verb==='inside'?{margin:snap(margin)}:{})},move?'Add moveFirstBy to the first part offset in metres, or correct its placement rule. Recheck all constraints.':'The first part is too large. Resize it before moving.')
+    }
+   }else if(shapes.includes(cmd)){
+    let key=name(),id=prefix+key+suffix
+    if(ids.has(id))fail('DUPLICATE','Duplicate part '+id,'Change the name or instance prefix.',{},head)
+    if(scene.nodes.length>=1600)fail('LIMIT','Too many parts','Use fewer than 1601 parts.',{},head)
+    let n={id,kind:cmd},args
+    if(cmd!=='lathe'){
+     args=tuple(({cylinder:2,box:3,sphere:1,ellipsoid:3,extrude:1,tube:1,ring:2})[cmd])
+     if(args.some(x=>x<=0))fail('DIMENSION','Non-positive dimensions on '+id,'All shape dimensions must be positive.',{values:args},head)
+    }
+    if(['lathe','extrude','tube'].includes(cmd)){
+     n.points=tuple(null,'[',']',()=>tuple(cmd==='tube'?3:2))
+     if(cmd==='tube')n.radius=args[0]
+     if(cmd==='extrude')n.size=[1,1,args[0]]
+    }else if(cmd==='ring'){n.kind='torus';n.size=Array(3).fill(args[0]*2);n.radius=args[1]}
+    else if(cmd==='cylinder')n.size=[args[0]*2,args[1],args[0]*2]
+    else if(cmd==='sphere')n.size=Array(3).fill(args[0]*2)
+    else{n.kind=cmd==='box'?'box':'sphere';n.size=args}
+    if(materials.has(peek()))Object.assign(n,materials.get(take().v))
+    let place='',target,at=[0,0,0],delta=[0,0,0],gap=0,clauses=new Set()
+    while(peek()){
+     const t=tok(),opt=name()
+     if(clauses.has(opt))fail('CLAUSE','Duplicate '+opt,'Provide each clause once.',{},t)
+     clauses.add(opt)
+     if(opt==='turn')n.rot=tuple(3)
+     else if(opt==='offset')delta=tuple(3)
+     else if(opt==='gap')gap=expr()
+     else if(opt==='round'&&(cmd==='box'||cmd==='extrude')){
+      n.radius=expr()
+      if(n.radius<0||cmd==='box'&&n.radius>Math.min(...args)/2+1e-10)fail('ROUND','Invalid corner radius','Keep the radius between zero and half the shortest box side.',{},t)
+     }else if(['floor','at','center'].includes(opt)||Object.hasOwn(planes,opt)){
+      if(place)fail('PLACEMENT','Multiple placements','Choose one placement and use offset for adjustments.',{},t)
+      place=opt
+      if(opt==='at')at=tuple(3)
+      else if(opt!=='floor')target=ref()
+     }else fail('CLAUSE','Unknown material or clause '+opt,'Declare the material before use. Put it directly after shape dimensions.',{},t)
+    }
+    if(clauses.has('gap')&&place!=='floor'&&!Object.hasOwn(planes,place))fail('PLACEMENT','Gap requires a face','Choose floor, on, under, left, right, front or behind.',{},head)
+    let solo,box
+    try{
+     solo=build({...empty(),nodes:[n]});box=bounds(solo.box(solo.root));tri+=solo.summary.triangles
+    }catch(e){fail('GEOMETRY',e.message,'Check dimensions, profile points and transforms.',{},head)}
+    finally{solo?.dispose()}
+    if(tri>1500000)fail('LIMIT','Triangle budget exceeded','Reduce array counts or detail.',{},head)
+    if(place==='floor')at[1]=box.height/2+gap
+    else if(target){
+     at=target.mid.slice()
+     if(place!=='center'){
+      let [axis,sign]=planes[place]
+      at[axis]=(sign>0?target.hi:target.lo)[axis]+sign*((box.hi[axis]-box.lo[axis])/2+gap)
+     }
+    }
+    n.pos=vector(vector(at,box.mid,-1),delta,1).map(snap)
+    if(place==='floor'&&gap===0&&delta[1]===0)n.ground=true
+    const v={id,line:head.line,kind:cmd,placement:place||'at',target:target?.id}
+    for(let k of Object.keys(box)){
+     let i=['left','right','x'].includes(k)?0:['top','bottom','y'].includes(k)?1:2
+     v[k]=Array.isArray(box[k])?vector(box[k],n.pos,1):box[k]+(['width','height','depth'].includes(k)?0:n.pos[i])
+    }
+    bind(key,v);ids.set(id,v);parts.set(id,v);scene.nodes.push(n)
+   }else fail('COMMAND','Unknown statement '+cmd,'Use a declaration, shape, repeat, use, assert or check.',{},head)
+   end()
+  }
+ }
+ block(rows,new Map([['pi',Math.PI]]))
+ for(let k of overrides.keys())if(!usedOverrides.has(k))problem(null,'PARAM','Unknown parameter '+k,'Choose '+[...params.keys()].join(', '))
+ if(!scene.nodes.length)problem(null,'EMPTY','No geometry','Declare at least one shape.')
+ let m
+ try{m=build(scene)}
+ catch(e){problem({line:parts.get(e.message.split(' ')[0])?.line},'GEOMETRY',e.message,'Check the affected part or reduce model size.')}
+ const summary={ok:true,model:scene.name,parameters:Object.fromEntries(params),parts:scene.nodes.length,triangles:m.summary.triangles,bounds:m.summary.bounds,checks:checks.length}
+ m.dispose()
+ return {scene,summary,checks,parts}
+}
+
