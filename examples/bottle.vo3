@@ -1,30 +1,40 @@
-// Oil bottle with a printed label on a tiled counter.
+// Oil bottle with a printed label. The glass is hollow and the oil inside is a separate part.
 model "Olive oil bottle"
 param height = 27cm
 param radius = 34mm
+param fill = .8
 assert height >= 20cm
 assert radius >= 25mm
+assert fill > .1 and fill <= .95
 
 look studio
-camera (16,11)
-mat glass lacquer #2f4a2a rough .12
+camera (16,11) lens 85 aperture 8 focus front_label
+mat glass glass #dff0d8 depth 12mm
+mat oil water #d9a514 ior 1.47 depth 9cm
 mat cork leather #b98d5e #8f6840 tile 4cm rough .8 wrap
 mat label image "images/label.png" fit rough .7
 mat counter tiles #e9ece8 #a9aba6 tile 10cm
 mat wood planks tile 20cm
 
+let wall = 2.5mm
 let shoulder = height*.62
 let neck = 13mm
+let level = shoulder*fill
 box slab (30cm,3cm,20cm) counter round 4mm floor
 box board (20cm,1.6cm,13cm) wood round 3mm on slab
 
-// The outline of the shoulder is computed, so the curve stays smooth at every size.
-lathe bottle [(0,0),(radius-3mm,0),(radius,3mm),(neck+(radius-neck)*(.5+.5*cos(i*18deg)),shoulder+(height*.16)*i/10) for i in 11,(neck,height-1cm),(neck+2.5mm,height-9mm),(neck+2.5mm,height),(0,height)] glass on board
-cylinder stopper (neck-1mm,24mm) cork on bottle offset (0,-9mm,0)
-decal front_label (58mm,36mm) label on bottle facing front offset (0,-height*.17)
-decal back_label (40mm,25mm) label on bottle facing back offset (0,-height*.19)
+// The curve of the shoulder is computed, so it stays smooth at every size.
+group glassware on board {
+ lathe outside [(0,0),(radius-3mm,0),(radius,3mm),(neck+(radius-neck)*(.5+.5*cos(i*18deg)),shoulder+(height*.16)*i/10) for i in 11,(neck,height-1cm),(neck+2.5mm,height-9mm),(neck+2.5mm,height),(0,height)] glass
+ lathe hollow [(0,2*wall),(radius-wall-3mm,2*wall),(radius-wall,2*wall+3mm),(neck-wall+(radius-neck)*(.5+.5*cos(i*18deg)),shoulder+(height*.16)*i/10) for i in 11,(neck-wall,height+1cm),(0,height+1cm)]
+ subtract bottle outside [hollow]
+ // The oil overlaps the glass by a hair, so that no film of air is left between them.
+ lathe oil [(0,2*wall-.1mm),(radius-wall-3mm,2*wall-.1mm),(radius-wall+.1mm,2*wall+3mm),(radius-wall+.1mm,level),(0,level)] oil
+}
+cylinder stopper (neck-wall,24mm) cork on glassware offset (0,-16mm,0)
+decal front_label (58mm,36mm) label on glassware_bottle facing front offset (0,-height*.17)
 
-check watertight bottle
-check touch bottle board
-
+check watertight glassware_bottle
+check thickness glassware_bottle min 1.9mm
+check touch glassware board
 check ground slab

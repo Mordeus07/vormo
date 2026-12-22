@@ -10,6 +10,8 @@ Vormo is a small text language that lets AI agents build 3D models and check the
 | [truck.vo3](examples/truck.vo3): library parts, groups, rounded solids, image materials | [fox.vo3](examples/fox.vo3): one skin, eleven joints and a walk cycle in about 75 lines |
 | ![Pop-up scanner](docs/images/popup.jpg) | ![Studio monitor](docs/images/speaker.jpg) |
 | [popup.vo3](examples/popup.vo3): a mechanism whose gaps are proven for the whole clip | [speaker.vo3](examples/speaker.vo3): a parametric assembly of 56 parts |
+| ![Olive oil bottle](docs/images/bottle.jpg) | ![Front fender](docs/images/fender.jpg) |
+| [bottle.vo3](examples/bottle.vo3): hollow glass, oil and a printed label, drawn with `render --photo` | [fender.vo3](examples/fender.vo3): one wrapped skin whose wall is measured everywhere |
 
 ## A first model
 
@@ -51,10 +53,11 @@ vormo build table.vo3 --out=models
 | --- | --- |
 | Furniture, products and props | shapes, relative placement, `repeat`, `if`, `def`, `group` |
 | Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
-| Curved panels and trim | `sweep`, `loft`, `surface` |
+| Curved panels and trim | `sweep`, `loft`, `surface`, `patch` |
 | Characters and soft shapes | `blob`, `sculpt`, `retopo` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
-| Finish | procedural materials, PNG images, automatic UV unwrapping, lighting |
+| Finish | patterns, PNG and JPG images with relief, `decal`, glass, automatic UV unwrapping |
+| Pictures | a fast preview, and `render --photo` with traced light |
 
 `vormo spec` prints the whole reference in about 11 KB. `vormo spec groups` prints one topic. The [guides](docs) go deeper.
 

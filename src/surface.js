@@ -1,4 +1,5 @@
 import {hash,noise,png} from './pixels.js'
+import {physical} from './looks.js'
 import {encoded,hasMaps,materialMaps} from './maps.js'
 const clamp=x=>Math.max(0,Math.min(1,x))
 const uint=x=>{const b=Buffer.alloc(4);b.writeUInt32LE(x);return b}
@@ -61,6 +62,11 @@ function texturePNG(tile,channel){
  }
  return png(N,N,rgb)
 }
+// Half of the smallest side is a fair guess for how far light travels through a part.
+function thicknessOf(json,primitive){
+ const {min,max}=json.accessors[primitive.attributes.POSITION]
+ return min&&max?Math.min(...max.map((x,k)=>x-min[k]))/2:.01
+}
 const pad=(b,fill=0)=>Buffer.concat([b,Buffer.alloc((4-b.length%4)%4,fill)])
 // Append standard material maps, leaving original vertex buffers and transforms intact.
 export function finishGLB(raw,scene,rig,withLights=false){
@@ -72,6 +78,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
  const tags=scene.presentation?.finishes||{},settings=scene.presentation?.surfaces||{},images=new Map(),mats=new Map()
  const anisoExtension='KHR_materials_anisotropy'
  let usesAnisotropy=false
+ const used=new Set()
  function mapFor(style,p,kind){
   const id=textureKey(style,p)+'-'+kind
   if(!images.has(id)){
@@ -129,6 +136,15 @@ export function finishGLB(raw,scene,rig,withLights=false){
      usesAnisotropy=true
      m.extensions={...m.extensions,[anisoExtension]:{anisotropyStrength:anisotropy,anisotropyRotation:(pbr.grain_angle||0)*Math.PI/180}}
     }
+    const optics={...physical[style],...pbr},extend=(name,value)=>{used.add(name);m.extensions={...m.extensions,[name]:value}}
+    if(optics.clear>0){
+     extend('KHR_materials_transmission',{transmissionFactor:optics.clear})
+     extend('KHR_materials_ior',{ior:optics.ior??1.5})
+     const tint=m.pbrMetallicRoughness.baseColorFactor||[1,1,1,1]
+     // Color comes from the thickness of the glass, so the surface itself stays clear.
+     if(!m.doubleSided){extend('KHR_materials_volume',{thicknessFactor:thicknessOf(json,p),attenuationDistance:optics.depth??.02,attenuationColor:tint.slice(0,3)});m.pbrMetallicRoughness.baseColorFactor=[1,1,1,1]}
+    }else if(optics.ior&&optics.ior!==1.5)extend('KHR_materials_ior',{ior:optics.ior})
+    if(optics.coat>0)extend('KHR_materials_clearcoat',{clearcoatFactor:optics.coat,clearcoatRoughnessFactor:.06})
     mats.set(id,json.materials.push(m)-1)
    }
    p.material=mats.get(id)
@@ -147,6 +163,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
  compact('meshes',json.nodes,'mesh')
  compact('materials',json.meshes.flatMap(m=>m.primitives),'material')
  if(usesAnisotropy)(json.extensionsUsed??=[]).push(anisoExtension)
+ for(const name of used)if(json.materials.some(m=>m.extensions?.[name]))(json.extensionsUsed??=[]).push(name)
  const s=json.scenes[json.scene||0]
  s.extras={...s.extras,vormo:rig}
  if(withLights){

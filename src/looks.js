@@ -24,7 +24,16 @@ export const finishes={
  matte:['#b9c4cf',0,.71],walnut:['#be7950',0,.42],oak:['#edbd8a',0,.51],
  brushed:['#cbd1d9',.94,.29],chrome:['#e2e7ee',1,.105],brass:['#f5ba65',.92,.25],
  rubber:['#24232b',.015,.82],woven:['#465568',.015,.76],ceramic:['#f8f1df',.01,.215],
- lacquer:['#ad2926',.14,.16],concrete:['#929497',0,.9]
+ lacquer:['#ad2926',.14,.16],concrete:['#929497',0,.9],
+ glass:['#f4fbf8',0,.03],water:['#d8f0f4',0,.03],plastic:['#d9dde2',0,.38],wax:['#f0dfb8',0,.5],skin:['#d9a183',0,.48]
+}
+// How light behaves below or above the color. Lengths are in metres.
+// clear: share of light that passes through. ior: how strongly it bends. depth: distance after which it has the color.
+// coat: a clear varnish. scatter: how far light spreads under the surface.
+export const physical={
+ lacquer:{coat:1},ceramic:{coat:.7},
+ glass:{clear:1,ior:1.52,depth:.03},water:{clear:1,ior:1.33,depth:.5},
+ wax:{scatter:.004},skin:{scatter:.0035,scatterColor:[1,.36,.2]}
 }
 export function rig(look){
  return {look,shadows:'soft',exposure:0,camera:[30,16],...structuredClone(looks[look])}
@@ -38,5 +47,5 @@ exposure 0
 ground #858999
 mat case walnut
 mat metalwork brushed #ccd5db rough .23
-Use a look first, then override only what matters. Looks: `+Object.keys(looks).join(', ')+`. Shaders: `+Object.keys(finishes).join(', ')+`. Patterns with a real size: `+Object.keys(patterns).join(', ')+`. A hex color may replace or follow a shader. A pattern takes two colors, for the surface and for its joints or second field, such as mat wall bricks #a4553d #c8beb0 tile 45cm. Optional metal, rough or gloss [0..1], glow [0..10]. bump [0..4] scales the normal map. scratches [0..1] adds procedural surface scuffs. anisotropy [0..1] stretches highlights along UV coordinates, grain_angle rotates that direction in degrees. texture 256|512|1024 sets procedural map resolution. These options apply after the material color or finish. Light roles key, fill, rim accept an optional tint, power 0..30, nonzero direction from subject to light and size .01..1.5 (angular spread). Shadows soft/hard/off. ao [0..1] controls screen-space contact shading separately. Ambient 0..3 with ambient n. Exposure -8..8 stops. Camera (azimuth,elevation) in degrees, elevation 0..90, 0 azimuth looks from +Z. The stage is fitted to the lowest point. vormo_render returns a PNG and measured subject exposure diagnostics.`
+Use a look first, then override only what matters. Looks: `+Object.keys(looks).join(', ')+`. Shaders: `+Object.keys(finishes).join(', ')+`. Patterns with a real size: `+Object.keys(patterns).join(', ')+`. A hex color may replace or follow a shader. A pattern takes two colors, for the surface and for its joints or second field, such as mat wall bricks #a4553d #c8beb0 tile 45cm. Optional metal, rough or gloss [0..1], glow [0..10]. bump [0..4] scales the normal map. scratches [0..1] adds procedural surface scuffs. anisotropy [0..1] stretches highlights along UV coordinates, grain_angle rotates that direction in degrees. texture 256|512|1024 sets procedural map resolution. These options apply after the material color or finish. Light roles key, fill, rim accept an optional tint, power 0..30, nonzero direction from subject to light and size .01..1.5 (angular spread). Shadows soft/hard/off. ao [0..1] controls screen-space contact shading separately. Ambient 0..3 with ambient n. Exposure -8..8 stops. Camera (azimuth,elevation) in degrees, elevation 0..90, 0 azimuth looks from +Z. Realistic pictures with render --photo also use: mat fields clear [0..1], ior [1..2.6], depth 2cm (thickness that shows the full color of glass), coat [0..1], scatter 3mm (light under the surface), camera (30,16) lens 85 aperture 4 focus part, sky (azimuth,elevation) haze 3 for sun and sky, environment "file.hdr" turn 90 power 1. The finishes glass, water, wax and skin are ready to use. Glass must be closed, and a liquid should overlap its glass by .1mm. The stage is fitted to the lowest point. vormo_render returns a PNG and measured subject exposure diagnostics.`
 

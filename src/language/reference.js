@@ -72,7 +72,7 @@ check clearance wave [hand,arm_*] [table] min 2mm [from 0 to 1.5] proves a gap f
 correct bend on body drive elbow from 0 to 100 ease in { reshapes skin as a joint turns, with rows preserve volume [strength 0..1] and move|inflate|smooth region. check volume body in wave at 1 min .98. check area body in wave at 1 min .2. check intersections body in wave at 1.`,
  appearance:lookSpec,
  commands:`vormo check file.vo3 [name=value] prints measurements, warnings and errors as JSON. vormo render file.vo3 --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. vormo build file.vo3 --out=dir writes GLB, PNG and scene JSON.
-For render: --view=front|side|top|perspective, --camera=215,10 for azimuth and elevation, --focus=part or group to fill the frame with it, --quality=draft|standard|final, --clip=name --time=seconds for a pose. For check: --verbose lists passed checks, --no-audit skips the review.
+For render: --photo follows light rays for a realistic picture (a minute, --quality=draft a few seconds, --samples=200 for less noise), --view=front|side|top|perspective, --camera=215,10 for azimuth and elevation, --focus=part or group to fill the frame with it, --quality=draft|standard|final, --clip=name --time=seconds for a pose. For check: --verbose lists passed checks, --no-audit skips the review.
  vormo inspect file.vo3 --part=id. vormo topology file.vo3 --part=id. vormo spec topic.
 Work in short rounds: write the main volumes, check, render, look at the image, fix every error and warning, then add detail. Test a second set of parameters before finishing.`
 }

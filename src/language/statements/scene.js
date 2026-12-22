@@ -1,10 +1,10 @@
 import {finishes,looks,rig} from '../../looks.js'
 import {detailLevels} from '../../core.js'
-import {readImage} from '../images.js'
+import {readEnvironment,readImage} from '../images.js'
 import {patterns} from '../../maps.js'
 import {UnwrapError} from '../../uv.js'
 
-export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow']
+export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow','sky','environment']
 
 function once(s,key){
  const {configured}=s.c
@@ -47,10 +47,41 @@ function shadows(s){
  if(!['soft','hard','off'].includes(key))s.failHead('SHADOW','Unknown shadow mode','Use soft, hard or off.')
  s.c.stage.shadows=key
 }
+// camera (30,16) lens 50 aperture 2.8 focus label
 function camera(s){
  once(s,'camera')
+ const [azimuth,elevation]=s.angles(2),{stage}=s.c
+ stage.camera=[range(s,azimuth,-360,360),range(s,elevation,0,90)]
+ while(s.peek()){
+  const t=s.tok(),key=s.name()
+  if(key==='lens'){const q=s.expression();stage.lens=range(s,q.l===1?q.v*1000:q.v,12,600)}
+  else if(key==='aperture')stage.aperture=range(s,s.number(),.7,64)
+  else if(key==='focus'){
+   // The part may come later in the source.
+   const name=s.name(),index=s.index()
+   s.c.defer(s,()=>{const part=s.c.ids.get(name+index);if(!part||part.group)s.fail('CAMERA','Unknown part '+name+index,'Focus on one part.',s.c.suggest(name+index,[...s.c.parts.keys()]),t);stage.focusOn=part.id})
+  }else s.fail('CAMERA','Unknown camera option '+key,'Use lens 50, aperture 2.8 or focus part.',{},t)
+ }
+}
+// sky (azimuth,elevation) haze 3 replaces the studio lights by the sun and a clear sky.
+function sky(s){
+ once(s,'sky')
  const [azimuth,elevation]=s.angles(2)
- s.c.stage.camera=[range(s,azimuth,-360,360),range(s,elevation,0,90)]
+ let haze=2.5
+ if(s.eat('haze'))haze=range(s,s.number(),2,10)
+ s.c.stage.sky={sun:[range(s,azimuth,-360,360),range(s,elevation,1,90)],haze}
+}
+// environment "studio.hdr" turn 90 power 1
+function environment(s){
+ once(s,'environment')
+ const setting={image:readEnvironment(s)}
+ while(s.peek()){
+  const t=s.tok(),key=s.name()
+  if(key==='turn')setting.turn=s.angle()
+  else if(key==='power')setting.power=range(s,s.number(),0,100)
+  else s.fail('LIGHT','Unknown environment option '+key,'Use turn or power.',{},t)
+ }
+ s.c.stage.environment=setting
 }
 function ground(s){
  once(s,'ground')
@@ -73,9 +104,10 @@ function budget(s){
  s.c.triangleBudget={value,token:s.head}
 }
 
-const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024]}
+const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024],clear:[0,1],ior:[1,2.6],coat:[0,1]}
+const lengthFields=['depth','scatter']
 const mapFields=['image','normal','roughness','metalness']
-const materialFields=[...Object.keys(materialRanges),...mapFields,'tile','fit','wrap']
+const materialFields=[...Object.keys(materialRanges),...lengthFields,...mapFields,'tile','fit','wrap']
 const ownDetail=['walnut','oak','brushed','woven','concrete','rubber']
 function material(s){
  const {c}=s,name=s.declare(),values={},settings={},used=new Set()
@@ -100,6 +132,11 @@ function material(s){
   if(key==='tile'&&used.has('fit')||key==='fit'&&used.has('tile'))s.failHead('MATERIAL','Use tile or fit once','tile repeats the image at a real size. fit stretches it over each face.')
   used.add(key)
   if(mapFields.includes(key)){settings[key]=readImage(s,t);continue}
+  if(lengthFields.includes(key)){
+   settings[key]=s.length()
+   if(settings[key]<=0||settings[key]>1000)s.failHead('RANGE','Invalid '+key,key==='depth'?'Use the thickness at which the material shows its full color, such as depth 2cm.':'Use how far light spreads under the surface, such as scatter 3mm.',{value:settings[key]})
+   continue
+  }
   if(key==='wrap'){settings.wrap=true;continue}
   if(key==='fit'){settings.fit=true;continue}
   if(key==='tile'){
@@ -157,5 +194,5 @@ function unwrap(s){
   }
  })
 }
-export const commands={unwrap,look,light,shadows,camera,ground,detail,budget,mat:material,allow,
+export const commands={sky,environment,unwrap,look,light,shadows,camera,ground,detail,budget,mat:material,allow,
  ambient:level('ambient',0,3),exposure:level('exposure',-8,8),ao:level('ao',0,1)}

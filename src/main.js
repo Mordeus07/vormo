@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import {isMainThread} from 'node:worker_threads'
 import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
@@ -10,6 +11,7 @@ import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
 import {finishGLB} from './surface.js'
+import {photo} from './photo/index.js'
 import {rig,looks} from './looks.js'
 import {RigError} from './rig.js'
 const qualities=['draft','standard','final']
@@ -29,6 +31,7 @@ vormo mcp            serve the tools to an MCP client over stdio
 
 Options
  --out=folder          where build and render write, default beside the source
+ --photo               trace light rays for a realistic picture   --samples=n  rays per pixel
  --quality=draft|standard|final   --view=perspective|front|side|top   --flat
  --look=studio|daylight|dusk|neon   --lights
  --camera=azimuth,elevation       direction in degrees, 0 looks at the front
@@ -122,7 +125,7 @@ const api=[
  ['vormo_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['vormo_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['vormo_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
- ['vormo_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0},camera:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Azimuth and elevation in degrees'},focus:{type:'array',items:{type:'string'},description:'Parts or groups that fill the frame'}},['source'])],
+ ['vormo_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0},camera:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Azimuth and elevation in degrees'},focus:{type:'array',items:{type:'string'},description:'Parts or groups that fill the frame'},photo:{type:'boolean',description:'Follow light rays for a realistic picture. Takes from a few seconds in draft quality to minutes in final quality.'},samples:{type:'integer',minimum:1,maximum:4096}},['source'])],
  ['vormo_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['vormo_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
@@ -139,8 +142,9 @@ function request(name,args){
    return report?{png,metrics:marked,failed:true}:png
   }
   if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
-  const image=studio(appearance(result,args.look),args.angle,args.quality||'standard',viewpoint(result,args.camera,args.focus),args.clip?{clip:args.clip,time:args.time??0}:null)
-  return {...image,metrics:{...image.metrics,...marked,...(result.summary.warnings?{warnings:result.summary.warnings}:{})},failed:Boolean(report)}
+  const pose=args.clip?{clip:args.clip,time:args.time??0}:null,seen=viewpoint(result,args.camera,args.focus),shown=appearance(result,args.look)
+  const finish=image=>({...image,metrics:{...image.metrics,...marked,...(result.summary.warnings?{warnings:result.summary.warnings}:{})},failed:Boolean(report)})
+  return args.photo?photo(shown,args.angle,args.quality||'draft',{...seen,samples:args.samples},pose).then(finish):finish(studio(shown,args.angle,args.quality||'standard',seen,pose))
  }
  const r=run()
  switch(name){
@@ -164,7 +168,7 @@ async function serve(){
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
    try{
-    const val=request(a.params.name,a.params.arguments||{})
+    const val=await request(a.params.name,a.params.arguments||{})
     out.result={...(val.failed?{isError:true}:{}),content:val.png?[{type:'text',text:JSON.stringify(val.metrics)},{type:'image',data:val.png.toString('base64'),mimeType:'image/png'}]:[Buffer.isBuffer(val)?{type:'image',data:val.toString('base64'),mimeType:'image/png'}:{type:'text',text:typeof val==='string'?val:JSON.stringify(val)}]}
    }catch(e){out.result={isError:true,content:[{type:'text',text:JSON.stringify(report(e))}]}}
   }else out.error={code:-32601,message:'Unknown method'}
@@ -185,7 +189,7 @@ function fileAccess(input,root){
  }
  return {
   readFile(name,from){const found=resolve(name,from,'.vo3');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
-  readBytes(name,from){const found=['.png','.jpg','.jpeg'].map(extension=>resolve(name,from,extension)).find(Boolean);return found&&{id:found.id,data:fs.readFileSync(found.file)}}
+  readBytes(name,from){const found=['.png','.jpg','.jpeg','.hdr'].map(extension=>resolve(name,from,extension)).find(Boolean);return found&&{id:found.id,data:fs.readFileSync(found.file)}}
  }
 }
 async function cli(){
@@ -197,12 +201,14 @@ async function cli(){
  }
  if(!verb||[verb,input,...args].includes('--help'))return console.log(usage)
  if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
- let quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
+ let real=false,samples,quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,camera,focus,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
   else if(arg.startsWith('--quality='))quality=arg.slice(10)
+  else if(arg==='--photo')real=true
+  else if(arg.startsWith('--samples=')){samples=Number(arg.slice(10));if(!Number.isInteger(samples)||samples<1||samples>100000)throw Error('Use --samples with a whole number, such as 200')}
   else if(arg.startsWith('--look='))look=arg.slice(7)
   else if(arg.startsWith('--clip='))clip=arg.slice(7)
   else if(arg.startsWith('--time='))time=Number(arg.slice(7))
@@ -236,7 +242,8 @@ async function cli(){
   if(time!==undefined&&!clip)throw Error('Pose time requires --clip')
   if(time!==undefined&&(!Number.isFinite(time)||time<0))throw Error('Pose time must be a nonnegative number')
   if(clip&&flatMode)throw Error('Posed previews use studio shading')
-  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,viewpoint(r,camera,focus),clip?{clip,time:time??0}:null)
+  if(samples&&!real)throw Error('--samples belongs to --photo')
+  const image=real?await photo(r,angle,quality,{...viewpoint(r,camera,focus),samples},clip?{clip,time:time??0}:null):flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,viewpoint(r,camera,focus),clip?{clip,time:time??0}:null)
   out.image=image.metrics
   const files=[[base+'.png',image.png]]
   if(verb==='build'){
@@ -256,7 +263,8 @@ async function cli(){
  if(drawn.report)process.exitCode=1
 }
 // Reports about a model go to standard output, also when it has errors. Problems with the command go to standard error.
-if(require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
+if(isMainThread&&require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
 export {decodeJPEG} from './jpeg.js'
+export {photo,prepare,traceScene} from './photo/index.js'
 export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

@@ -15,6 +15,12 @@
 - Sharp corners of sweeps, lofts and surfaces are shaded as corners.
 - `build` writes `name.scene.json` instead of `name.nexus.json`.
 
+### Realistic pictures
+- `render --photo` follows light rays on all processor cores: soft shadows, reflections, glass, liquids, light under skin and wax, glowing parts and depth of field.
+- Finishes glass, water, plastic, wax and skin. Material fields `clear`, `ior`, `depth`, `coat` and `scatter`.
+- `camera ... lens 85 aperture 4 focus part`, `sky (azimuth,elevation) haze 3` and `environment "file.hdr"`.
+- The GLB describes glass, liquids and varnish with the standard material extensions. The fast preview shows glass as glass.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

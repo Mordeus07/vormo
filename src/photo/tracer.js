@@ -1,0 +1,484 @@
+import {makeSampler} from './sampling.js'
+
+const pi=Math.PI,near=1e-5
+const linear=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4})
+const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x
+const lum=(r,g,b)=>.2126*r+.7152*g+.0722*b
+
+// --- Rough reflection (GGX) ----------------------------------------------------
+const ggx=(z,a2)=>{const d=z*z*(a2-1)+1;return a2/(pi*d*d)}
+const lambda=(z,a2)=>(Math.sqrt(1+a2*(1-z*z)/(z*z))-1)/2
+// Visible microfacet normal for a view direction, after Heitz (2018). The result is in `m`.
+const m=new Float64Array(3)
+function facet(x,y,z,a,u,v){
+ let hx=a*x,hy=a*y,hz=z,n=1/Math.hypot(hx,hy,hz);hx*=n;hy*=n;hz*=n
+ const flat=hx*hx+hy*hy,t1x=flat>0?-hy/Math.sqrt(flat):1,t1y=flat>0?hx/Math.sqrt(flat):0,t2x=-hz*t1y,t2y=hz*t1x,t2z=hx*t1y-hy*t1x
+ const r=Math.sqrt(u),phi=2*pi*v,p1=r*Math.cos(phi),s=.5*(1+hz),p2=(1-s)*Math.sqrt(1-p1*p1)+s*r*Math.sin(phi),p3=Math.sqrt(Math.max(0,1-p1*p1-p2*p2))
+ const nx=p1*t1x+p2*t2x+p3*hx,ny=p1*t1y+p2*t2y+p3*hy,nz=p2*t2z+p3*hz
+ n=1/Math.hypot(a*nx,a*ny,Math.max(1e-9,nz));m[0]=a*nx*n;m[1]=a*ny*n;m[2]=Math.max(1e-9,nz)*n
+}
+// Share of light that one bounce on a rough surface returns, split into the parts that do and do not scale with F0.
+const cells=32
+export function reflectionTable(){
+ const scale=new Float32Array(cells*cells),bias=new Float32Array(cells*cells),average=new Float32Array(cells),n=24
+ for(let r=0;r<cells;r++){
+  const a=Math.max(.001,(r/(cells-1))**2),a2=a*a
+  for(let c=0;c<cells;c++){
+   const z=Math.max(.004,c/(cells-1)),x=Math.sqrt(1-z*z)
+   let one=0,two=0
+   for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    facet(x,0,z,a,(i+.5)/n,(j+.5)/n)
+    const vh=x*m[0]+z*m[2],lz=2*vh*m[2]-z
+    if(lz<=0)continue
+    const w=(1+lambda(z,a2))/(1+lambda(z,a2)+lambda(lz,a2)),f=(1-clamp(vh))**5
+    one+=(1-f)*w;two+=f*w
+   }
+   scale[r*cells+c]=one/(n*n);bias[r*cells+c]=two/(n*n)
+   average[r]+=2*z*(.04*one+two)/(n*n)/(cells-1)*(c===cells-1?.5:1)
+  }
+ }
+ return {scale,bias,average}
+}
+function dielectric(cos,eta){
+ // eta is the index behind the surface divided by the index in front of it.
+ const s2=(1-cos*cos)/(eta*eta)
+ if(s2>=1)return 1
+ const t=Math.sqrt(1-s2),a=(eta*cos-t)/(eta*cos+t),b=(cos-eta*t)/(cos+eta*t)
+ return (a*a+b*b)/2
+}
+
+export function makeTracer(scene){
+ const {tri,nor,uv,mat,bounds,links,materials,textures,lights,env,emitters,floor,backdrop,table,limit=Infinity,maxDepth=12}=scene
+ const sampler=makeSampler(),{pair}=sampler,stack=new Int32Array(128),hasTriangles=mat.length>0
+ let hitT=0,hitTri=-1,hitU=0,hitV=0
+
+ // --- Rays --------------------------------------------------------------------
+ function opaqueAt(t,u,v){
+  const {cut}=materials[mat[t]]
+  if(cut<0)return true
+  const {width,height,alpha}=textures[cut],w=1-u-v,o=6*t
+  const x=Math.floor((w*uv[o]+u*uv[o+2]+v*uv[o+4])*width),y=Math.floor((w*uv[o+1]+u*uv[o+3]+v*uv[o+5])*height)
+  return alpha[clamp(y,0,height-1)*width+clamp(x,0,width-1)]>127
+ }
+ // With `any` the search stops at the first triangle closer than `far`.
+ function cast(ox,oy,oz,dx,dy,dz,far,any){
+  hitT=far;hitTri=-1
+  if(!hasTriangles)return false
+  const ix=1/dx,iy=1/dy,iz=1/dz
+  let top=0,node=0
+  for(;;){
+   const count=links[2*node+1],first=links[2*node]
+   if(count){
+    for(let i=first;i<first+count;i++){
+     const o=9*i,ax=tri[o],ay=tri[o+1],az=tri[o+2],e1x=tri[o+3]-ax,e1y=tri[o+4]-ay,e1z=tri[o+5]-az,e2x=tri[o+6]-ax,e2y=tri[o+7]-ay,e2z=tri[o+8]-az
+     const px=dy*e2z-dz*e2y,py=dz*e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz
+     if(det===0)continue
+     const inv=1/det,sx=ox-ax,sy=oy-ay,sz=oz-az,u=(sx*px+sy*py+sz*pz)*inv
+     if(u<0||u>1)continue
+     const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,v=(dx*qx+dy*qy+dz*qz)*inv
+     if(v<0||u+v>1)continue
+     const t=(e2x*qx+e2y*qy+e2z*qz)*inv
+     if(t>1e-7&&t<hitT&&opaqueAt(i,u,v)){hitT=t;hitTri=i;hitU=u;hitV=v;if(any)return true}
+    }
+   }else{
+    // Visit the nearer child first.
+    let a=6*first,b=a+6
+    const x0=(bounds[a]-ox)*ix,x1=(bounds[a+3]-ox)*ix,y0=(bounds[a+1]-oy)*iy,y1=(bounds[a+4]-oy)*iy,z0=(bounds[a+2]-oz)*iz,z1=(bounds[a+5]-oz)*iz
+    const n1=Math.max(Math.min(x0,x1),Math.min(y0,y1),Math.min(z0,z1),0),f1=Math.min(Math.max(x0,x1),Math.max(y0,y1),Math.max(z0,z1),hitT)
+    const u0=(bounds[b]-ox)*ix,u1=(bounds[b+3]-ox)*ix,v0=(bounds[b+1]-oy)*iy,v1=(bounds[b+4]-oy)*iy,w0=(bounds[b+2]-oz)*iz,w1=(bounds[b+5]-oz)*iz
+    const n2=Math.max(Math.min(u0,u1),Math.min(v0,v1),Math.min(w0,w1),0),f2=Math.min(Math.max(u0,u1),Math.max(v0,v1),Math.max(w0,w1),hitT)
+    const left=n1<=f1*1.0000004,right=n2<=f2*1.0000004
+    if(left&&right){
+     if(n1<=n2){stack[top++]=first+1;node=first}else{stack[top++]=first;node=first+1}
+     continue
+    }
+    if(left){node=first;continue}
+    if(right){node=first+1;continue}
+   }
+   if(!top)return hitTri>=0
+   node=stack[--top]
+  }
+ }
+ const blocked=(ox,oy,oz,dx,dy,dz,far)=>floor&&dy<0&&(floor.y-oy)/dy>near&&(floor.y-oy)/dy<far||cast(ox,oy,oz,dx,dy,dz,far,true)
+
+ // --- Lights --------------------------------------------------------------------
+ const sky=new Float64Array(3)
+ function lookUp(dx,dy,dz){
+  const {width,height,rgb,turn}=env,x=(Math.atan2(dx,dz)+turn)/(2*pi)+.5,y=Math.acos(clamp(dy,-1,1))/pi
+  const u=(x-Math.floor(x))*width-.5,v=clamp(y*height-.5,0,height-1),i=Math.floor(u),j=Math.floor(v),fx=u-i,fy=v-j
+  const i0=(i+width)%width,i1=(i+1)%width,j1=Math.min(height-1,j+1),a=3*(j*width+i0),b=3*(j*width+i1),c=3*(j1*width+i0),d=3*(j1*width+i1)
+  for(let k=0;k<3;k++)sky[k]=(rgb[a+k]*(1-fx)+rgb[b+k]*fx)*(1-fy)+(rgb[c+k]*(1-fx)+rgb[d+k]*fx)*fy
+ }
+ function skyDensity(dx,dy,dz){
+  const {width,height,rows,columns,turn}=env,x=(Math.atan2(dx,dz)+turn)/(2*pi)+.5,theta=Math.acos(clamp(dy,-1,1)),i=Math.min(width-1,Math.floor((x-Math.floor(x))*width)),j=Math.min(height-1,Math.floor(theta/pi*height))
+  const o=j*(width+1)+i
+  return (rows[j+1]-rows[j])*(columns[o+1]-columns[o])*width*height/(2*pi*pi*Math.max(1e-6,Math.sin(theta)))
+ }
+ const search=(list,from,count,x)=>{
+  let a=0,b=count
+  while(b-a>1){const c=(a+b)>>1;if(list[from+c]<=x)a=c;else b=c}
+  return a
+ }
+ const discTotal=lights.reduce((sum,l)=>sum+l.weight,0)
+
+ // --- Surfaces -------------------------------------------------------------------
+ // The current surface point. Directions are kept in its local frame, where z is the shading normal.
+ let nx=0,ny=0,nz=0,tx=0,ty=0,tz=0,bx=0,by=0,bz=0,gx=0,gy=0,gz=0,front=true
+ let cr=0,cg=0,cb=0,metal=0,alpha=0,alpha2=0,coat=0,coatRough=0,coat2=0
+ let seeSpec=0,seeCoat=0,pSpec=0,pCoat=0
+ const texel=new Float64Array(3)
+ function fetch(index,u,v,color){
+  const {width,height,rgb}=textures[index],x=u*width-.5,y=v*height-.5,i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j
+  const wrap=(n,size)=>((n%size)+size)%size,i0=wrap(i,width),i1=wrap(i+1,width),j0=wrap(j,height)*width,j1=wrap(j+1,height)*width
+  const a=3*(j0+i0),b=3*(j0+i1),c=3*(j1+i0),d=3*(j1+i1),wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,wd=fx*fy
+  for(let k=0;k<3;k++)texel[k]=color?linear[rgb[a+k]]*wa+linear[rgb[b+k]]*wb+linear[rgb[c+k]]*wc+linear[rgb[d+k]]*wd:(rgb[a+k]*wa+rgb[b+k]*wb+rgb[c+k]*wc+rgb[d+k]*wd)/255
+ }
+ function frame(){
+  // An orthonormal frame around the normal, after Duff et al. (2017).
+  const s=nz>=0?1:-1,a=-1/(s+nz),b=nx*ny*a
+  tx=1+s*nx*nx*a;ty=s*b;tz=-s*nx;bx=b;by=s+ny*ny*a;bz=-ny
+ }
+ function lookup(list,r,z){
+  const x=clamp(z)*(cells-1),y=clamp(r)*(cells-1),i=Math.min(cells-2,Math.floor(x)),j=Math.min(cells-2,Math.floor(y)),fx=x-i,fy=y-j,o=j*cells+i
+  return (list[o]*(1-fx)+list[o+1]*fx)*(1-fy)+(list[o+cells]*(1-fx)+list[o+cells+1]*fx)*fy
+ }
+ let rough=0
+ const returned=(z,r)=>.04*lookup(table.scale,r,z)+lookup(table.bias,r,z)
+ function prepare(material,dx,dy,dz,u,v,du){
+  ;[cr,cg,cb]=material.color;metal=material.metal;rough=material.rough;coat=material.coat
+  if(material.image>=0){fetch(material.image,u,v,true);if(material.baked){cr=texel[0];cg=texel[1];cb=texel[2]}else{cr*=texel[0];cg*=texel[1];cb*=texel[2]}}
+  if(material.orm>=0){fetch(material.orm,u,v,false);rough=material.baked?texel[1]:rough*texel[1];metal*=texel[2]}
+  if(material.normal>=0&&du){
+   fetch(material.normal,u,v,false)
+   // Tangent along the image, made perpendicular to the normal.
+   let ax=du[0],ay=du[1],az=du[2],d=ax*nx+ay*ny+az*nz
+   ax-=d*nx;ay-=d*ny;az-=d*nz;d=Math.hypot(ax,ay,az)
+   if(d>1e-12){
+    ax/=d;ay/=d;az/=d
+    const cx=(ny*az-nz*ay)*du[3],cy=(nz*ax-nx*az)*du[3],cz=(nx*ay-ny*ax)*du[3],a=(2*texel[0]-1)*material.bump,b=(2*texel[1]-1)*material.bump,c=Math.max(.05,2*texel[2]-1)
+    const mx=a*ax+b*cx+c*nx,my=a*ay+b*cy+c*ny,mz=a*az+b*cz+c*nz,n=1/Math.hypot(mx,my,mz)
+    // Keep the bent normal visible from the ray.
+    if(-(mx*dx+my*dy+mz*dz)*n>.02){nx=mx*n;ny=my*n;nz=mz*n}
+   }
+  }
+  cr=clamp(cr);cg=clamp(cg);cb=clamp(cb);rough=clamp(rough,.03,1);alpha=rough*rough;alpha2=alpha*alpha;coatRough=material.coatRough;coat2=coatRough**4
+ }
+ // Probabilities of the layers for a view angle.
+ function choose(z){
+  seeCoat=coat?coat*returned(z,coatRough):0
+  seeSpec=returned(z,rough)
+  const base=lum(cr,cg,cb),s=metal*Math.max(.1,base)+(1-metal)*seeSpec,d=(1-metal)*base*(1-seeSpec),c=seeCoat,sum=s*(1-c)+d*(1-c)+c+1e-9
+  pCoat=c/sum;pSpec=s*(1-c)/sum
+  if(sum<1e-6){pCoat=0;pSpec=1}
+ }
+ let fr=0,fg=0,fb=0,density=0
+ // Reflected light times cosine, and the density of picking this direction. v is the view, l the light.
+ function evaluate(vx,vy,vz,lx,ly,lz){
+  fr=fg=fb=density=0
+  if(lz<=1e-6||vz<=1e-6)return
+  let hx=vx+lx,hy=vy+ly,hz=vz+lz
+  const n=1/Math.hypot(hx,hy,hz);hx*=n;hy*=n;hz*=n
+  const vh=clamp(vx*hx+vy*hy+vz*hz),f5=(1-vh)**5
+  const lv=lambda(vz,alpha2),ll=lambda(lz,alpha2),D=ggx(hz,alpha2),G=1/(1+lv+ll),s=D*G/(4*vz)
+  const single=lookup(table.scale,rough,vz)+lookup(table.bias,rough,vz),boost=1/Math.max(.05,single)-1
+  const seenL=returned(lz,rough),d=(1-metal)*(1-seeSpec)*(1-seenL)/(1-tableAverage(rough))*lz/pi
+  const plain=(1-metal)*(.04+.96*f5)*(1+.04*boost),spec=c=>(plain+metal*(c+(1-c)*f5)*(1+c*boost))*s
+  const under=coat?(1-seeCoat)*(1-coat*returned(lz,coatRough))/(1-coat*tableAverage(coatRough)):1
+  fr=(spec(cr)+cr*d)*under;fg=(spec(cg)+cg*d)*under;fb=(spec(cb)+cb*d)*under
+  density=(1-pCoat)*(pSpec/(1-pCoat+1e-12)*D/((1+lv)*4*vz)+(1-pSpec/(1-pCoat+1e-12))*lz/pi)
+  if(coat){
+   const cv=lambda(vz,coat2),cl=lambda(lz,coat2),cD=ggx(hz,coat2),value=coat*(.04+.96*f5)*cD/(1+cv+cl)/(4*vz)
+   fr+=value;fg+=value;fb+=value;density+=pCoat*cD/((1+cv)*4*vz)
+  }
+ }
+ const tableAverage=r=>{const x=clamp(r)*(cells-1),i=Math.min(cells-2,Math.floor(x));return table.average[i]*(1-x+i)+table.average[i+1]*(x-i)}
+
+ // --- One path --------------------------------------------------------------------
+ let R=0,G=0,B=0
+ const out={r:0,g:0,b:0,ar:1,ag:1,ab:1,nx:0,ny:0,nz:0,hit:0},du=new Float64Array(4),media=new Int32Array(8)
+ function add(depth,r,g,b){
+  if(depth>0){const top=Math.max(r,g,b);if(top>limit){const s=limit/top;r*=s;g*=s;b*=s}}
+  if(r===r&&g===g&&b===b){R+=r;G+=g;B+=b}
+ }
+ function backdropAt(dy){
+  // The wall of the studio meets the floor without a line and darkens toward the ceiling.
+  const f=1-.5*clamp(dy*1.4)
+  sky[0]=backdrop[0]*f;sky[1]=backdrop[1]*f;sky[2]=backdrop[2]*f
+ }
+ function background(depth,dx,dy,dz,bsdf,sharp,tr,tg,tb,direct){
+  if(direct&&backdrop){backdropAt(dy);add(depth,tr*sky[0],tg*sky[1],tb*sky[2]);return}
+  lookUp(dx,dy,dz)
+  let w=1
+  if(!sharp){const p=skyDensity(dx,dy,dz);w=bsdf*bsdf/(bsdf*bsdf+p*p)}
+  add(depth,tr*sky[0]*w,tg*sky[1]*w,tb*sky[2]*w)
+  for(const light of lights){
+   if(dx*light.dir[0]+dy*light.dir[1]+dz*light.dir[2]<light.cos)continue
+   // Soft boxes are not shown directly, only in reflections.
+   if(direct&&!light.visible)continue
+   const p=light.density*light.weight/discTotal,k=sharp?1:bsdf*bsdf/(bsdf*bsdf+p*p)
+   add(depth,tr*light.radiance[0]*k,tg*light.radiance[1]*k,tb*light.radiance[2]*k)
+  }
+ }
+ // Light that reaches the current surface straight from a lamp or the sky.
+ function gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,flat){
+  const reach=(lx,ly,lz,far,p,er,eg,eb)=>{
+   const side=lx*gx+ly*gy+lz*gz
+   if(side<=0)return
+   const z=lx*nx+ly*ny+lz*nz
+   if(flat){fr=fg=fb=Math.max(0,z)/pi;density=fr}
+   else evaluate(vx,vy,vz,lx*tx+ly*ty+lz*tz,lx*bx+ly*by+lz*bz,z)
+   if(!density||blocked(px+gx*near,py+gy*near,pz+gz*near,lx,ly,lz,far))return
+   const w=p/(p*p+density*density)
+   add(depth,tr*fr*er*w,tg*fg*eg*w,tb*fb*eb*w)
+  }
+  if(discTotal>0){
+   sampler.next()
+   let pick=pair[0]*discTotal,light=lights[0]
+   for(const l of lights){light=l;if(pick<l.weight)break;pick-=l.weight}
+   const u=clamp(pick/light.weight),z=1-u*(1-light.cos),r=Math.sqrt(Math.max(0,1-z*z)),phi=2*pi*pair[1],a=r*Math.cos(phi),b=r*Math.sin(phi),{dir,side,top}=light
+   reach(dir[0]*z+side[0]*a+top[0]*b,dir[1]*z+side[1]*a+top[1]*b,dir[2]*z+side[2]*a+top[2]*b,1e9,light.density*light.weight/discTotal,...light.radiance)
+  }
+  if(env.total>0){
+   sampler.next()
+   const {width,height,rows,columns,turn}=env,j=search(rows,0,height,pair[0]),o=j*(width+1),i=search(columns,o,width,pair[1])
+   const y=(j+clamp((pair[0]-rows[j])/(rows[j+1]-rows[j]||1)))/height*pi,x=((i+clamp((pair[1]-columns[o+i])/(columns[o+i+1]-columns[o+i]||1)))/width-.5)*2*pi-turn,s=Math.sin(y)
+   const lx=Math.sin(x)*s,ly=Math.cos(y),lz=Math.cos(x)*s,p=skyDensity(lx,ly,lz)
+   if(p>0){lookUp(lx,ly,lz);reach(lx,ly,lz,1e9,p,sky[0],sky[1],sky[2])}
+  }
+  if(emitters){
+   sampler.next()
+   const {list,sums,total}=emitters,k=search(sums,0,list.length,pair[0]*total),t=list[k],o=9*t,q=Math.sqrt((pair[0]*total-sums[k])/(sums[k+1]-sums[k])||0),u=q*(1-pair[1]),v=q*pair[1],w=1-u-v
+   const lx=w*tri[o]+u*tri[o+3]+v*tri[o+6]-px,ly=w*tri[o+1]+u*tri[o+4]+v*tri[o+7]-py,lz=w*tri[o+2]+u*tri[o+5]+v*tri[o+8]-pz,d=Math.hypot(lx,ly,lz)
+   const {color,glow}=materials[mat[t]],p=glowDensity(t,lx/d,ly/d,lz/d,d)
+   if(p>0)reach(lx/d,ly/d,lz/d,d*(1-1e-4)-near,p,color[0]*glow,color[1]*glow,color[2]*glow)
+  }
+ }
+ // Density of picking a point on a glowing triangle, as seen from the shaded point.
+ function glowDensity(t,dx,dy,dz,d){
+  if(!emitters)return 0
+  const o=9*t,ax=tri[o+3]-tri[o],ay=tri[o+4]-tri[o+1],az=tri[o+5]-tri[o+2],cx=tri[o+6]-tri[o],cy=tri[o+7]-tri[o+1],cz=tri[o+8]-tri[o+2]
+  const x=ay*cz-az*cy,y=az*cx-ax*cz,z=ax*cy-ay*cx,size=Math.hypot(x,y,z),cos=Math.abs(x*dx+y*dy+z*dz)/size
+  const {color,glow}=materials[mat[t]]
+  return cos>1e-6?lum(...color)*glow/emitters.total*d*d/cos:0
+ }
+ const random=()=>{sampler.next();return pair[0]}
+ // Long walks use a plain generator, which is faster and does not repeat patterns.
+ let state=1
+ const dice=()=>{state=Math.imul(state^state>>>15,state|1);state^=state+Math.imul(state^state>>>7,state|61);return ((state^state>>>14)>>>0)/4294967296}
+
+ function trace(ox,oy,oz,dx,dy,dz){
+  R=G=B=0
+  let tr=1,tg=1,tb=1,sharp=true,direct=true,bsdf=0,inside=0,seen=false,glassy=0
+  out.ar=out.ag=out.ab=1;out.nx=out.ny=out.nz=0;out.hit=0
+  for(let depth=0,step=0;step<maxDepth+24;step++){
+   const found=cast(ox,oy,oz,dx,dy,dz,1e9,false),ground=floor&&dy<0?(floor.y-oy)/dy:Infinity
+   const onFloor=ground>1e-6&&ground<hitT
+   if(!found&&!onFloor){background(depth,dx,dy,dz,bsdf,sharp,tr,tg,tb,direct);break}
+   const t=onFloor?ground:hitT,px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t
+   let material,u=0,v=0,bend=null
+   if(inside){
+    const {absorb}=materials[media[inside-1]]
+    if(absorb){tr*=Math.exp(-absorb[0]*t);tg*=Math.exp(-absorb[1]*t);tb*=Math.exp(-absorb[2]*t)}
+   }
+   if(onFloor){
+    material=floor.material;gx=nx=0;gy=ny=1;gz=nz=0;front=true
+    if(backdrop){
+     const away=clamp((Math.hypot(px-floor.x,pz-floor.z)-floor.inner)/(floor.outer-floor.inner)),fade=away*away*(3-2*away)
+     if(fade>0){backdropAt(0);add(depth,tr*sky[0]*fade,tg*sky[1]*fade,tb*sky[2]*fade);tr*=1-fade;tg*=1-fade;tb*=1-fade;if(fade>=.999){if(!seen)out.ar=backdrop[0],out.ag=backdrop[1],out.ab=backdrop[2];break}}
+    }
+   }else{
+    const i=hitTri,o=9*i,w=1-hitU-hitV;u=hitU;v=hitV
+    material=materials[mat[i]]
+    const ax=tri[o+3]-tri[o],ay=tri[o+4]-tri[o+1],az=tri[o+5]-tri[o+2],cx=tri[o+6]-tri[o],cy=tri[o+7]-tri[o+1],cz=tri[o+8]-tri[o+2]
+    gx=ay*cz-az*cy;gy=az*cx-ax*cz;gz=ax*cy-ay*cx
+    let n=1/Math.hypot(gx,gy,gz);gx*=n;gy*=n;gz*=n
+    front=gx*dx+gy*dy+gz*dz<0
+    nx=w*nor[o]+u*nor[o+3]+v*nor[o+6];ny=w*nor[o+1]+u*nor[o+4]+v*nor[o+7];nz=w*nor[o+2]+u*nor[o+5]+v*nor[o+8]
+    n=1/(Math.hypot(nx,ny,nz)||1);nx*=n;ny*=n;nz*=n
+    if(!front){gx=-gx;gy=-gy;gz=-gz;nx=-nx;ny=-ny;nz=-nz}
+    // A smooth normal can point away from the ray near an edge. Use the face there.
+    if(!(-(nx*dx+ny*dy+nz*dz)>.01)||nx*gx+ny*gy+nz*gz<.05){nx=gx;ny=gy;nz=gz}
+    if(material.glow>0&&(front||material.double||!material.closed)){
+     let k=1
+     if(!sharp){const p=glowDensity(i,dx,dy,dz,t);k=bsdf*bsdf/(bsdf*bsdf+p*p)}
+     add(depth,tr*material.color[0]*material.glow*k,tg*material.color[1]*material.glow*k,tb*material.color[2]*material.glow*k)
+    }
+    if(material.mapped){
+     const q=6*i,x=w*uv[q]+u*uv[q+2]+v*uv[q+4],y=w*uv[q+1]+u*uv[q+3]+v*uv[q+5]
+     if(material.normal>=0){
+      const u1=uv[q+2]-uv[q],v1=uv[q+3]-uv[q+1],u2=uv[q+4]-uv[q],v2=uv[q+5]-uv[q+1],det=u1*v2-u2*v1
+      if(Math.abs(det)>1e-14){du[0]=(ax*v2-cx*v1)/det;du[1]=(ay*v2-cy*v1)/det;du[2]=(az*v2-cz*v1)/det;du[3]=det>0===front?-1:1;bend=du}
+     }
+     u=x;v=y
+    }
+   }
+   prepare(material,dx,dy,dz,u,v,bend)
+   if(!seen&&(!material.clear||glassy>3)){
+    seen=true;out.nx=nx;out.ny=ny;out.nz=nz;out.hit=1
+    out.ar*=.04+.96*cr;out.ag*=.04+.96*cg;out.ab*=.04+.96*cb
+   }
+   // --- Glass and liquids
+   if(material.clear>0&&(material.clear>=1||random()<material.clear)){
+    glassy++
+    if(!seen&&glassy===1){out.nx=nx;out.ny=ny;out.nz=nz}
+    const {ior,closed}=material
+    if(!closed){
+     // A single sheet has no inside. Light passes straight through and takes the color once.
+     const cos=clamp(-(dx*nx+dy*ny+dz*nz)),f=dielectric(cos,ior),both=2*f/(1+f)
+     if(random()<both){const k=2*cos;dx+=k*nx;dy+=k*ny;dz+=k*nz;direct=false}
+     else{tr*=cr;tg*=cg;tb*=cb;gx=-gx;gy=-gy;gz=-gz}
+    }else{
+     const id=mat[hitTri]
+     let outer=1,at=-1
+     for(let k=0;k<inside;k++)if(media[k]===id)at=k
+     if(front)outer=(inside?materials[media[inside-1]].ior:1)
+     else{const next=at===inside-1?inside-2:inside-1;outer=next>=0?materials[media[next]].ior:1}
+     const from=front?outer:ior,to=front?ior:outer,eta=to/from
+     let mx=nx,my=ny,mz=nz
+     frame()
+     if(rough>.05){
+      sampler.next()
+      const vx=-(dx*tx+dy*ty+dz*tz),vy=-(dx*bx+dy*by+dz*bz),vz=Math.max(1e-4,-(dx*nx+dy*ny+dz*nz))
+      facet(vx,vy,vz,alpha,pair[0],pair[1])
+      mx=m[0]*tx+m[1]*bx+m[2]*nx;my=m[0]*ty+m[1]*by+m[2]*ny;mz=m[0]*tz+m[1]*bz+m[2]*nz
+     }
+     const cos=clamp(-(dx*mx+dy*my+dz*mz)),f=eta===1?0:dielectric(cos,eta)
+     if(random()<f){
+      const k=2*cos;dx+=k*mx;dy+=k*my;dz+=k*mz
+      if(front||sharp)direct=false
+      if(dx*gx+dy*gy+dz*gz<=0)break
+     }else{
+      const k=cos/eta-Math.sqrt(Math.max(0,1-(1-cos*cos)/(eta*eta)))
+      dx=dx/eta+k*mx;dy=dy/eta+k*my;dz=dz/eta+k*mz
+      const n=1/Math.hypot(dx,dy,dz);dx*=n;dy*=n;dz*=n
+      if(dx*gx+dy*gy+dz*gz>=0)break
+      gx=-gx;gy=-gy;gz=-gz
+      if(front){if(inside<8)media[inside++]=id}
+      else if(at>=0){for(let q=at;q<inside-1;q++)media[q]=media[q+1];inside--}
+     }
+     if(rough>.05&&Math.abs(dx*nx+dy*ny+dz*nz)>1e-4)tr*=1/(1+lambda(Math.abs(dx*nx+dy*ny+dz*nz),alpha2)),tg*=1/(1+lambda(Math.abs(dx*nx+dy*ny+dz*nz),alpha2)),tb*=1/(1+lambda(Math.abs(dx*nx+dy*ny+dz*nz),alpha2))
+    }
+    ox=px+gx*near;oy=py+gy*near;oz=pz+gz*near;sharp=true
+    if(step>8){const p=Math.min(.95,Math.max(tr,tg,tb));if(random()>=p)break;tr/=p;tg/=p;tb/=p}
+    continue
+   }
+   direct=false
+   if(depth>=maxDepth)break
+   frame()
+   const vx=-(dx*tx+dy*ty+dz*tz),vy=-(dx*bx+dy*by+dz*bz),vz=Math.max(1e-4,-(dx*nx+dy*ny+dz*nz))
+   choose(vz)
+   // --- Light that wanders below the surface of skin, wax or marble
+   if(material.scatter&&random()>=pSpec+pCoat){
+    const under=(1-seeSpec)*(1-seeCoat)/(1-pSpec-pCoat)
+    if(!wander(material,px,py,pz))break
+    tr*=walk[3]*under;tg*=walk[4]*under;tb*=walk[5]*under
+    gather(depth,walk[0],walk[1],walk[2],0,0,1,tr,tg,tb,true)
+    sampler.next()
+    const r=Math.sqrt(pair[0]),phi=2*pi*pair[1],a=r*Math.cos(phi),b=r*Math.sin(phi),z=Math.sqrt(Math.max(0,1-r*r))
+    frame()
+    dx=a*tx+b*bx+z*nx;dy=a*ty+b*by+z*ny;dz=a*tz+b*bz+z*nz;bsdf=z/pi
+    ox=walk[0]+gx*near;oy=walk[1]+gy*near;oz=walk[2]+gz*near
+   }else{
+    if(material.scatter){
+     // Only the shiny layers are left here.
+     const p=pSpec+pCoat;tr/=p;tg/=p;tb/=p
+     const keep=[cr,cg,cb,seeSpec];cr=cg=cb=0;pCoat/=p;pSpec=1-pCoat
+     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
+     if(!bounce(vx,vy,vz))break
+     ;[cr,cg,cb]=keep
+    }else{
+     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
+     if(!bounce(vx,vy,vz))break
+    }
+    tr*=fr/density;tg*=fg/density;tb*=fb/density;bsdf=density
+    dx=lx*tx+ly*bx+lz*nx;dy=lx*ty+ly*by+lz*ny;dz=lx*tz+ly*bz+lz*nz
+    if(dx*gx+dy*gy+dz*gz<=0)break
+    ox=px+gx*near;oy=py+gy*near;oz=pz+gz*near
+   }
+   sharp=false;depth++
+   if(depth>2){const p=Math.min(.95,Math.max(tr,tg,tb));if(!(p>0)||random()>=p)break;tr/=p;tg/=p;tb/=p}
+  }
+  out.r=R;out.g=G;out.b=B
+ }
+ let lx=0,ly=0,lz=0
+ function bounce(vx,vy,vz){
+  sampler.next()
+  let u=pair[0]
+  const v=pair[1]
+  if(u<pCoat+pSpec){
+   const shiny=u<pCoat;u=shiny?u/pCoat:(u-pCoat)/pSpec
+   facet(vx,vy,vz,shiny?coatRough*coatRough:alpha,u,v)
+   const k=2*(vx*m[0]+vy*m[1]+vz*m[2]);lx=k*m[0]-vx;ly=k*m[1]-vy;lz=k*m[2]-vz
+  }else{
+   u=(u-pCoat-pSpec)/(1-pCoat-pSpec)
+   const r=Math.sqrt(u),phi=2*pi*v;lx=r*Math.cos(phi);ly=r*Math.sin(phi);lz=Math.sqrt(Math.max(0,1-u))
+  }
+  if(lz<=1e-6)return false
+  evaluate(vx,vy,vz,lx,ly,lz)
+  return density>0
+ }
+
+ // Random walk below the surface. Colors and distances are matched to the wanted look after Chiang et al. (2016).
+ const walk=new Float64Array(6)
+ function wander(material,px,py,pz){
+  const {scatter}=material,albedo=[cr,cg,cb].map(c=>clamp(c,.001,.999)),single=albedo.map(a=>1-Math.exp(-5.09406*a+2.61188*a*a-4.31805*a**3)),sigma=albedo.map((a,k)=>1/(scatter[k]/(1.9-a+3.5*(a-.8)**2)))
+  frame();sampler.next()
+  const r=Math.sqrt(pair[0]),phi=2*pi*pair[1],a=r*Math.cos(phi),b=r*Math.sin(phi),z=Math.sqrt(1-r*r)
+  let dx=a*tx+b*bx-z*nx,dy=a*ty+b*by-z*ny,dz=a*tz+b*bz-z*nz,x=px-gx*near,y=py-gy*near,q=pz-gz*near,wr=1,wg=1,wb=1
+  for(let i=0;i<2000;i++){
+   // One color picks the distance and all three share the result.
+   const total=wr+wg+wb,pr=wr/total,pg=wg/total,pb=wb/total,pick=dice(),s=pick<pr?sigma[0]:pick<pr+pg?sigma[1]:sigma[2]
+   const t=-Math.log(1-dice())/s,hit=cast(x,y,q,dx,dy,dz,t,false),d=hit?hitT:t
+   const e0=Math.exp(-sigma[0]*d),e1=Math.exp(-sigma[1]*d),e2=Math.exp(-sigma[2]*d)
+   x+=dx*d;y+=dy*d;q+=dz*d
+   if(hit){
+    const p=pr*e0+pg*e1+pb*e2
+    wr*=e0/p;wg*=e1/p;wb*=e2/p
+    const o=9*hitTri,ax=tri[o+3]-tri[o],ay=tri[o+4]-tri[o+1],az=tri[o+5]-tri[o+2],cx=tri[o+6]-tri[o],cy=tri[o+7]-tri[o+1],cz=tri[o+8]-tri[o+2],w=1-hitU-hitV
+    gx=ay*cz-az*cy;gy=az*cx-ax*cz;gz=ax*cy-ay*cx
+    let n=1/Math.hypot(gx,gy,gz);gx*=n;gy*=n;gz*=n
+    if(gx*dx+gy*dy+gz*dz<0){gx=-gx;gy=-gy;gz=-gz}
+    nx=w*nor[o]+hitU*nor[o+3]+hitV*nor[o+6];ny=w*nor[o+1]+hitU*nor[o+4]+hitV*nor[o+7];nz=w*nor[o+2]+hitU*nor[o+5]+hitV*nor[o+8]
+    n=nx*gx+ny*gy+nz*gz
+    if(n<.05){nx=gx;ny=gy;nz=gz}else{n=1/Math.hypot(nx,ny,nz);nx*=n;ny*=n;nz*=n}
+    walk[0]=x;walk[1]=y;walk[2]=q;walk[3]=wr;walk[4]=wg;walk[5]=wb
+    return true
+   }
+   const p=pr*sigma[0]*e0+pg*sigma[1]*e1+pb*sigma[2]*e2
+   wr*=single[0]*sigma[0]*e0/p;wg*=single[1]*sigma[1]*e1/p;wb*=single[2]*sigma[2]*e2/p
+   const best=Math.max(wr,wg,wb)
+   if(i>12){if(dice()>=best)return false;wr/=best;wg/=best;wb/=best}
+   const c=1-2*dice(),f=2*pi*dice(),k=Math.sqrt(1-c*c)
+   dx=k*Math.cos(f);dy=k*Math.sin(f);dz=c
+  }
+  return false
+ }
+ return {trace,out,sampler}
+}
+// Render rows y0..y1 into shared pictures.
+export function renderRows(scene,tracer,y0,y1,{color,albedo,normal,spread}){
+ const {width,height,samples,camera,salt=1}=scene,{trace,out,sampler}=tracer,{pair}=sampler,{origin,right,up,back,halfWidth,halfHeight,lens,focus}=camera
+ for(let y=y0;y<y1;y++)for(let x=0;x<width;x++){
+  const i=y*width+x
+  let r=0,g=0,b=0,ar=0,ag=0,ab=0,nx=0,ny=0,nz=0,mean=0,square=0
+  for(let s=0;s<samples;s++){
+   sampler.start(i,s,salt);sampler.next()
+   // A tent filter over two pixels softens edges.
+   const tent=u=>u<.5?Math.sqrt(2*u)-1:1-Math.sqrt(2-2*u),sx=((x+.5+tent(pair[0]))/width*2-1)*halfWidth,sy=(1-(y+.5+tent(pair[1]))/height*2)*halfHeight
+   let dx=right[0]*sx+up[0]*sy-back[0],dy=right[1]*sx+up[1]*sy-back[1],dz=right[2]*sx+up[2]*sy-back[2],ox=origin[0],oy=origin[1],oz=origin[2]
+   if(lens>0){
+    sampler.next()
+    const q=lens*Math.sqrt(pair[0]),phi=2*pi*pair[1],a=q*Math.cos(phi),c=q*Math.sin(phi),mx=right[0]*a+up[0]*c,my=right[1]*a+up[1]*c,mz=right[2]*a+up[2]*c
+    ox+=mx;oy+=my;oz+=mz;dx=dx*focus-mx;dy=dy*focus-my;dz=dz*focus-mz
+   }
+   const n=1/Math.hypot(dx,dy,dz)
+   trace(ox,oy,oz,dx*n,dy*n,dz*n)
+   r+=out.r;g+=out.g;b+=out.b;ar+=out.ar;ag+=out.ag;ab+=out.ab;nx+=out.nx;ny+=out.ny;nz+=out.nz
+   const l=lum(out.r,out.g,out.b),delta=l-mean
+   mean+=delta/(s+1);square+=delta*(l-mean)
+  }
+  const n=1/samples
+  color[3*i]=r*n;color[3*i+1]=g*n;color[3*i+2]=b*n;albedo[3*i]=ar*n;albedo[3*i+1]=ag*n;albedo[3*i+2]=ab*n;normal[3*i]=nx*n;normal[3*i+1]=ny*n;normal[3*i+2]=nz*n
+  spread[i]=samples>1?square/(samples-1)/samples:0
+ }
+}

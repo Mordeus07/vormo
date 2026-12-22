@@ -1,0 +1,219 @@
+import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
+import os from 'node:os'
+import * as T from 'three'
+import {build} from '../core.js'
+import {animateModel,ensureRig} from '../rig.js'
+import {hasMaps,materialMaps} from '../maps.js'
+import {physical} from '../looks.js'
+import {png} from '../pixels.js'
+import {film} from '../studio.js'
+import {texture} from '../surface.js'
+import {topology} from '../topology.js'
+import {buildTree} from './bvh.js'
+import {denoise} from './denoise.js'
+import {decodeHDR,makeDistribution,makeSky,makeStudio} from './environment.js'
+import {makeTracer,reflectionTable,renderRows} from './tracer.js'
+
+const linear=hex=>new T.Color(hex).toArray(),vec=(...v)=>new T.Vector3(...v)
+const shared=(Type,data)=>{const out=new Type(new SharedArrayBuffer(Math.max(1,data.length)*Type.BYTES_PER_ELEMENT));out.set(data);return out}
+export const photoLevels={draft:[480,384,24],standard:[800,640,96],final:[1600,1280,256]}
+
+// Curves are drawn with more triangles than in the model, which has to stay light.
+function refined(scene){
+ const surfaces=scene.presentation?.surfaces||{},decals=Object.values(surfaces).some(settings=>settings.decal)
+ // Decals were cut from the original triangles, so their parts must not change.
+ return decals||scene.motion?scene:{...scene,nodes:scene.nodes.map(node=>node.kind==='mesh'||node.detail||scene.nodes.length>400?node:{...node,detail:'high'})}
+}
+function readMaterial(name,object,scene,unit,addImage){
+ const {finishes={},surfaces={}}=scene.presentation||{},style=finishes[name],settings=surfaces[name]||{},{material}=object,usual=physical[style]||{}
+ const read=key=>settings[key]??usual[key],result={color:material.color.toArray(),metal:material.metalness,rough:material.roughness,glow:material.emissiveIntensity,
+  coat:read('coat')??0,coatRough:.06,clear:read('clear')??0,ior:read('ior')??1.5,bump:settings.bump??1,image:-1,normal:-1,orm:-1,cut:-1,baked:false,mapped:false,
+  double:Boolean(object.userData.vormoDoubleSided),closed:true,absorb:null,scatter:null}
+ if(result.clear||read('scatter'))result.closed=topology(object,{allowInnerShells:true}).watertight
+ if(result.clear){
+  const depth=(read('depth')??.02)*unit
+  if(result.closed)result.absorb=result.color.map(c=>-Math.log(Math.min(.9999,Math.max(1e-4,c)))/depth)
+ }
+ if(read('scatter')&&result.closed)result.scatter=(usual.scatterColor||[1,1,1]).map(c=>read('scatter')*c*unit)
+ if(!object.geometry.attributes.uv)return result
+ if(hasMaps(settings)){
+  const {color,normal,surface}=materialMaps(settings,scene.images)
+  if(color){result.image=addImage(color);if(color.alpha&&settings.decal)result.cut=result.image}
+  if(normal&&result.bump)result.normal=addImage(normal)
+  if(surface)result.orm=addImage(surface)
+  result.baked=Boolean(settings.pattern);result.mapped=true
+ }else{
+  const drawn=texture(style,settings)
+  if(drawn){
+   const {N,texels,slopes}=drawn
+   if(!drawn.pictures){
+    const color=Buffer.alloc(3*N*N),normal=Buffer.alloc(3*N*N),surface=Buffer.alloc(3*N*N,255)
+    for(let i=0;i<N*N;i++){
+     const t=texels[i],a=slopes[2*i],b=-slopes[2*i+1],s=127.5/Math.hypot(a,b,1)
+     color.fill(Math.round(255*(t<=.0031308?12.92*t:1.055*t**(1/2.4)-.055)),3*i,3*i+3)
+     normal[3*i]=Math.round(127.5+a*s);normal[3*i+1]=Math.round(127.5+b*s);normal[3*i+2]=Math.round(127.5+s)
+     surface[3*i+1]=Math.round(255*(1-.28*t))
+    }
+    drawn.pictures=[color,normal,surface].map(rgb=>({width:N,height:N,rgb}))
+   }
+   ;[result.image,result.normal,result.orm]=drawn.pictures.map(addImage)
+   if(!result.bump)result.normal=-1
+   result.mapped=true
+  }
+ }
+ return result
+}
+// Triangles, materials and light of a compiled model, with the subject scaled to a radius of about one.
+export function prepare(result,{angle='perspective',width,height,samples,camera,focus,pose,limit=20,maxDepth=10,salt=1}={}){
+ const scene=refined(result.scene),stage={...result.stage,...(camera?{camera}:{})},model=build(scene)
+ let runtime
+ try{
+  if(pose){
+   ensureRig(scene.motion?.clips.length,'This scene has no clips')
+   runtime=animateModel(model,scene.motion);runtime.pose(pose.clip,pose.time);runtime.bakeSkinned()
+  }
+  const box=new T.Box3().setFromObject(model.root,true),middle=box.getCenter(vec()),unit=2/Math.max(1e-9,box.getSize(vec()).length())
+  const meshes=[],images=[],known=new Map(),materials=[],names=[]
+  const addImage=pixels=>{
+   if(!known.has(pixels)){
+    known.set(pixels,images.length)
+    images.push({width:pixels.width,height:pixels.height,rgb:shared(Uint8Array,pixels.rgb),...(pixels.alpha?{alpha:shared(Uint8Array,pixels.alpha)}:{})})
+   }
+   return known.get(pixels)
+  }
+  model.root.traverse(object=>{if(object.isMesh)meshes.push(object)})
+  let count=0
+  for(const {geometry} of meshes)count+=(geometry.index||geometry.attributes.position).count/3
+  const tri=new Float32Array(9*count),nor=new Float32Array(9*count),uv=new Float32Array(6*count),mat=new Uint16Array(count),p=vec(),normalMatrix=new T.Matrix3()
+  let t=0
+  for(const object of meshes){
+   const {geometry,matrixWorld,name}=object,{position,normal,uv:at}=geometry.attributes,index=geometry.index,n=(index||position).count,id=materials.length
+   materials.push(readMaterial(name,object,scene,unit,addImage));names.push(name);normalMatrix.getNormalMatrix(matrixWorld)
+   for(let i=0;i<n;i+=3,t++){
+    mat[t]=id
+    for(let k=0;k<3;k++){
+     const v=index?index.getX(i+k):i+k
+     p.fromBufferAttribute(position,v).applyMatrix4(matrixWorld).sub(middle).multiplyScalar(unit).toArray(tri,9*t+3*k)
+     p.fromBufferAttribute(normal,v).applyNormalMatrix(normalMatrix).toArray(nor,9*t+3*k)
+     if(at){uv[6*t+2*k]=at.getX(v);uv[6*t+2*k+1]=at.getY(v)}
+    }
+   }
+  }
+  const tree=buildTree(tri),sorted=(Type,source,size)=>{const out=shared(Type,new Type(source.length));tree.order.forEach((from,to)=>{for(let k=0;k<size;k++)out[size*to+k]=source[size*from+k]});return out}
+  const data={tri:sorted(Float32Array,tri,9),nor:sorted(Float32Array,nor,9),uv:sorted(Float32Array,uv,6),mat:sorted(Uint16Array,mat,1),bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),
+   materials,textures:images,table:reflectionTable(),width,height,samples,limit,maxDepth,salt}
+  Object.assign(data,lighting(stage,(box.min.y-middle.y)*unit,scene))
+  data.emitters=findEmitters(data)
+  data.camera=aim(stage,angle,data,names,focus,{middle,unit,floor:data.floor?.y??-Infinity})
+  return data
+ }finally{runtime?.dispose();model.dispose()}
+}
+function findEmitters({tri,mat,materials}){
+ const list=[],sums=[0]
+ for(let t=0;t<mat.length;t++){
+  const {glow,color}=materials[mat[t]]
+  if(!(glow>0))continue
+  const o=9*t,a=[3,4,5].map(k=>tri[o+k]-tri[o+k-3]),b=[6,7,8].map(k=>tri[o+k]-tri[o+k-6]),area=Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])/2
+  const weight=area*glow*(.2126*color[0]+.7152*color[1]+.0722*color[2])
+  if(weight>0){list.push(t);sums.push(sums.at(-1)+weight)}
+ }
+ return list.length?{list:shared(Uint32Array,list),sums:shared(Float64Array,sums),total:sums.at(-1)}:null
+}
+const direction=(azimuth,elevation)=>{const [a,b]=[azimuth,elevation].map(x=>x*Math.PI/180);return [Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)]}
+// A lamp far away that fills a cone. Its strength is the light that arrives on a surface facing it.
+function lamp(from,spread,color,power,visible=false){
+ const dir=vec(...from).normalize(),angle=Math.atan(spread),cos=Math.cos(angle),side=vec().crossVectors(Math.abs(dir.y)>.99?vec(1,0,0):vec(0,1,0),dir).normalize(),top=vec().crossVectors(dir,side)
+ const radiance=color.map(c=>c*power/(Math.PI*Math.sin(angle)**2))
+ return {dir:dir.toArray(),side:side.toArray(),top:top.toArray(),cos,radiance,visible,density:1/(2*Math.PI*(1-cos)),weight:power*(.2126*color[0]+.7152*color[1]+.0722*color[2])}
+}
+function lighting(stage,floorY,scene){
+ const lights=[]
+ let picture,turn=0,backdrop=null
+ if(stage.environment){
+  const {image,power=1}=stage.environment
+  turn=(stage.environment.turn||0)*Math.PI/180
+  picture=decodeHDR(Buffer.from(scene.images[image],'base64'))
+  if(power!==1)picture={...picture,rgb:picture.rgb.map(x=>x*power)}
+ }else if(stage.sky){
+  const sun=direction(...stage.sky.sun)
+  picture=makeSky(sun,stage.sky.haze)
+  if(picture.sun.some(c=>c>0))lights.push(lamp(sun,.0047*Math.max(1,stage.sky.haze/2.5),picture.sun,1,true))
+ }else{
+  // The floor and bounced light brighten a real studio, so the lamps are set lower than in the fast preview.
+  picture=makeStudio(stage.ambient*.75)
+  for(const light of Object.values(stage.lights))if(light.power>0)lights.push(lamp(light.from,light.size,linear(light.color),light.power*.75))
+ }
+ const {rows,columns,total}=makeDistribution(picture),env={width:picture.width,height:picture.height,rgb:shared(Float32Array,picture.rgb),rows:shared(Float32Array,rows),columns:shared(Float32Array,columns),total,turn}
+ const ground=linear(stage.ground)
+ if(!stage.environment&&!stage.sky){
+  // The far wall gets the brightness of an open floor, so that both meet without a line.
+  let up=0
+  for(let j=0;j<env.height/2;j++)for(let i=0;i<env.width;i++){const a=(j+.5)/env.height*Math.PI;up+=env.rgb[3*(j*env.width+i)]*Math.cos(a)*Math.sin(a)*2*Math.PI*Math.PI/(env.width*env.height)}
+  const level=[0,1,2].map(c=>up+lights.reduce((sum,light)=>sum+Math.max(0,light.dir[1])*light.radiance[c]*Math.PI*(1-light.cos**2),0))
+  backdrop=ground.map((c,k)=>c*level[k]/Math.PI*.97)
+ }
+ const material={color:ground,metal:0,rough:.7,glow:0,coat:0,coatRough:.06,clear:0,ior:1.5,image:-1,normal:-1,orm:-1,cut:-1,scatter:null,absorb:null,closed:true}
+ return {lights,env,backdrop,floor:stage.floor===false?null:{y:floorY-1e-4,x:0,z:0,inner:2.2,outer:7,material}}
+}
+// Place a camera so that the wanted triangles fill the frame.
+function aim(stage,angle,{tri,mat,width,height},names,focus,{middle,unit,floor}){
+ const views={front:[0,0,1],side:[1,0,0],top:[0,1,0]},back=vec(...(views[angle]||direction(...stage.camera))).normalize()
+ const right=(Math.abs(back.y)>.99999?vec(1,0,0):vec().crossVectors(vec(0,1,0),back)).normalize(),up=vec().crossVectors(back,right)
+ const lens=stage.lens||85,halfWidth=18/lens,halfHeight=halfWidth*height/width,mx=halfWidth*.78,my=halfHeight*.8
+ const wanted=focus?new Set(focus.map(id=>names.indexOf(id))):null,points=[]
+ const step=Math.max(1,Math.floor(mat.length/200000))
+ for(let t=0;t<mat.length;t+=step)if(!wanted||wanted.has(mat[t]))for(let k=0;k<3;k++){const p=vec().fromArray(tri,9*t+3*k);points.push([p.dot(right),p.dot(up),p.dot(back)])}
+ // Each side of the frame gives a plane that all points must stay behind.
+ let x=0,y=0,z=1
+ const reach=(axis,slope)=>{let high=-Infinity,low=-Infinity;for(const p of points){const a=p[axis]/slope+p[2],b=-p[axis]/slope+p[2];if(a>high)high=a;if(b>low)low=b}return {distance:(high+low)/2,center:(high-low)/2*slope}}
+ if(points.length){
+  const h=reach(0,mx),v=reach(1,my);z=Math.max(h.distance,v.distance);x=h.center;y=v.center
+ }
+ let origin=vec().addScaledVector(right,x).addScaledVector(up,y).addScaledVector(back,z)
+ if(origin.y<floor+.02)origin.y=floor+.02
+ let target=points.length?points.reduce((sum,p)=>sum+p[2],0)/points.length:0
+ if(stage.focusOn){
+  const id=names.indexOf(stage.focusOn);let nearest=-Infinity
+  for(let t=0;t<mat.length;t++)if(mat[t]===id)for(let k=0;k<3;k++)nearest=Math.max(nearest,vec().fromArray(tri,9*t+3*k).dot(back))
+  if(nearest>-Infinity)target=nearest
+ }
+ // The opening of a real lens in the size of the scene.
+ return {origin:origin.toArray(),right:right.toArray(),up:up.toArray(),back:back.toArray(),halfWidth,halfHeight,lens:stage.aperture?lens/1000/stage.aperture/2*unit:0,focus:Math.max(.05,z-target),
+  report:{lensMm:lens,distanceM:z/unit,...(stage.aperture?{aperture:stage.aperture,focusM:(z-target)/unit}:{})}}
+}
+
+const pictures=(width,height)=>{const make=n=>new Float32Array(new SharedArrayBuffer(width*height*n*4));return {color:make(3),albedo:make(3),normal:make(3),spread:make(1),next:new Int32Array(new SharedArrayBuffer(4))}}
+function work(scene,out){
+ const tracer=makeTracer(scene),rows=4
+ for(;;){
+  const y=Atomics.add(out.next,0,rows)
+  if(y>=scene.height)return
+  renderRows(scene,tracer,y,Math.min(scene.height,y+rows),out)
+ }
+}
+if(!isMainThread&&workerData?.vormoPhoto){work(workerData.scene,workerData.out);parentPort.postMessage('done')}
+export async function traceScene(scene,threads=Math.max(1,Math.min(16,(os.availableParallelism?.()||os.cpus().length)-1))){
+ const out=pictures(scene.width,scene.height)
+ // Small pictures are done before a thread has started.
+ if(threads<=1||scene.width*scene.height*scene.samples<200000)work(scene,out)
+ else await Promise.all(Array.from({length:threads},()=>new Promise((resolve,reject)=>{
+  const worker=new Worker(__filename,{workerData:{vormoPhoto:true,scene,out}})
+  worker.on('error',reject);worker.on('exit',code=>code?reject(Error('A render thread stopped with code '+code)):resolve())
+ })))
+ return out
+}
+export async function photo(result,angle='perspective',quality='standard',{camera,focus,samples,size}={},pose=null){
+ const start=performance.now(),[w,h,usual]=photoLevels[quality],[width,height]=size||[w,h]
+ const scene=prepare(result,{angle,width,height,samples:samples||usual,camera,focus,pose}),out=await traceScene(scene),clean=denoise(out,width,height)
+ const exposure=2**result.stage.exposure,bytes=Buffer.alloc(width*height*3)
+ let sum=0,dark=0,hot=0
+ for(let i=0;i<width*height;i++){
+  for(let c=0;c<3;c++)bytes[3*i+c]=Math.max(0,Math.min(255,Math.round(255*film(clean[3*i+c]*exposure)+((Math.imul(i*3+c^1234567,1597334677)>>>0)/4294967296-.5)*.9)))
+  const l=(bytes[3*i]*.2126+bytes[3*i+1]*.7152+bytes[3*i+2]*.0722)/255
+  sum+=l;if(l<.03)dark++;if(l>.985)hot++
+ }
+ const n=width*height,round=x=>Math.round(x*1000)/1000,suggestions=[]
+ if(hot/n>.08)suggestions.push('More than 8% of the picture is white. Try exposure '+(result.stage.exposure-1)+'.')
+ else if(sum/n<.12)suggestions.push('The picture is dark. Try exposure '+(result.stage.exposure+1)+'.')
+ return {png:png(width,height,bytes),metrics:{mode:'photo',resolution:[width,height],samples:scene.samples,triangles:scene.mat.length,camera:scene.camera.report,meanLuma:round(sum/n),darkFraction:round(dark/n),whiteFraction:round(hot/n),seconds:round((performance.now()-start)/1000),...(pose?{pose}:{}),suggestions}}
+}

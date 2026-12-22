@@ -3,6 +3,7 @@ import {build} from './core.js'
 import {animateModel,ensureRig} from './rig.js'
 import {png} from './pixels.js'
 import {texture} from './surface.js'
+import {physical} from './looks.js'
 import {hasMaps,materialMaps,samplerOf} from './maps.js'
 const vec=(...v)=>new T.Vector3(...v),clamp=v=>Math.max(0,Math.min(1,v)),pi=Math.PI
 const rgb=hex=>new T.Color(hex).toArray()
@@ -59,7 +60,7 @@ function meshData(scene,pose){
    const settings=scene.presentation?.surfaces?.[o.name]||{}
    const angle=(settings.grain_angle||0)*Math.PI/180
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
-    ...readMaps(settings,scene.images),
+    ...readMaps(settings,scene.images),clear:settings.clear??physical[style]?.clear??0,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
    list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.vormoDoubleSided,screen:new Float32Array(3*N)})
   })
@@ -134,7 +135,7 @@ function camera(cam,angle){
  let [a,b]=cam.map(x=>x*pi/180)
  return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
 }
-function gbuffer(list,w,h,cam,floor,focus,surfaces){
+function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null){
  const length=w*h,g={w,h,cam}
  for(let s of ['depth','nx','ny','nz','tx','ty','tz','hand','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
@@ -142,7 +143,8 @@ function gbuffer(list,w,h,cam,floor,focus,surfaces){
  const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
  const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
  g.k=k
- raster(list,w,h,ox,oy,k,g.depth,g,surfaces)
+ raster(drawn||list,w,h,ox,oy,k,g.depth,g,surfaces)
+ g.ox=ox;g.oy=oy
  // Extend projection rays to a matte studio floor and fading horizon.
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=y*w+x,p=(x-ox)/k,q=(oy-y)/k
@@ -224,7 +226,7 @@ function visibility(list,g,l,mode,samples,res){
  if(samples>1)blur(vis,g.w,g.h,Math.max(1,Math.round(g.w/410)),g)
  return vis
 }
-function film(v){
+export function film(v){
  v=Math.max(0,v)
  const curve=clamp((v*(2.51*v+.03))/(v*(2.43*v+.59)+.14))
  return curve<.0031308?12.92*curve:1.055*Math.pow(curve,1/2.4)-.055
@@ -366,6 +368,25 @@ function shade(g,surfaces,stage,lights){
  }
  return {pixels:bytes,histogram}
 }
+// Glass and water are laid over the finished picture: tinted light from behind plus reflections, strongest at the rim.
+function glaze(list,surfaces,g,cam,stage,lights,pixels){
+ const {w,h,k,ox,oy}=g,front={depth:new Float32Array(w*h),id:new Int16Array(w*h).fill(-1)}
+ for(const s of ['nx','ny','nz','tx','ty','tz','hand','u','v'])front[s]=new Float32Array(w*h)
+ project(list,cam);raster(list,w,h,ox,oy,k,front.depth,front,surfaces)
+ const V=cam.z,exposure=2**stage.exposure
+ for(let i=0;i<w*h;i++){
+  if(front.id[i]<0||front.depth[i]<=g.depth[i])continue
+  const m=surfaces[front.id[i]],n=1/(Math.hypot(front.nx[i],front.ny[i],front.nz[i])||1),nx=front.nx[i]*n,ny=front.ny[i]*n,nz=front.nz[i]*n
+  const ndv=clamp(nx*V.x+ny*V.y+nz*V.z),fresnel=.04+.96*(1-ndv)**5,rx=2*nx*ndv-V.x,ry=2*ny*ndv-V.y,rz=2*nz*ndv-V.z
+  const path=.35+.65*(1-ndv),sky=stage.ambient*(.3+.9*clamp(.5+.5*ry)+.6*Math.exp(-((ry-.48)**2)/.07))
+  const shine=[0,0,0]
+  for(const l of lights)if(l.power>0){const d=(1-m.rough)**2*Math.exp((rx*l.dir.x+ry*l.dir.y+rz*l.dir.z-1)*9/(l.size*l.size+.004));for(let c=0;c<3;c++)shine[c]+=d*l.power*l.tint[c]*.12}
+  for(let c=0;c<3;c++){
+   const behind=pixels[3*i+c]/255*(1-m.clear+m.clear*m.color[c]**(2.2*path/2.2)),front=film((sky*fresnel*2.4+shine[c]*(.5+fresnel))*exposure)
+   pixels[3*i+c]=Math.max(0,Math.min(255,Math.round(255*(1-(1-behind*(1-fresnel*.8))*(1-front)))))
+  }
+ }
+}
 const levels={draft:[480,388,1,5,448,12],standard:[800,640,1,18,864,30],final:[1200,960,1.5,36,1464,48]}
 export function studio(r,angle='perspective',quality='standard',overrides={},pose=null){
  if(!Object.hasOwn(levels,quality))throw Error('Choose draft, standard or final.')
@@ -373,7 +394,8 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
  const {list,surfaces,floor}=meshData(r.scene,pose)
- const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces)
+ const cam=basis(camera(stage.camera,angle)),solid=list.filter(item=>!(surfaces[item.id].clear>0)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces,solid.length<list.length?solid:null)
+ const clearParts=list.filter(item=>surfaces[item.id].clear>0)
  for(const item of list)if(surfaces[item.id].maps)surfaces[item.id].footprint=textureDensity(item)/g.k
  const ao=stage.ao??(stage.shadows==='off'?0:1)
  if(ao>0){
@@ -387,6 +409,7 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
   return lamp
  })
  const {pixels,histogram}=shade(g,surfaces,stage,lights)
+ if(clearParts.length)glaze(clearParts,surfaces,g,cam,stage,lights,pixels)
  const metrics=report(g,pixels,stage,lights,histogram)
  metrics.resolution=[width,height]
  if(pose)metrics.pose=pose
