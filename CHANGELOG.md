@@ -23,7 +23,7 @@
 - `check touch` and `check clear` measure the triangles. They used bounding boxes before, which could pass parts that were far apart and reject round parts that did not meet. Use `assert a.top == b.bottom` to compare bounds.
 - A lathe, tube or extrusion without a placement keeps the coordinates of its points. It was moved to the origin before.
 - Reports about models with errors go to standard output. The exit code is still 1.
-- Clearance checks of mechanisms with several joints are up to 40 times faster.
+- Clearance checks of mechanisms with several joints are several times faster.
 - Geometry checks run on the finished model and their results are sorted by line.
 - An unknown clip, rig or region reports `UNBOUND`.
 - Boolean results with needle triangles are repaired instead of rejected.
