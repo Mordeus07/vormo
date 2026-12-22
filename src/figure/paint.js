@@ -46,7 +46,7 @@ export function paintHead(mesh,{unplace,skin,lips,brows,beard,scalp=0,female,age
   if(relief&&front>.5)for(const [mx,my,r] of moles)if(Math.abs(p[0]-mx)<r&&Math.abs(p[1]-my)<r)blend([base[0]*.3,base[1]*.2,base[2]*.17],.75*grown*ease(r,r*.6,Math.hypot(p[0]-mx,p[1]-my)))
   const deep=creases(p,old,noise(u,v,9,13)-.5);if(deep){const k=1-Math.min(.45,deep*(relief?5:9));c[0]*=1-(1-k)*.7;c[1]*=k;c[2]*=k}
   const crease=fold(p);if(crease)blend([base[0]*.5,base[1]*.36,base[2]*.33],.55*crease)
-  const mouth=lipShare(p);if(mouth)blend(lip.map(q=>q*(.9+.2*noise(u,v,700,60))),mouth*(female>.5?.92:.55))
+  const mouth=lipShare(p);if(mouth)blend(lip.map(q=>q*(.9+.2*noise(u,v,700,60))),mouth*(female>.5?.92:.55)*(lips?1:.6+.4*grown))
   if(p[2]>5&&Math.abs(p[0])<2.75&&Math.abs(p[1]-lipLine(p[0]))<.3)blend([base[0]*.2,base[1]*.06,base[2]*.06],.75*Math.exp(-(((p[1]-lipLine(p[0]))/.055)**2))*ease(2.75,2.3,Math.abs(p[0])))
   // Skin between the hairs takes on their color.
   if(scalp){const share=scalpShare(p,{female,age});if(share&&!(x>7.4&&p[1]<2.6))blend(brow,share*.86)}

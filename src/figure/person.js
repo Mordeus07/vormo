@@ -71,8 +71,10 @@ export function makePerson(kernel,given={},detail='standard'){
  // Children have a larger head, a narrow straight body and none of the shapes that come with growing up.
  const o={...personOptions,...given},edge=edges[detail],grown=Math.max(0,Math.min(1,((given.age??30)-12)/6)),child=1-grown,body={female:o.female*grown,weight:o.weight,muscle:o.muscle*(.25+.75*grown),child}
  if(given.head===undefined)o.head=1+.42*Math.max(0,Math.min(1,(15-o.age)/11))
+ // Eyes are almost full grown at birth, so they look large in a small face.
+ if(given.eyes===undefined)o.eyes=1+.24*Math.max(0,Math.min(1,(15-o.age)/10))
  const face={...body,female:Math.max(o.female*grown,child*.7),age:o.age,eyes:o.eyes,jaw:o.jaw,nose:o.nose,lips:o.lips,cheeks:o.cheeks}
- const points=bodyPoints(body),hs=o.head,origin=[0,152+11.5*hs,2],place=p=>p.map((x,i)=>origin[i]+hs*x),unplace=p=>p.map((x,i)=>(x-origin[i])/hs)
+ const points=bodyPoints(body),hs=o.head,origin=[0,152-2.4*child+11.5*hs,2],place=p=>p.map((x,i)=>origin[i]+hs*x),unplace=p=>p.map((x,i)=>(x-origin[i])/hs)
  const crown=origin[1]+11.4*hs,sole=o.shoes===false?0:2.2,scale=o.height/(crown+sole),toWorld=p=>[p[0]*scale,(p[1]+sole)*scale,p[2]*scale]
  const moved=(shape,by)=>shape.kind===0?{...shape,c:by(shape.c),r:shape.r.map(x=>x*hs),k:shape.k*hs}:{...shape,a:by(shape.a),b:by(shape.b),r1:shape.r1*hs,r2:shape.r2*hs,k:shape.k*hs}
  const trunk=bodyShapes(points,body),necks=neckShapes(body).map(shape=>({...shape,...(shape.kind===0?{c:add(shape.c,[0,163.5,2])}:{a:add(shape.a,[0,163.5,2]),b:add(shape.b,[0,163.5,2])})})),faces=headShapes(face).map(shape=>moved(shape,place))

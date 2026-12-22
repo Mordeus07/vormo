@@ -10,17 +10,17 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  const ball=(c,r,k,more)=>ellipsoid(c,r,k,{bone:'head',...more}),bar=(a,b,r1,r2,k,more)=>capsule(a,b,r1,r2,k,{bone:'head',...more})
  // --- Skull
  out.push(ball([0,3.1,-1.3],[7.35,8.3,9.1],1))
- out.push(ball([0,3.5,2.6],[lerp(6.3,6.1,female),5.7,lerp(6.05,6.25,female)],2))
- out.push(ball([0,-3.4,2.3],[lerp(5.7,5.15,female)+fat*.6,7,6.1],2.4))
+ out.push(ball([0,3.5,2.6],[lerp(6.3,6.1,female)+.35*child,5.7+.5*child,lerp(6.05,6.25,female)+.3*child],2))
+ out.push(ball([0,-3.4,2.3],[lerp(5.7,5.15,female)+fat*.6+.25*child,7-.7*child,6.1],2.4))
  // --- Jaw and chin
- const wide=(jaw-.5)*1.4+m*.4-female*.75+fat*.6
- both(s=>bar(x(s,[4.1+wide,-6+female*.35,.9]),x(s,[1.35+wide*.35,-10,6.7]),1.7+fat*.6,1.3+fat*.4-female*.12,2))
- out.push(ball([0,-10.05-m*.25,7.15],[1.45+m*.6+(jaw-.5)*.5,1.3+m*.2,1.4],1.4))
+ const wide=(jaw-.5)*1.4+m*.4-female*.75+fat*.6-child*.75
+ both(s=>bar(x(s,[4.1+wide,-6+female*.35,.9]),x(s,[1.35+wide*.35,-10+.95*child,6.7-.3*child]),1.7+fat*.6,1.3+fat*.4-female*.12-.12*child,2))
+ out.push(ball([0,-10.05-m*.25+.95*child,7.15-.35*child],[1.45+m*.6+(jaw-.5)*.5-.2*child,1.3+m*.2-.2*child,1.4-.2*child],1.4))
  if(fat>0)out.push(ball([0,-9.9,3.6],[3.2+fat*2,1.6+fat*1.5,3.4],2.2))
  // --- Cheeks
  both(s=>ball(x(s,[4.15,-2.4+female*.15,5.3+female*.12]),[1.95,1.35+female*.1,1.95],2.8,{turn:[0,s*28,s*-12]}))
  both(s=>ball(x(s,[2.9,-2.5,6.35]),[1.9,1.5,1.6],1.6))
- both(s=>ball(x(s,[3.5+(cheeks-.5)*.4,-5.5,5.3]),[2.1+fat*.8+child*.5,2.6,2.35+fat*.6+child*.4-old*.35+(cheeks-.5)*.7],2))
+ both(s=>ball(x(s,[3.5+(cheeks-.5)*.4-child*.15,-5.5+child*.9,5.3]),[2.1+fat*.8+child*.5,2.6-child*.3,2.35+fat*.6+child*.55-old*.35+(cheeks-.5)*.7],2))
  // --- Brows, stronger in men
  both(s=>bar(x(s,[1.5,1.7,8.05]),x(s,[4.7,1.85,6.2]),.62+m*.16,.5+m*.1,1.7))
  out.push(ball([0,1.6,8],[1.5,.95,.7+m*.15],1.4))
@@ -33,13 +33,13 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  both(s=>ball(x(s,[3.15,0,6.85]),[er+.38,er+.06,er+.1],.75))
  if(old)both(s=>ball(x(s,[3.1,-1.35,7.6]),[1.1,.42,.6],.5))
  // --- Nose
- const big=1+(nose-.5)*.5+m*.06-child*.18
- out.push(bar([0,1.05,8.35],[0,-3.15*big+.2*(1-big),9.72+.55*big],.6+m*.08-female*.04,.72*big,.95))
+ const big=1+(nose-.5)*.5+m*.06-child*.3,up=.45*child
+ out.push(bar([0,1.05,8.35],[0,-3.15*big+.2*(1-big),9.72+.55*big-.25*child],.6+m*.08-female*.04-.08*child,.72*big,.95))
  out.push(ball([0,-2.9,8.4],[1.25*big,2.3,1.35],.9))
- out.push(ball([0,-3.7,9.65+.65*big],[.92*big,.78*big,.86*big],.55))
- both(s=>ball(x(s,[1.16*big,-4.1,8.95]),[.66*big,.68,1.02],.5,{turn:[0,s*-14,s*12]}))
- out.push(bar([0,-4.55,8.9],[0,-4.3,9.75+.35*big],.36,.34,.35))
- both(s=>ball(x(s,[.66*big,-4.86,9.5]),[.36*big,.44,.6],.3,{carve:true,turn:[24,s*18,0]}))
+ out.push(ball([0,-3.7+up,9.65+.65*big-.2*child],[(.92+.2*child)*big,.78*big,.86*big],.55))
+ both(s=>ball(x(s,[1.16*big,-4.1+up,8.95]),[.66*big,.68,1.02],.5,{turn:[0,s*-14,s*12]}))
+ out.push(bar([0,-4.55+up,8.9],[0,-4.3+up,9.75+.35*big-.2*child],.36,.34,.35))
+ both(s=>ball(x(s,[.66*big,-4.86+up,9.5-.1*child]),[.36*big*(1-.35*child),.44*(1-.4*child),.6*(1-.3*child)],.3,{carve:true,turn:[24,s*18,0]}))
  // --- Lips with a cupid's bow
  const full=.72+lips*.5+female*.1-old*.22
  out.push(ball([0,-5.75,9.25],[.24,.8,.3],.45,{carve:true}))
@@ -63,8 +63,8 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  both(s=>ball(x(s,[7.35,-3.2,-.6]),[.36,.75,.62],.4))
  return out
 }
-export function neckShapes({female=0,weight=.4,muscle=.4}={}){
- const m=1-female,r=3.95+m*1.25+weight*.9+muscle*.4,out=[],bar=(a,b,r1,r2,k,more)=>out.push(capsule(a,b,r1,r2,k,{bone:'neck',...more}))
+export function neckShapes({female=0,weight=.4,muscle=.4,child=0}={}){
+ const m=(1-female)*(1-child),r=3.95-.55*child+m*1.25+weight*.9+muscle*.4,out=[],bar=(a,b,r1,r2,k,more)=>out.push(capsule(a,b,r1,r2,k,{bone:'neck',...more}))
  bar([0,-7,-2.2],[0,-17.5,-3.2],r,r+.5,2.2)
  for(const s of [1,-1]){
   bar([s*5.4,-4.6,-2.3],[s*1.5,-17.6,1.9],.8+m*.25+muscle*.4,.55+m*.2,1.9)

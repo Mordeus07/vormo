@@ -45,7 +45,7 @@ vormo render family.vo3 --photo --clip=chat --time=1.7
 
 `render --photo` lets light travel below the skin. A camera such as `camera from (12cm,1.62m,1.62m) to (12cm,1.52m,0) lens 70 aperture 5.6 focus nina_head` makes a portrait. See [family.vo3](../examples/family.vo3).
 
-These people look like good characters from an animated film or a game. At a close look they are not photographs of real people.
+These people look like good characters from an animated film or a game. At a close look they are not photographs of real people. Children below about seven still look older than they are.
 
 ## Acting
 
