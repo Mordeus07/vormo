@@ -98,7 +98,7 @@ async function suite(){
  let job=spawnSync(process.execPath,[rel('n3.cjs'),'mcp'],{encoding:'utf8',input:requests.map(o=>JSON.stringify(o)).join('\n')+'\n'})
  assert.equal(job.status,0,job.stderr)
  const results=job.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
- assert.equal(results.length,9);assert.equal(results[1].tools.length,6);assert(results[2].content[0].text.includes('cylinder'))
+ assert.equal(results.length,9);assert.equal(results[1].tools.length,7);assert(results[2].content[0].text.includes('cylinder'))
  let content=k=>JSON.parse(results[k-1].content[0].text)
  assert.equal(content(4).parts,5);assert.equal(content(5).target,'baffle');assert.equal(Buffer.from(results[5].content[0].data,'base64').toString('ascii',1,4),'PNG')
  assert.equal(content(7).nodes.length,5);assert.equal(content(8).code,'CONSTRAINT');assert(results[7].isError)
@@ -108,7 +108,7 @@ async function suite(){
  let res=compile(speaker)
  assert.deepEqual(res.scene,compile(speaker).scene)
  let bytes=s=>Buffer.byteLength(s.replaceAll('\r',''))
- console.log(JSON.stringify({passed:true,...counts,mcpToolsTested:6,speaker:{sourceBytes:bytes(speaker),minifiedCompiledJSONBytes:bytes(JSON.stringify(res.scene)),parts:res.summary.parts},measure:'Local geometric checks only. No Blender or language-model benchmark.'},null,2))
+ console.log(JSON.stringify({passed:true,...counts,mcpToolsTested:7,speaker:{sourceBytes:bytes(speaker),minifiedCompiledJSONBytes:bytes(JSON.stringify(res.scene)),parts:res.summary.parts},measure:'Local geometric checks only. No Blender or language-model benchmark.'},null,2))
 }
 suite().catch(e=>{console.error(e);process.exitCode=1})
 

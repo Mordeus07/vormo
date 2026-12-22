@@ -4,6 +4,7 @@ import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
 import {compile,reference} from './language.js'
+import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
 import {finishGLB} from './surface.js'
@@ -19,7 +20,7 @@ function appearance(r,look){
 }
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage='node n3.cjs check|inspect|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
+const usage='node n3.cjs check|inspect|topology|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
 const report=e=>e.report||{ok:false,code:'ERROR',message:e.message}
 const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
@@ -33,6 +34,33 @@ function inspection(r,key){
  const {mesh,...node}=r.nodes.get(key)
  return {...part,visible:r.scene.nodes.some(n=>n.id===key),node,...(mesh?{mesh:{vertices:mesh.position.length/3,triangles:mesh.index.length/3}}:{})}
 }
+function readTopology(r,id,vertex,face){
+ if(!id&&r.editable.size===1)id=r.editable.keys().next().value
+ const mesh=r.editable.get(id)
+ if(!mesh)throw Error('Choose an editable mesh with --part. Available: '+[...r.editable.keys()].join(', '))
+ if(vertex!==undefined&&face!==undefined)throw Error('Choose a vertex or a face')
+ const data=topologyData(mesh)
+ if(vertex!==undefined){
+  if(!Number.isInteger(vertex)||!data.vertices[vertex])throw Error('Unknown vertex '+vertex)
+  return {id,vertex,position:data.vertices[vertex],edges:data.edges.filter(edge=>edge.vertices.includes(vertex))}
+ }
+ if(face!==undefined){
+  if(!Number.isInteger(face)||!data.faces[face])throw Error('Unknown face '+face)
+  return {id,face,vertices:data.faces[face],positions:data.faces[face].map(index=>data.vertices[index])}
+ }
+ return {id,...data}
+}
+function objFile(entries){
+ const lines=['# N3 editable triangle and quad faces. Coordinates in metres.']
+ let offset=1
+ for(const [id,mesh] of entries){
+  lines.push('o '+id)
+  for(const p of mesh.vertices)lines.push('v '+p.join(' '))
+  for(const face of mesh.faces)lines.push('f '+face.map(i=>i+offset).join(' '))
+  offset+=mesh.vertices.length
+ }
+ return lines.join('\n')+'\n'
+}
 function schema(properties={},required=[]){return {type:'object',properties,required,additionalProperties:false}}
 const src={type:'string',description:'Complete N3 source. First call n3_spec for syntax.'}
 const props={source:src,params:{type:'object',additionalProperties:{type:'number'},description:'Numeric parameter overrides in metres or bare counts.'}}
@@ -40,6 +68,7 @@ const api=[
  ['n3_spec','N3 modeling language reference.',schema()],
  ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
+ ['n3_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
  ['n3_render','Render with materials, lights and shadows. Return measured exposure and a PNG. Optional look resets settings except camera and finishes.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
@@ -52,6 +81,7 @@ function request(name,args){
  case 'n3_check':return args.verbose?{...r.summary,results:r.checks}:r.summary
  case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
  case 'n3_scene':return r.scene
+ case 'n3_topology':return readTopology(r,args.id,args.vertex,args.face)
  case 'n3_render':return studio(appearance(r,args.look),args.angle,args.quality||'standard')
  case 'n3_preview':return view(r,args.angle)
  }
@@ -65,7 +95,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.5.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.6.0'},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
@@ -85,8 +115,8 @@ async function cli(){
   return serve()
  }
  if(!verb||verb==='--help')return console.log(usage)
- if(!input||!['check','build','inspect','render'].includes(verb))throw Error(usage)
- let quality='standard',look,flatMode=false,lights=false
+ if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
+ let quality='standard',look,flatMode=false,lights=false,vertex,face
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false
  for(let arg of args){
   if(arg==='--flat')flatMode=true
@@ -95,6 +125,8 @@ async function cli(){
   else if(arg.startsWith('--look='))look=arg.slice(7)
   else if(arg.startsWith('--out='))dest=arg.slice(6)
   else if(arg.startsWith('--part='))part=arg.slice(7)
+  else if(arg.startsWith('--vertex='))vertex=Number(arg.slice(9))
+  else if(arg.startsWith('--face='))face=Number(arg.slice(7))
   else if(arg.startsWith('--view='))angle=arg.slice(7)
   else if(arg==='--verbose')verbose=true
   else{
@@ -108,6 +140,7 @@ async function cli(){
  let out={...r.summary}
  if(verbose){out.results=r.checks;out.presentation=r.stage}
  if(verb==='inspect')out.inspection=part?inspection(r,part):[...r.parts.keys()]
+ if(verb==='topology')out.topology=readTopology(r,part,vertex,face)
  if(['build','render'].includes(verb)){ 
   const base=path.join(dest,path.parse(input).name)
   const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality)
@@ -116,6 +149,10 @@ async function cli(){
   if(verb==='build'){
    const bin=finishGLB(await glb(r.scene),r.scene,r.stage,lights)
    files.push([base+'.nexus.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
+   const modeled=r.scene.nodes.filter(n=>r.editable.has(n.id)).map(n=>[n.id,r.editable.get(n.id)])
+   if(modeled.length){
+    files.push([base+'.obj',objFile(modeled)],[base+'.topology.json',JSON.stringify({units:'m',meshes:modeled.map(([id,mesh])=>({id,...mesh}))})+'\n'])
+   }
   }
   for(const [p] of files)if(path.resolve(p)===path.resolve(input))throw Error('Choose a different output folder')
   fs.mkdirSync(dest,{recursive:true})

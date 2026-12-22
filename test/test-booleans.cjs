@@ -130,7 +130,7 @@ async function test(){
  const server=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{input:command,encoding:'utf8'})
  assert.equal(server.status,0,server.stderr)
  const [init,checked]=server.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.5.0')
+ assert.equal(init.result.serverInfo.version,'0.6.0')
  const report=JSON.parse(checked.result.content[0].text)
  assert.equal(report.checks,48)
  assert.equal(report.results.filter(check=>check.what==='void enclosure').length,29)

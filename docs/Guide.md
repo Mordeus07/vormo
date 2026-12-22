@@ -1,4 +1,6 @@
-# N3 0.5
+# N3 0.6
+
+See [Sculpting.md](Sculpting.md) for editable topology, local sculpting and guided retopology.
 
 See [Forms.md](Forms.md) for sweeps, lofts, skins and seam checks.
 
@@ -106,7 +108,7 @@ The CLI works directly from a coding agent with terminal access. For agents that
 4. Call n3_preview with source and optional angle for a quick image. Call n3_render for a full render with image diagnostics.
 5. Call n3_scene to obtain editable scene JSON. The server does not read or write project files. Use the CLI build command for disk output.
 
-The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,000 executed statements. Additional limits apply to triangle counts, input size, nesting and profile detail. Treat the source language as a procedural assembly tool. It does not include sculpting, animation, UV editing, general mesh repair or a built-in AI model.
+The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,000 executed statements. Additional limits apply to triangle counts, input size, nesting and profile detail. Treat the source language as a procedural assembly tool. It does not include animation, UV editing, general mesh repair or a built-in AI model.
 
 ## Test results and next experiment
 

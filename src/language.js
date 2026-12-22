@@ -5,9 +5,11 @@ import {booleanMesh} from './boolean.js'
 import {makeLoft,makeSweep,compareSeams,validateSection} from './forms.js'
 import {auditIntersections} from './intersections.js'
 import {meshProbe} from './probes.js'
+import {brush,renderMesh,ringCage,splitEdge,subdivide,topologySummary,requireMesh} from './sculpt.js'
+import {projectCage,deviation,silhouette} from './retopo.js'
 import {build,empty,detailLevels} from './core.js'
 
-export const reference = `N3 v0.5. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.6. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -18,7 +20,8 @@ check touch stem base
 assert stem.bottom == base.top
 Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
 Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
-Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\nForms: profile outline [(x,y),...] is a CCW closed cross-section. section name at z [(x,y),...] declares a named XY station. sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel; capped by default, use uncapped to leave ends open. loft solid [a,b,c] smooth steps 10 mat steel creates a capped solid from equal CCW sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses sections strictly increasing in X; omit thickness for a two-sided surface. Thickness is along -Y. Loft and surface accept range (startZ,endZ) to trim at station planes. check intersections part tests the generated triangles. check seam a end b start within .1mm angle 15deg compares corresponding boundary vertices and optionally the sampled tangent angle. Surface boundaries are start, end, left and right.\n`+lookSpec
+Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\nForms: profile outline [(x,y),...] is a CCW closed cross-section. section name at z [(x,y),...] declares a named XY station. sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel; capped by default, use uncapped to leave ends open. loft solid [a,b,c] smooth steps 10 mat steel creates a capped solid from equal CCW sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses sections strictly increasing in X; omit thickness for a two-sided surface. Thickness is along -Y. Loft and surface accept range (startZ,endZ) to trim at station planes. check intersections part tests the generated triangles. check seam a end b start within .1mm angle 15deg compares corresponding boundary vertices and optionally the sampled tangent angle. Surface boundaries are start, end, left and right.
+Sculpting: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { opens an explicit editable cage, with vertex (x,y,z) and face [vertexIDs] rows, zero-based IDs, three or four vertices per face, outward winding. subdivide fine base steps 2 uses Catmull–Clark. split edited fine edge (v0,v1) splits the selected edge. region cheek at (x,y,z) radius (rx,ry,rz) mirror x defines a brush volume. sculpt edited fine { uses move cheek by (dx,dy,dz), inflate cheek by d, smooth cheek strength s steps n, or vertex ID at (x,y,z) rows. Close blocks with } on its own line. brushes name { stores reusable edits; sculpt result base using name applies them to another cage. retopo game edited guide base budget 1400 maxmove 20mm fits a guide to a sculpt; maxmove is optional. Cooked inputs are consumed for export and still available by ID. check faces game atmost 1400. check deviation game edited within 4mm measures sampled bidirectional surface distance. check silhouette game edited min .97 compares four orthographic masks. Use node n3.cjs topology source.n3 --part=game to get editable face loops and stable local IDs.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -59,7 +62,7 @@ function lex(text){
   if(tokens.length>1500)problem(t,'LIMIT','Statement too long','Use fewer profile points.')
   const row={tokens}
   blocks.at(-1).push(row)
-  if(['repeat','def'].includes(t.v)){
+  if(['repeat','def','mesh','brushes'].includes(t.v)||(t.v==='sculpt'&&tokens.at(-1).v==='{')){
    if(tokens.at(-1).v!=='{')problem(t,'BLOCK','Missing {','End the header with { and put } on a separate line.')
    if(blocks.length>=15)problem(t,'LIMIT','Too many nested blocks','Use at most 14 nested blocks.')
    tokens.pop();row.body=[];open.push(t);blocks.push(row.body)
@@ -78,11 +81,12 @@ export function compile(source,settings={}){
  const materialSettings=new Map(),surfaceSettings=Object.create(null),nodes=new Map(),meshReports=new Map()
  const consumed=new Set(),probes=new Map()
  const profiles=new Map(),sections=new Map(),formBoundaries=new Map(),intersectionReports=new Map()
+ const editable=new Map(),regions=new Map(),comparisons=new Map(),brushsets=new Map()
  let density,triangleBudget,booleanOperands=0,probeCount=0
  let stage=rig('studio')
  let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
  const overrides=new Map(Object.entries(settings))
- function block(rows,env,prefix='',suffix='',depth=0){
+ function block(rows,env,prefix='',suffix='',depth=0,editing=null){
   const local=new Set()
   for(let row of rows){
    let tokens=row.tokens,j=0
@@ -156,8 +160,39 @@ export function compile(source,settings={}){
     return meshReports.get(a.id)
    }
    let cmd=name()
+   if(editing){
+    const mode=editing.mode
+    if(mode==='explicit'){
+     if(cmd==='vertex')editing.mesh.vertices.push(tuple(3))
+     else if(cmd==='face')editing.mesh.faces.push(tuple(null,'[',']'))
+     else fail('SCULPT','Expected vertex or face in an explicit mesh','Use one vertex or face per line.',{},head)
+    }else if(cmd==='vertex'){
+     const i=expr();take('at')
+     if(!Number.isInteger(i)||!editing.mesh.vertices[i])fail('SCULPT','Unknown vertex ID','Inspect the input topology before moving a vertex.',{vertex:i},head)
+     editing.mesh.vertices[i]=tuple(3)
+     editing.edits.push({line:head.line,operation:'vertex',vertex:i})
+    }else if(['move','inflate','smooth'].includes(cmd)){
+     const region=name(),volume=regions.get(region)
+     if(!volume)fail('UNBOUND','Unknown sculpt region '+region,'Declare a region before this sculpt.',{},head)
+     let value,iterations=1
+     if(cmd==='smooth'){
+      take('strength');value=expr()
+      if(eat('steps'))iterations=expr()
+      if(value<0||value>1||!Number.isInteger(iterations)||iterations<1||iterations>12)
+       fail('SCULPT','Invalid smoothing strength or step count','Use strength 0 to 1 and 1 to 12 steps.',{},head)
+     }else{
+      take('by');value=cmd==='move'?tuple(3):expr()
+     }
+     try{
+      const result=brush(editing.mesh,volume,cmd,value,iterations)
+      editing.mesh=result.mesh
+      editing.edits.push({line:head.line,operation:cmd,region,editedVertices:result.editedVertices})
+     }catch(error){fail('SCULPT',error.message,'Adjust the region or the source cage.',error.details||{},head)}
+    }else fail('SCULPT','Unknown sculpt edit '+cmd,'Use vertex, move, inflate or smooth.',{},head)
+    end();continue
+   }
    const visual=['look','light','shadows','ground','camera','ambient','exposure','ao'].includes(cmd)
-   if(depth&&(visual||['param','model','mat','def','detail','budget','profile','section'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
+   if(depth&&(visual||['param','model','mat','def','detail','budget','profile','section','region','brushes'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
    if(visual){
     const unique=k=>{if(configured.has(k))fail('DUPLICATE','Duplicate '+k,'Specify this setting only once.',{},head);configured.add(k)}
     function range(value,a,b){
@@ -261,6 +296,93 @@ export function compile(source,settings={}){
     const ops=new Map([['==',Math.abs(lhs-rhs)<=tiny],['!=',Math.abs(lhs-rhs)>tiny],['<=',lhs<=rhs+tiny],['>=',lhs>=rhs-tiny],['<',lhs<rhs],['>',lhs>rhs]])
     if(!ops.has(op))fail('OPERATOR','Expected a comparison','Use ==, !=, <, >, <= or >=.',{},head)
     check(ops.get(op),'assert '+op,{left:snap(lhs),right:snap(rhs),delta:snap(lhs-rhs)},'Adjust an input or placement. Delta is left minus right.')
+   }else if(cmd==='brushes'){
+    const id=name()
+    if(!row.body.length||row.body.length>96||row.body.some(edit=>!['vertex','move','inflate','smooth'].includes(edit.tokens[0].v)))
+     fail('SCULPT','A brush group needs 1 to 96 sculpt edits','Use vertex, move, inflate or smooth rows.',{},head)
+    bind(id,null,true);brushsets.set(id,row.body)
+   }else if(cmd==='region'){
+    const id=name();take('at');const center=tuple(3);take('radius');const radius=tuple(3)
+    if(radius.some(r=>r<=0))fail('SCULPT','Region radii must be positive','Use an ellipsoid radius on each axis.',{},head)
+    const mirror=eat('mirror')
+    if(mirror)take('x')
+    bind(id,null,true);regions.set(id,{id,center,radius,mirror})
+   }else if(['cage','mesh','subdivide','sculpt','split','retopo'].includes(cmd)){
+    const key=name(),id=prefix+key+suffix
+    if(ids.has(id))fail('DUPLICATE','Duplicate part '+id,'Choose a unique result ID.',{},head)
+    if(scene.nodes.length>=1600)fail('LIMIT','Too many parts','Use fewer than 1601 part declarations.',{},head)
+    let input,guide,mesh,material,measured
+    let metadata={}
+    const readMaterial=()=>{
+     const k=name()
+     if(!materials.has(k))fail('UNBOUND','Unknown material '+k,'Declare it earlier.',{},head)
+     return k
+    }
+    function readCage(){
+     const source=ref(),geometry=editable.get(source.id)
+     if(!geometry)fail('SCULPT','Part '+source.id+' has no editable cage','Choose a cage, explicit mesh or sculpt result.',{partLine:source.line},head)
+     return source
+    }
+    try{
+     if(cmd==='cage'){
+      take('rings');const count=expr(),rings=tuple(null,'[',']',()=>tuple(4))
+      if(eat('mat'))material=readMaterial()
+      end();mesh=ringCage(count,rings);metadata={rings:rings.length,samplesPerRing:count}
+     }else if(cmd==='mesh'){
+      if(eat('mat'))material=readMaterial()
+      end()
+      const editing={mode:'explicit',mesh:{vertices:[],faces:[]}}
+      block(row.body,new Map(env),prefix,suffix,depth+1,editing)
+      mesh=editing.mesh
+     }else{
+      input=readCage();metadata={input:input.id}
+      mesh=editable.get(input.id)
+      if(cmd==='subdivide'){
+       take('steps');const count=expr();end()
+       requireMesh(Number.isInteger(count)&&count>=1&&count<=4,'Subdivision requires 1 to 4 steps')
+       for(let i=0;i<count;i++)mesh=subdivide(mesh)
+       metadata.steps=count
+      }else if(cmd==='sculpt'){
+       const brushset=eat('using')?name():null,edits=brushset?brushsets.get(brushset):row.body
+       end()
+       requireMesh(edits?.length>0&&edits.length<=96&&!(brushset&&row.body),'Use a known brush group or 1 to 96 edits in a sculpt block')
+       const editing={mode:'sculpt',mesh:structuredClone(mesh),edits:[]}
+       block(edits,new Map(env),prefix,suffix,depth+1,editing)
+       mesh=editing.mesh;metadata.edits=editing.edits
+      }else if(cmd==='split'){
+       take('edge');const [a,b]=tuple(2);end()
+       const result=splitEdge(mesh,a,b)
+       mesh=result;metadata.insertedVertex=result.inserted
+      }else{
+       take('guide');guide=readCage()
+       requireMesh(input.id!==guide.id,'Source sculpt and retopology guide must be distinct')
+       take('budget');const limit=expr()
+       const maxMove=eat('maxmove')?expr():undefined
+       requireMesh(maxMove===undefined||maxMove>=0,'Maximum guide projection distance cannot be negative')
+       end()
+       const result=projectCage(mesh,editable.get(guide.id),limit,maxMove)
+       mesh=result.mesh;metadata={...metadata,guide:guide.id,...result.measurements}
+      }
+     }
+     const stats=topologySummary(mesh),source=input?nodes.get(input.id):null
+     const finish=source?Object.fromEntries(['color','rough','metal','glow'].filter(k=>Object.hasOwn(source,k)).map(k=>[k,source[k]])):materials.get(material)||{}
+     const n={kind:'mesh',id,mesh:renderMesh(mesh),...finish}
+     measured=build({...empty(),nodes:[n]})
+     const report=topology(measured.objects.get(id))
+     if(!report.watertight)fail('SCULPT_TOPOLOGY','Generated triangles failed the watertight audit','Inspect folded faces, winding and the selected edit.',{topology:report},head)
+     tri+=report.triangles
+     if(tri>1500000)fail('LIMIT','Triangle budget exceeded','Use a lower sculpt or guide density.',{},head)
+     const v={id,line:head.line,kind:cmd,...bounds(measured.box(measured.root)),...stats,...metadata}
+     bind(key,v);ids.set(id,v);parts.set(id,v);nodes.set(id,n);scene.nodes.push(n)
+     meshReports.set(id,report);editable.set(id,{vertices:mesh.vertices,faces:mesh.faces})
+     if(input)consumed.add(input.id)
+     if(guide)consumed.add(guide.id)
+     if(input?Object.hasOwn(painted,input.id):styles.has(material))painted[id]=input?painted[input.id]:styles.get(material)
+     if(input?Object.hasOwn(surfaceSettings,input.id):materialSettings.has(material))surfaceSettings[id]=input?surfaceSettings[input.id]:materialSettings.get(material)
+    }catch(error){
+     if(error instanceof Diagnostic)throw error
+     fail('SCULPT',error.message,'Inspect the input topology, region or guide.',error.details||{},head)
+    }finally{measured?.dispose()}
    }else if(cmd==='profile'||cmd==='section'){
     const id=name()
     let z
@@ -389,7 +511,24 @@ export function compile(source,settings={}){
     if(Object.hasOwn(surfaceSettings,first.id))surfaceSettings[id]=surfaceSettings[first.id]
    }else if(cmd==='check'){
     let verb=name(),a=ref()
-    if(verb==='seam'){
+    if(verb==='faces'){
+     const mesh=editable.get(a.id);take('atmost');const limit=expr()
+     if(!mesh||!Number.isInteger(limit)||limit<1)fail('SCULPT','Face check requires an editable mesh and a positive integer budget','Use check faces part atmost N.',{},head)
+     check(mesh.faces.length<=limit,'faces '+a.id,{faces:mesh.faces.length,limit,partLine:a.line},'Use a coarser guide or revise the polygon budget.')
+    }else if(verb==='deviation'||verb==='silhouette'){
+     const b=ref(),first=editable.get(a.id),second=editable.get(b.id)
+     if(!first||!second)fail('SCULPT','Shape comparison requires two editable meshes','Use the sculpt and its lower-density result.',{},head)
+     take(verb==='deviation'?'within':'min');const limit=expr()
+     if(limit<0||verb==='silhouette'&&limit>1)fail('SCULPT','Invalid shape comparison threshold','Use a nonnegative distance or a silhouette overlap from 0 to 1.',{},head)
+     const key=verb+' '+a.id+' '+b.id
+     if(!comparisons.has(key)){
+      if(comparisons.size>=16)fail('LIMIT','Shape comparison budget exceeded','Use at most 16 separate shape comparisons.',{},head)
+      comparisons.set(key,verb==='deviation'?deviation(first,second):silhouette(first,second))
+     }
+     const result=comparisons.get(key)
+     const pass=verb==='deviation'?result.sampledMaxM<=limit:result.minimumIoU>=limit
+     check(pass,key,{...result,threshold:limit,partLines:[a.line,b.line]},'Increase guide density where the shape differs or adjust the guide to follow that feature.')
+    }else if(verb==='seam'){
      const edge1=name(),b=ref(),edge2=name()
      const formA=formBoundaries.get(a.id),formB=formBoundaries.get(b.id)
      const first=formA?.edges[edge1],second=formB?.edges[edge2]
@@ -542,6 +681,6 @@ export function compile(source,settings={}){
  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(params),parts:scene.nodes.length,triangles:m.summary.triangles,bounds:m.summary.bounds,checks:checks.length}
  m.dispose()
  if(triangleBudget&&summary.triangles>triangleBudget.value)problem(triangleBudget.t,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:triangleBudget.value,triangles:summary.triangles})
- return {scene,summary,checks,parts,nodes,stage}
+ return {scene,summary,checks,parts,nodes,stage,editable}
 }
 
