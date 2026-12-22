@@ -9,6 +9,7 @@ import {render} from './preview.js'
 import {studio} from './studio.js'
 import {finishGLB} from './surface.js'
 import {rig,looks} from './looks.js'
+import {RigError} from './rig.js'
 const qualities=['draft','standard','final']
 const qualitySpec={type:'string',enum:qualities}
 function appearance(r,look){
@@ -20,8 +21,8 @@ function appearance(r,look){
 }
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage='node n3.cjs check|inspect|topology|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
-const report=e=>e.report||{ok:false,code:'ERROR',message:e.message}
+const usage='node n3.cjs check|inspect|topology|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--clip=name --time=seconds] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
+const report=e=>e.report||{ok:false,code:e instanceof RigError?'RIG':'ERROR',message:e.message,...e.details}
 const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
  const m=build(result.scene)
@@ -69,7 +70,7 @@ const api=[
  ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['n3_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
- ['n3_render','Render with materials, lights and shadows. Return measured exposure and a PNG. Optional look resets settings except camera and finishes.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)}},['source'])],
+ ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure and a PNG.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
@@ -82,7 +83,10 @@ function request(name,args){
  case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
  case 'n3_scene':return r.scene
  case 'n3_topology':return readTopology(r,args.id,args.vertex,args.face)
- case 'n3_render':return studio(appearance(r,args.look),args.angle,args.quality||'standard')
+ case 'n3_render':{
+  if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
+  return studio(appearance(r,args.look),args.angle,args.quality||'standard',{},args.clip?{clip:args.clip,time:args.time??0}:null)
+ }
  case 'n3_preview':return view(r,args.angle)
  }
 }
@@ -95,7 +99,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.6.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.7.0'},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
@@ -116,13 +120,15 @@ async function cli(){
  }
  if(!verb||verb==='--help')return console.log(usage)
  if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
- let quality='standard',look,flatMode=false,lights=false,vertex,face
+ let quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
   else if(arg.startsWith('--quality='))quality=arg.slice(10)
   else if(arg.startsWith('--look='))look=arg.slice(7)
+  else if(arg.startsWith('--clip='))clip=arg.slice(7)
+  else if(arg.startsWith('--time='))time=Number(arg.slice(7))
   else if(arg.startsWith('--out='))dest=arg.slice(6)
   else if(arg.startsWith('--part='))part=arg.slice(7)
   else if(arg.startsWith('--vertex='))vertex=Number(arg.slice(9))
@@ -143,7 +149,10 @@ async function cli(){
  if(verb==='topology')out.topology=readTopology(r,part,vertex,face)
  if(['build','render'].includes(verb)){ 
   const base=path.join(dest,path.parse(input).name)
-  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality)
+  if(time!==undefined&&!clip)throw Error('Pose time requires --clip')
+  if(time!==undefined&&(!Number.isFinite(time)||time<0))throw Error('Pose time must be a nonnegative number')
+  if(clip&&flatMode)throw Error('Posed previews use studio shading')
+  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,{},clip?{clip,time:time??0}:null)
   out.image=image.metrics
   const files=[[base+'.png',image.png]]
   if(verb==='build'){

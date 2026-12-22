@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {build} from './core.js'
+import {animateModel,ensureRig} from './rig.js'
 import {texture,png} from './surface.js'
 const vec=(...v)=>new T.Vector3(...v),clamp=v=>Math.max(0,Math.min(1,v)),pi=Math.PI
 const rgb=hex=>new T.Color(hex).toArray()
@@ -9,10 +10,17 @@ function basis(dir){
  const z=dir,x=axis(Math.abs(dir.y)>.99999?vec(0,0,-1):vec(0,1,0),z)
  return {x,y:axis(z,x),z}
 }
-function meshData(scene){
+function meshData(scene,pose){
  const m=build(scene)
+ let runtime
  try{
-  const b=m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
+  if(pose){
+   ensureRig(scene.motion?.clips.length,'This scene has no clips')
+   runtime=animateModel(m,scene.motion)
+   runtime.pose(pose.clip,pose.time)
+   runtime.bakeSkinned()
+  }
+  const b=pose?new T.Box3().setFromObject(m.root,true):m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
   if(!Number.isFinite(scale))throw Error('No measurable geometry')
   const list=[],surfaces=[]
   m.root.traverse(o=>{
@@ -33,7 +41,7 @@ function meshData(scene){
    list.push({pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
- }finally{m.dispose()}
+ }finally{runtime?.dispose();m.dispose()}
 }
 // An orthographic camera and the shadow cameras use the exact same vertex transforms.
 function project(list,b){
@@ -318,12 +326,12 @@ function shade(g,surfaces,stage,lights){
  return {pixels:bytes,histogram}
 }
 const levels={draft:[480,388,1,5,448,12],standard:[800,640,1,18,864,30],final:[1200,960,1.5,36,1464,48]}
-export function studio(r,angle='perspective',quality='standard',overrides={}){
+export function studio(r,angle='perspective',quality='standard',overrides={},pose=null){
  if(!Object.hasOwn(levels,quality))throw Error('Choose draft, standard or final.')
  if(!['perspective','top','front','side'].includes(angle))throw Error('Unknown angle '+angle)
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
- const {list,surfaces,floor}=meshData(r.scene)
+ const {list,surfaces,floor}=meshData(r.scene,pose)
  const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor)
  const ao=stage.ao??(stage.shadows==='off'?0:1)
  if(ao>0){
@@ -339,6 +347,7 @@ export function studio(r,angle='perspective',quality='standard',overrides={}){
  const {pixels,histogram}=shade(g,surfaces,stage,lights)
  const metrics=report(g,pixels,stage,lights,histogram)
  metrics.resolution=[width,height]
+ if(pose)metrics.pose=pose
  let bytes=pixels
  if(sup===1.5){
   bytes=Buffer.alloc(width*height*3)

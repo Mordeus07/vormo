@@ -1,0 +1,62 @@
+# Rigging, skinning and animation
+
+Open **Playback.html** to play or scrub both exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+
+## Build and verify
+
+```powershell
+node n3.cjs check hinge.n3 --verbose
+node n3.cjs build hinge.n3 --clip=openClose --time=1.3
+node n3.cjs check limb.n3 --verbose
+node n3.cjs build limb.n3 --clip=flex --time=1.1
+node test-motion.cjs
+node verify-motion.cjs
+```
+
+The pose options select a frame for the PNG. Each GLB keeps its rest pose, joint hierarchy and complete clips. The scene JSON keeps the rig declarations and weights. The runtime verification reads the exported GLBs and samples them with Three.js GLTFLoader and AnimationMixer. See [motion-results.json](motion-results.json) for measured playback.
+
+## Set up a joint hierarchy
+
+Declare geometry first. Put each pivot at a point in world space in the rest pose. Joint axes are rest-space directions that inherit parent rotation. Use the right-hand rule when deciding the sign of a rotation. Each joint rotates about one axis and its limits must surround the zero-degree rest angle. Declare parents before their children.
+
+```text
+rig mechanism {
+ joint hinge at (0,52mm,-55mm) axis (-1,0,0) limits (0,105)
+}
+attach lid to mechanism.hinge
+
+clip openClose on mechanism duration 2.6 {
+ key hinge at 0 angle 0
+ key hinge at 1 angle 95
+ key hinge at 1.6 angle 95
+ key hinge at 2.6 angle 0
+}
+check angle openClose hinge at .5 equals 47.5 within .001
+```
+
+Attach each part that should follow the joint. The part's authored placement is preserved at rest. A part can have one rigid attachment or one skin binding. A bound part must remain in the exported model, so bind the final Boolean or sculpt result.
+
+## Bind a deforming part
+
+```text
+rig armRig {
+ joint shoulder at (0,27mm,0) axis (0,0,1) limits (-15,30)
+ joint elbow parent shoulder at (0,190mm,0) axis (0,0,1) limits (-10,115)
+}
+skin arm to armRig {
+ blend shoulder elbow along y from 143mm to 238mm
+ vertex 120 weights [(shoulder,.7),(elbow,.3)]
+}
+check weights arm
+```
+
+The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `node n3.cjs topology limb.n3 --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
+
+A weight row can name up to four distinct joints. Weights range from zero to one and must sum to one. With explicit weights only, supply one row for every vertex. The weight check reports mixed vertices, used joints and the largest normalization error.
+
+## Animate and inspect
+
+A clip belongs to one rig and may key several of its joints. Each keyed joint starts at time zero, increases in time and holds its last angle through the clip end. Unkeyed joints stay at rest. Angles interpolate linearly and export as glTF quaternion tracks. Use extra keys to shape timing or hold a pose. Current clips support forward-kinematic rotation and linear blend skinning.
+
+Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Review rendered poses for collisions and deformation quality.
+

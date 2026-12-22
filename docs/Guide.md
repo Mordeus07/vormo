@@ -1,4 +1,6 @@
-# N3 0.6
+# N3 0.7
+
+See [Animation.md](Animation.md) for joint rigs, rigid attachments, skin weights, clips and offline GLB playback.
 
 See [Sculpting.md](Sculpting.md) for editable topology, local sculpting and guided retopology.
 
@@ -22,8 +24,12 @@ node n3.cjs inspect speaker.n3 --part=bass_bolt_2
 node n3.cjs build speaker.n3 width=36cm height=62cm screws=12 --out=larger
 node n3.cjs render speaker.n3 --look=neon --out=neon
 node n3.cjs build table.n3 width=2m depth=90cm --out=wide
+node n3.cjs build hinge.n3 --clip=openClose --time=1.3
+node n3.cjs render limb.n3 --clip=flex --time=1.1
 node n3.cjs spec
 node test.cjs
+node test-motion.cjs
+node verify-motion.cjs
 ~~~
 
 Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. The earlier Nexus viewer can open compatible .nexus.json files. Scenes using the new per-part detail or cap fields are best opened as GLB in a compatible viewer. Browser edits do not propagate back to source.
@@ -108,7 +114,7 @@ The CLI works directly from a coding agent with terminal access. For agents that
 4. Call n3_preview with source and optional angle for a quick image. Call n3_render for a full render with image diagnostics.
 5. Call n3_scene to obtain editable scene JSON. The server does not read or write project files. Use the CLI build command for disk output.
 
-The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,000 executed statements. Additional limits apply to triangle counts, input size, nesting and profile detail. Treat the source language as a procedural assembly tool. It does not include animation, UV editing, general mesh repair or a built-in AI model.
+The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,000 executed statements. Additional limits apply to triangle counts, input size, nesting and profile detail. Treat the source language as a procedural assembly tool. See Animation.md for current joint and skin constraints.
 
 ## Test results and next experiment
 

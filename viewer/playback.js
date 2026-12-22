@@ -1,0 +1,149 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+
+const byId=id=>document.getElementById(id)
+const viewport=byId('viewport'),status=byId('status'),timeline=byId('timeline'),time=byId('time'),play=byId('play')
+const specs={
+ hinge:{title:'Field instrument enclosure',fit:.289,targetY:.084,camera:[.7,.55,1.2],openAt:1.3},
+ limb:{title:'Stylized character arm',fit:.452,targetY:.181,camera:[.38,.13,1.25],openAt:1.1}
+}
+async function start(){
+ const renderer=new T.WebGLRenderer({antialias:true,alpha:false})
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio,2))
+ renderer.setClearColor('#202932',1)
+ renderer.toneMapping=T.ACESFilmicToneMapping
+ renderer.toneMappingExposure=1.22
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFShadowMap
+ viewport.prepend(renderer.domElement)
+ const scene=new T.Scene()
+ const camera=new T.OrthographicCamera(-1,1,1,-1,.01,12)
+ const controls=new OrbitControls(camera,renderer.domElement)
+ controls.enableDamping=true
+ controls.enablePan=false
+ controls.minZoom=.58
+ controls.maxZoom=3.2
+ controls.maxPolarAngle=Math.PI*.49
+ scene.add(new T.HemisphereLight('#deecff','#655c57',2.25))
+ const key=new T.DirectionalLight('#ffe0bb',2.55)
+ key.position.set(-.6,.9,.7)
+ key.castShadow=true
+ key.shadow.mapSize.set(1024,1024)
+ Object.assign(key.shadow.camera,{left:-.46,right:.4,top:.46,bottom:-.34,near:.45,far:2})
+ key.shadow.camera.updateProjectionMatrix()
+ key.shadow.bias=-.00015
+ key.shadow.normalBias=.001
+ scene.add(key)
+ const rim=new T.DirectionalLight('#a7ceff',2.25)
+ rim.position.set(.5,.8,-.8)
+ scene.add(rim)
+ const floor=new T.Mesh(new T.PlaneGeometry(100,100),new T.MeshStandardMaterial({color:'#202932',roughness:.95}))
+ floor.rotation.x=-Math.PI/2
+ floor.position.y=-.0008
+ floor.receiveShadow=true
+ scene.add(floor)
+
+ const loader=new GLTFLoader(),cache=new Map()
+ let active,selected,fit=.25,request=0,playing=false,cursor=0,lastFrame=0
+ const showTime=(seconds,duration)=>{
+  timeline.value=String(seconds)
+  time.textContent=seconds.toFixed(2)+' / '+duration.toFixed(2)+' s'
+ }
+ function resize(){
+  const width=viewport.clientWidth,height=viewport.clientHeight
+  if(!width||!height)return
+  const aspect=width/height,halfHeight=fit/(2*Math.min(aspect,1))
+  camera.top=halfHeight;camera.bottom=-halfHeight
+  camera.left=-halfHeight*aspect;camera.right=halfHeight*aspect
+  camera.updateProjectionMatrix()
+  renderer.setSize(width,height,false)
+ }
+ function playingState(value){
+  playing=value
+  play.textContent=value?'Pause':'Play'
+ }
+ function seek(seconds){
+  if(!active)return
+  cursor=Math.min(active.duration,Math.max(0,seconds))
+  active.action.reset().play()
+  active.mixer.setTime(cursor)
+  showTime(cursor,active.duration)
+ }
+ async function choose(id){
+  if(id===selected)return
+  selected=id
+  const serial=++request,spec=specs[id]
+  playingState(false)
+  play.disabled=true;timeline.disabled=true
+  status.textContent='Loading the GLB…'
+  for(const key of Object.keys(specs))byId(key).setAttribute('aria-pressed',String(key===id))
+  try{
+   if(!cache.has(id)){
+    const data=Uint8Array.from(atob(window.n3Glbs[id]),byte=>byte.charCodeAt(0))
+    cache.set(id,loader.parseAsync(data.buffer,'').then(gltf=>{
+     const clip=gltf.animations[0],mixer=new T.AnimationMixer(gltf.scene)
+     gltf.scene.traverse(object=>{
+      if(object.isMesh){object.castShadow=true;object.receiveShadow=true}
+      if(object.isSkinnedMesh)object.frustumCulled=false
+     })
+     const action=mixer.clipAction(clip).setLoop(T.LoopOnce,1)
+     action.clampWhenFinished=true
+     return {name:clip.name,mixer,action,duration:clip.duration,model:gltf.scene}
+    }).catch(error=>{cache.delete(id);throw error}))
+   }
+   const model=await cache.get(id)
+   if(serial!==request)return
+   active?.model.removeFromParent()
+   active=model
+   scene.add(model.model)
+   fit=spec.fit
+   controls.target.set(id==='limb'?-0.047:0,spec.targetY,0)
+   camera.position.fromArray(spec.camera)
+   camera.position.add(controls.target)
+   camera.zoom=1
+   controls.update();resize()
+   byId('title').textContent=spec.title
+   byId('clip').textContent=model.name
+   timeline.max=String(model.duration)
+   seek(spec.openAt)
+   status.textContent=''
+   play.disabled=false;timeline.disabled=false
+  }catch(error){
+   if(serial!==request)return
+   selected=null
+   status.textContent='The model could not be loaded.'
+   console.error(error)
+  }
+ }
+ for(const id of Object.keys(specs))byId(id).addEventListener('click',()=>choose(id))
+ play.addEventListener('click',()=>{
+  if(playing){playingState(false);return}
+  if(cursor>=active.duration-.0001)seek(0)
+  playingState(true)
+ })
+ timeline.addEventListener('input',()=>{
+  playingState(false)
+  seek(Number(timeline.value))
+ })
+ new ResizeObserver(resize).observe(viewport)
+ renderer.setAnimationLoop(frame=>{
+  const delta=lastFrame?Math.min((frame-lastFrame)/1000,.1):0
+  lastFrame=frame
+  if(active&&playing){
+   const step=Math.min(delta,active.duration-cursor)
+   active.mixer.update(step)
+   cursor+=step
+   showTime(cursor,active.duration)
+   if(cursor>=active.duration)playingState(false)
+  }
+  controls.update()
+  renderer.render(scene,camera)
+ })
+ await choose('hinge')
+}
+start().catch(error=>{
+ status.textContent='This preview requires a browser with WebGL 2.'
+ console.error(error)
+})
+

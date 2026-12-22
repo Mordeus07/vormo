@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N3 Animation Lab</title>
+<style>
+:root{color-scheme:dark;font-family:"Segoe UI",system-ui,sans-serif;background:#13171d;color:#e9eaf0;font-synthesis:none}
+*{box-sizing:border-box}
+body{max-width:1240px;margin:0 auto;padding:32px 36px 28px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:22px}
+.brand{color:#91b0a4;font:600 13px Consolas,monospace;letter-spacing:.16em}
+h1{font-weight:600;letter-spacing:-.045em;margin:5px 0 0;font-size:clamp(32px,5vw,54px);line-height:1}
+nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button{border:1px solid #3d4752;background:#232b34;color:#edf0f3;font:inherit;font-size:14px;cursor:pointer;padding:9px 13px;border-radius:6px}
+button:hover{background:#34434a} button:focus-visible,input:focus-visible{outline:2px solid #b2e2cf;outline-offset:3px}
+button[aria-pressed="true"]{background:#b2e2cf;border-color:#b2e2cf;color:#192a26;font-weight:600}
+button:disabled,input:disabled{cursor:default;opacity:.5}
+main{border:1px solid #323b46;border-radius:12px;overflow:hidden;background:#1b222a}
+#viewport{height:clamp(300px,62vh,620px);position:relative;overflow:hidden;background:#1e272f}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#subject{position:absolute;top:20px;left:23px;pointer-events:none;text-shadow:0 1px 4px #0d1319}
+#clip{font:12px Consolas,monospace;letter-spacing:.08em;color:#b2e2cf}
+h2{margin:4px 0;font-size:21px;letter-spacing:-.025em}
+#status{position:absolute;inset:auto 22px 15px;margin:0;color:#e5cfa9}
+.transport{min-height:68px;display:flex;align-items:center;gap:18px;padding:13px 17px;border-top:1px solid #323b46}
+#play{min-width:82px}
+input{width:100%;accent-color:#b2e2cf;min-width:55px}
+output{color:#d7e0e4;font:13px Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+footer{color:#aeb8c3;font-size:13px;margin-top:12px}
+@media(max-width:660px){body{padding:22px 15px}header{display:block}nav{margin-top:16px}#subject{left:14px;top:12px}.transport{gap:10px;padding:10px}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="brand">N3 / 0.7</div><h1>Animation Lab</h1></div>
+ <nav aria-label="Example models">
+  <button id="hinge" type="button" aria-pressed="true">Hinged enclosure</button>
+  <button id="limb" type="button" aria-pressed="false">Character arm</button>
+ </nav>
+</header>
+<main>
+ <section id="viewport" aria-label="Animated 3D model">
+  <div id="subject"><div id="clip"></div><h2 id="title"></h2></div>
+  <p id="status" role="status">Loading the GLB…</p>
+ </section>
+ <div class="transport">
+  <button type="button" id="play" disabled>Play</button>
+  <input id="timeline" type="range" min="0" max="1" value="0" step="any" aria-label="Animation time" disabled>
+  <output id="time" for="timeline">0.00 / 0.00 s</output>
+ </div>
+</main>
+<footer>Drag to orbit · Scroll to zoom · Use the timeline to inspect any pose</footer>
+<!-- LICENSE -->
+<script>window.n3Glbs=/* MODELS */;</script>
+<script>/* PLAYER */</script>
+</body>
+</html>
+

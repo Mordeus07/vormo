@@ -1,0 +1,224 @@
+import {
+ AnimationClip, Bone, BufferAttribute, Group, Mesh, Quaternion, QuaternionKeyframeTrack,
+ Skeleton, SkinnedMesh, Vector3
+} from 'three'
+
+export class RigError extends Error{
+ constructor(message,details={}){super(message);this.details=details}
+}
+export function ensureRig(condition,message,details={}){
+ if(!condition)throw new RigError(message,details)
+}
+const axes={x:0,y:1,z:2}
+const radians=Math.PI/180
+const jointNodeName=(rig,joint)=>'__n3_'+rig.length+'_'+rig+'_'+joint
+const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
+const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
+
+export function makeRig(id,joints){
+ ensureRig(joints.length>=1&&joints.length<=128,'A rig requires 1 to 128 joints')
+ const known=new Map()
+ for(const joint of joints){
+  const {id,parent,point,axis,limits,line}=joint
+  const where={joint:id,jointLine:line}
+  ensureRig(!known.has(id),'Duplicate joint '+id,where)
+  ensureRig(!parent||known.has(parent),'Declare parent '+parent+' before '+id,where)
+  ensureRig(point.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000),'Joint position is out of range',where)
+  const length=Math.hypot(...axis)
+  ensureRig(Number.isFinite(length)&&length>1e-8,'Joint axis must be nonzero',where)
+  ensureRig(limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1]&&Math.max(...limits.map(Math.abs))<=720,'Joint limits must enclose its rest angle of zero and stay within ±720 degrees',where)
+  known.set(id,{...joint,axis:axis.map(x=>x/length)})
+ }
+ return {id,joints:[...known.values()]}
+}
+
+export function makeClip(id,rig,duration,keys){
+ ensureRig(Math.fround(duration)>0&&duration<=300,'Clip duration must be greater than zero and at most 300 seconds')
+ ensureRig(keys.length>0&&keys.length<=2048,'A clip requires 1 to 2048 keys')
+ const tracks=new Map()
+ for(const {joint,time,angle,line} of keys){
+  const j=rig.joints.find(j=>j.id===joint),where={joint,keyLine:line,time,angle}
+  ensureRig(j,'Unknown joint '+joint,where)
+  ensureRig(time>=0&&time<=duration,'Key time is outside the clip duration',where)
+  ensureRig(angle>=j.limits[0]&&angle<=j.limits[1],'Joint angle is outside its limits',{...where,limits:j.limits})
+  const track=tracks.get(joint)||[]
+  ensureRig(track.length?time>track.at(-1).time:time===0,'Each joint track must start at 0 and use increasing key times',where)
+  const prior=track.at(-1)
+  if(prior){
+   const steps=turnSteps(prior,{angle})
+   let previous=Math.fround(prior.time)
+   for(let i=1;i<=steps;i++){
+    const sample=Math.fround(i===steps?time:prior.time+(time-prior.time)*i/steps)
+    ensureRig(sample>previous,'Key times are too close to represent in a GLB track',where)
+    previous=sample
+   }
+  }
+  track.push({time,angle})
+  tracks.set(joint,track)
+ }
+ ensureRig([...tracks.values()].some(t=>t.length>=2),'A clip needs at least one joint with two or more keys')
+ return {id,rig:rig.id,duration,tracks:[...tracks].map(([joint,keys])=>({joint,keys}))}
+}
+
+export function angleAt(clip,joint,time){
+ const track=clip.tracks.find(track=>track.joint===joint)?.keys
+ if(!track)return 0
+ for(let i=1;i<track.length;i++){
+  const a=track[i-1],b=track[i]
+  if(time<=b.time)return a.angle+(b.angle-a.angle)*(time-a.time)/(b.time-a.time)
+ }
+ return track.at(-1).angle
+}
+
+export function makeSkin(part,rig,mesh,blend,overrides){
+ ensureRig(mesh?.isMesh,'Only a mesh can be skinned')
+ const p=mesh.geometry.attributes.position,indices=[],weights=[]
+ const byVertex=new Map(),v=new Vector3(),usage=new Set()
+ for(const edit of overrides){
+  const {vertex,influences,line}=edit,where={vertex,weightLine:line}
+  ensureRig(Number.isInteger(vertex)&&vertex>=0&&vertex<p.count,'Skin vertex ID is out of range',where)
+  ensureRig(!byVertex.has(vertex),'Duplicate weight override',where)
+  ensureRig(influences.length>=1&&influences.length<=4,'A vertex needs 1 to 4 weights',where)
+  const values=influences.map(([joint,weight])=>[indexOf(rig,joint),weight])
+  ensureRig(values.every(([i,w])=>i>=0&&w>=0&&w<=1)&&new Set(values.map(([i])=>i)).size===values.length,
+   'Weight joints must be distinct rig joints with values from 0 to 1',where)
+  const sum=values.reduce((s,[,w])=>s+w,0)
+  ensureRig(Math.abs(sum-1)<1e-6,'Skin weights must sum to one',{...where,sum})
+  byVertex.set(vertex,values.map(([i,w])=>[i,w/sum]))
+ }
+ let a,b
+ if(blend){
+  a=indexOf(rig,blend.a);b=indexOf(rig,blend.b)
+  ensureRig(a>=0&&b>=0&&a!==b,'Blend needs two distinct rig joints',{blendLine:blend.line})
+  ensureRig(Object.hasOwn(axes,blend.axis)&&blend.end-blend.start>1e-7,'Blend needs an axis and increasing start/end stations',{blendLine:blend.line})
+ }
+ ensureRig(blend||byVertex.size===p.count,'Skin needs a blend or a weight row for every vertex')
+ let mixedVertices=0,maxNormalizationError=0
+ for(let i=0;i<p.count;i++){
+  let values=byVertex.get(i)
+  if(!values){
+   v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
+   const t=Math.max(0,Math.min(1,(v.getComponent(axes[blend.axis])-blend.start)/(blend.end-blend.start)))
+   const w=t*t*(3-2*t)
+   values=[[a,1-w],[b,w]]
+  }
+  const nonzero=values.filter(([,w])=>w>0)
+  if(nonzero.length>1)mixedVertices++
+  let sum=0
+  for(let k=0;k<4;k++){
+   const [joint,weight]=nonzero[k]||[0,0]
+   const stored=Math.fround(weight)
+   indices.push(joint);weights.push(stored);sum+=stored
+   if(stored>0)usage.add(joint)
+  }
+  maxNormalizationError=Math.max(maxNormalizationError,Math.abs(sum-1))
+ }
+ return {part,rig:rig.id,indices,weights,summary:{vertices:p.count,mixedVertices,maxNormalizationError,
+  usedJoints:[...usage].map(i=>rig.joints[i].id),overrides:byVertex.size}}
+}
+
+function quaternionTrack(clip,{node,joint},track){
+ const axis=new Vector3(...joint.axis),rotation=new Quaternion(),times=[],values=[]
+ const key=(time,angle)=>{
+  times.push(time)
+  rotation.setFromAxisAngle(axis,angle*radians)
+  values.push(...rotation.toArray())
+ }
+ const keys=track.keys
+ key(keys[0].time,keys[0].angle)
+ for(let i=1;i<keys.length;i++){
+  const a=keys[i-1],b=keys[i],steps=turnSteps(a,b)
+  for(let j=1;j<steps;j++)key(a.time+(b.time-a.time)*j/steps,a.angle+(b.angle-a.angle)*j/steps)
+  key(b.time,b.angle)
+ }
+ if(Math.fround(times.at(-1))<Math.fround(clip.duration))key(clip.duration,keys.at(-1).angle)
+ return new QuaternionKeyframeTrack(node.name+'.quaternion',times,values)
+}
+
+// Construct true node hierarchies, skin attributes, inverse binds and animation tracks.
+export function animateModel(model,motion){
+ if(!motion)return {animations:[],dispose(){}}
+ const rigs=new Map(),allocated=[],names=new Set()
+ model.root.traverse(node=>names.add(node.name))
+ function uniqueName(base){
+  let name=base
+  for(let i=2;names.has(name);i++)name=base+'_'+i
+  names.add(name)
+  return name
+ }
+ for(const rig of motion.rigs){
+  const branches=new Map(),root=new Group()
+  root.name=uniqueName('__n3rig_'+rig.id)
+  model.root.add(root)
+  for(const joint of rig.joints){
+   const node=new Bone(),parent=branches.get(joint.parent)
+   node.name=uniqueName(jointNodeName(rig.id,joint.id))
+   node.position.fromArray(joint.point)
+   if(parent)node.position.sub(new Vector3(...parent.joint.point))
+   const parentNode=parent?.node||root
+   parentNode.add(node)
+   branches.set(joint.id,{node,joint})
+  }
+  rigs.set(rig.id,{branches,bones:[...branches.values()].map(branch=>branch.node)})
+ }
+ model.root.updateMatrixWorld(true)
+ for(const {part,rig,joint} of motion.attachments){
+  rigs.get(rig).branches.get(joint).node.attach(model.objects.get(part))
+ }
+ model.root.updateMatrixWorld(true)
+ for(const skin of motion.skins){
+  const original=model.objects.get(skin.part),geometry=original.geometry.clone()
+  allocated.push(geometry)
+  geometry.setAttribute('skinIndex',new BufferAttribute(Uint16Array.from(skin.indices),4))
+  geometry.setAttribute('skinWeight',new BufferAttribute(Float32Array.from(skin.weights),4))
+  const mesh=new SkinnedMesh(geometry,original.material)
+  copyTransform(mesh,original)
+  original.parent.add(mesh)
+  original.removeFromParent()
+  mesh.updateWorldMatrix(true,false)
+  mesh.bind(new Skeleton(rigs.get(skin.rig).bones),mesh.matrixWorld)
+  model.objects.set(skin.part,mesh)
+ }
+ model.root.updateMatrixWorld(true)
+ const clips=motion.clips.map(clip=>{
+  const branches=rigs.get(clip.rig).branches
+  const tracks=clip.tracks.map(track=>quaternionTrack(clip,branches.get(track.joint),track))
+  return new AnimationClip(clip.id,clip.duration,tracks)
+ })
+ function pose(clipName,time){
+  const clip=motion.clips.find(c=>c.id===clipName)
+  ensureRig(clip,'Unknown clip '+clipName)
+  ensureRig(Number.isFinite(time)&&time>=0&&time<=clip.duration,'Pose time lies outside the clip',{duration:clip.duration,time})
+  for(const [id,{branches}] of rigs)for(const [name,{node,joint}] of branches){
+   node.quaternion.setFromAxisAngle(new Vector3(...joint.axis),(id===clip.rig?angleAt(clip,name,time):0)*radians)
+  }
+  model.root.updateMatrixWorld(true)
+ }
+ function bakeSkinned(){
+  for(const skin of motion.skins){
+   const source=model.objects.get(skin.part),geometry=source.geometry.clone(),attr=geometry.attributes.position,v=new Vector3()
+   allocated.push(geometry)
+   for(let i=0;i<attr.count;i++){
+    source.getVertexPosition(i,v)
+    attr.setXYZ(i,v.x,v.y,v.z)
+   }
+   geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight')
+   geometry.computeVertexNormals()
+   const mesh=new Mesh(geometry,source.material)
+   copyTransform(mesh,source)
+   source.parent.add(mesh);source.removeFromParent();model.objects.set(skin.part,mesh)
+  }
+  model.root.updateMatrixWorld(true)
+ }
+ return {animations:clips,pose,bakeSkinned,dispose(){allocated.forEach(g=>g.dispose())}}
+}
+
+function copyTransform(target,source){
+ target.name=source.name
+ target.userData={...source.userData}
+ target.position.copy(source.position)
+ target.quaternion.copy(source.quaternion)
+ target.scale.copy(source.scale)
+ target.castShadow=source.castShadow;target.receiveShadow=source.receiveShadow
+}
+
