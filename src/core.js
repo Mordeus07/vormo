@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {animateModel} from './rig.js'
+import {projectUV,unwrap} from './uv.js'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
 export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
@@ -19,7 +20,8 @@ export function validate(s){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided','uv'].includes(key),'unknown field '+key)
+ if('uv'in n)ok(obj(n.uv)&&(num(n.uv.tile,1e-5)||n.uv.fit===true||num(n.uv.atlas,0,64)),'uv needs tile, fit or atlas')
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
  if('doubleSided'in n)ok(n.kind==='mesh'&&typeof n.doubleSided==='boolean','doubleSided is only valid on derived surfaces')
  if('detail'in n)ok(Object.hasOwn(detailLevels,n.detail),'detail must be low, standard or high')
@@ -137,9 +139,13 @@ export function build(s){
  if(n.kind==='group')o=new T.Group()
  else{
  const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow,!!p.doubleSided].join()
- const k=n.kind==='mesh'?n.mesh:JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap])
+ const k=n.kind==='mesh'?n.uv?n:n.mesh:JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap,n.uv])
  if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow,side:p.doubleSided?T.DoubleSide:T.FrontSide}))
- if(!shapes.has(k))shapes.set(k,geometry(n))
+ if(!shapes.has(k)){
+ let made=geometry(n)
+ if(n.uv){const plain=made;made=n.uv.atlas===undefined?projectUV(plain,n.uv):unwrap(plain,{margin:n.uv.atlas});plain.dispose()}
+ shapes.set(k,made)
+ }
  let g=shapes.get(k)
  count+=(g.index||g.attributes.position).count/3
  check(count<=1500000,'Too many triangles')

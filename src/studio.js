@@ -2,6 +2,7 @@ import * as T from 'three'
 import {build} from './core.js'
 import {animateModel,ensureRig} from './rig.js'
 import {texture,png} from './surface.js'
+import {imageSampler} from './images.js'
 const vec=(...v)=>new T.Vector3(...v),clamp=v=>Math.max(0,Math.min(1,v)),pi=Math.PI
 const rgb=hex=>new T.Color(hex).toArray()
 const norm=a=>vec(...a).normalize()
@@ -37,6 +38,7 @@ function meshData(scene,pose){
    const settings=scene.presentation?.surfaces?.[o.name]||{}
    const angle=(settings.grain_angle||0)*Math.PI/180
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
+    image:settings.image?imageSampler(scene.images[settings.image]):null,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
    list.push({pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
   })
@@ -244,7 +246,7 @@ function shade(g,surfaces,stage,lights){
  const {w,h,x,z,id,cam}=g,V=cam.z,bytes=Buffer.alloc(w*h*3)
  const ground=rgb(stage.ground),exposure=2**stage.exposure
  const backdrop={color:ground,rough:.76,metal:0,glow:0}
- const linear=[0,0,0],histogram=new Uint32Array(128)
+ const linear=[0,0,0],paint=[0,0,0],histogram=new Uint32Array(128)
  for(let i=0;i<w*h;i++){
   const floor=id[i]<0,m=floor?backdrop:surfaces[id[i]]
   let nx=g.nx[i],ny=g.ny[i],nz=g.nz[i],rough=m.rough,tint=1,metal=m.metal,ao=g.ao[i]
@@ -270,6 +272,9 @@ function shade(g,surfaces,stage,lights){
    const inv=1/Math.hypot(nx,ny,nz)
    nx*=inv;ny*=inv;nz*=inv
   }
+  for(let c=0;c<3;c++)paint[c]=1
+  if(m.image)m.image(g.u[i],g.v[i],paint)
+  for(let c=0;c<3;c++)paint[c]*=m.color[c]*tint
   let ndv=Math.max(.0001,nx*V.x+ny*V.y+nz*V.z)
   const rx=2*nx*ndv-V.x,ry=2*ny*ndv-V.y,rz=2*nz*ndv-V.z
   let fres=(1-clamp(ndv))**5
@@ -280,7 +285,7 @@ function shade(g,surfaces,stage,lights){
   const reflection=stage.ambient*sky*(.4+1.2*stripes)*(1-.48*rough)
   const ambient=stage.ambient*(.44+.31*ny)*ao
   for(let c=0;c<3;c++){
-   const base=m.color[c]*tint,f0=.04*(1-metal)+base*metal
+   const base=paint[c],f0=.04*(1-metal)+base*metal
    linear[c]=base*(ambient*(1-metal)+m.glow)+(f0+(1-f0)*fres)*reflection*ao
   }
   for(let k=0;k<lights.length;k++){
@@ -301,7 +306,7 @@ function shade(g,surfaces,stage,lights){
    const radiance=l.vis[i]*l.power*ndl*(.62+.38*ao)
    const disk=(1-rough)**2*Math.exp((rx*L.x+ry*L.y+rz*L.z-1)*6/(l.size*l.size+.004))
    for(let c=0;c<3;c++){
-    const albedo=m.color[c]*tint,f0=.04*(1-metal)+albedo*metal
+    const albedo=paint[c],f0=.04*(1-metal)+albedo*metal
     const F=f0+(1-f0)*l.f
     const diffuse=albedo*(1-metal)*(1-F)/pi
     linear[c]+=(diffuse+F*(spec+disk*.55)+coat)*radiance*l.tint[c]

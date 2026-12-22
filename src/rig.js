@@ -206,9 +206,12 @@ export function animateModel(model,motion){
  for(const skin of motion.skins){
   const original=model.objects.get(skin.part),geometry=original.geometry.clone()
   allocated.push(geometry)
-  geometry.setAttribute('skinIndex',new BufferAttribute(Uint16Array.from(skin.indices),4))
-  geometry.setAttribute('skinWeight',new BufferAttribute(Float32Array.from(skin.weights),4))
-  if(skin.correctives)addShapes(geometry,skin.correctives,original.matrixWorld)
+  // Texture seams duplicate vertices. Copies take the weights and shapes of their source.
+  const source=original.geometry.userData.source||Array.from({length:geometry.attributes.position.count},(_,i)=>i)
+  const spread=values=>source.flatMap(vertex=>values.slice(4*vertex,4*vertex+4))
+  geometry.setAttribute('skinIndex',new BufferAttribute(Uint16Array.from(spread(skin.indices)),4))
+  geometry.setAttribute('skinWeight',new BufferAttribute(Float32Array.from(spread(skin.weights)),4))
+  if(skin.correctives)addShapes(geometry,skin.correctives,original.matrixWorld,source)
   const mesh=new SkinnedMesh(geometry,original.material)
   copyTransform(mesh,original)
   original.parent.add(mesh)

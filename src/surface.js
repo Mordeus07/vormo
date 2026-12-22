@@ -105,6 +105,15 @@ export function finishGLB(raw,scene,rig,withLights=false){
   }
   return {index:images.get(id)}
  }
+ function picture(name){
+  if(!images.has(name)){
+   const data=Buffer.from(scene.images[name],'base64'),bufferView=json.bufferViews.push({buffer:0,byteLength:data.length,byteOffset:len})-1
+   const source=(json.images??=[]).push({name,bufferView,mimeType:'image/png'})-1
+   bin.push(pad(data));len+=bin.at(-1).length
+   images.set(name,(json.textures??=[]).push({source})-1)
+  }
+  return {index:images.get(name)}
+ }
  const variants=new Map()
  for(const n of json.nodes){
   if(n.mesh===undefined)continue
@@ -125,6 +134,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
      m.pbrMetallicRoughness.metallicRoughnessTexture=mapFor(style,pbr,'roughness')
      if(pbr.bump!==0)m.normalTexture={...mapFor(style,pbr,'normal'),scale:pbr.bump??1}
     }
+    if(pbr.image&&p.attributes.TEXCOORD_0!==undefined){m.name=pbr.image;m.pbrMetallicRoughness.baseColorTexture=picture(pbr.image)}
     const anisotropy=pbr.anisotropy??(style==='brushed'?.6:0)
     if(anisotropy>0&&p.attributes.TEXCOORD_0!==undefined){
      usesAnisotropy=true

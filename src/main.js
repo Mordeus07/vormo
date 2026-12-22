@@ -3,8 +3,8 @@ import path from 'node:path'
 import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
-import {compile} from './language/compiler.js'
-import {reference} from './language/reference.js'
+import {compile,CompileError} from './language/compiler.js'
+import {reference,specification} from './language/reference.js'
 import version from 'n3-version'
 import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
@@ -23,8 +23,41 @@ function appearance(r,look){
 }
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage='node n3.cjs check|inspect|topology|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--clip=name --time=seconds] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
+const usage=`n3 check|inspect|topology|build|render source.n3 [parameter=value] [options]
+n3 spec [topic]   print the language reference, or one topic of it
+n3 mcp            serve the tools to an MCP client over stdio
+
+Options
+ --out=folder          where build and render write, default beside the source
+ --quality=draft|standard|final   --view=perspective|front|side|top   --flat
+ --look=studio|daylight|dusk|neon   --lights
+ --clip=name --time=seconds       pose of the image
+ --part=id             part for inspect and topology   --vertex=n --face=n
+ --verbose             list every passed check
+ --no-audit            skip the automatic review   --no-mark  keep the colors of failing parts
+ --root=folder         let include and image reach files in this folder
+
+render still draws a model that has errors. It marks the parts involved and exits with code 1.`
 const report=e=>e.report||{ok:false,code:e instanceof RigError?'RIG':'ERROR',message:e.message,...e.details}
+const markColor='#ff2bd6'
+// Compile for an image. A model with errors keeps every part that could be built, and the parts named by an error glow.
+function drawable(run,mark=true){
+ try{return {result:run()}}catch(error){
+  if(!(error instanceof CompileError)||!error.partial.summary)throw error
+  const {partial,report}=error,ids=new Set()
+  for(const item of report.errors)for(const [id,part] of partial.parts){
+   const named=[...(item.parts||[]),...(item.colliding||[]).flat()]
+   // Older checks name source lines only.
+   if(named.length?named.includes(id):item.code==='CONSTRAINT'&&[item.partLine,...(item.partLines||[])].includes(part.line))ids.add(id)
+  }
+  const marked=partial.scene.nodes.filter(node=>ids.has(node.id)).map(node=>node.id)
+  if(!mark||!marked.length)return {result:partial,report}
+  const {finishes={},surfaces={}}=partial.scene.presentation||{},without=map=>Object.fromEntries(Object.entries(map).filter(([id])=>!ids.has(id)))
+  const scene={...partial.scene,nodes:partial.scene.nodes.map(node=>ids.has(node.id)?{...node,color:markColor,metal:0,rough:.6,glow:.35}:node),
+   presentation:{...partial.stage,finishes:without(finishes),surfaces:without(surfaces)}}
+  return {result:{...partial,scene},report:{...report,marked,markColor}}
+ }
+}
 const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
  const m=build(result.scene)
@@ -66,30 +99,37 @@ function objFile(entries){
 }
 function schema(properties={},required=[]){return {type:'object',properties,required,additionalProperties:false}}
 const src={type:'string',description:'Complete N3 source. First call n3_spec for syntax.'}
-const props={source:src,params:{type:'object',additionalProperties:{type:'number'},description:'Numeric parameter overrides in metres or bare counts.'}}
+const props={source:src,
+ params:{type:'object',additionalProperties:{type:['number','string']},description:'Parameter overrides. Use a string with a unit such as "168mm", or a number in metres, degrees or a plain count.'},
+ files:{type:'object',additionalProperties:{type:'string'},description:'Files for include and image, by the path used in the source. Text for .n3 files and base64 for .png files.'}}
 const api=[
- ['n3_spec','N3 modeling language reference.',schema()],
- ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
+ ['n3_spec','N3 modeling language reference. Pass a topic for one section.',schema({topic:{type:'string'}})],
+ ['n3_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['n3_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
- ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure and a PNG.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0}},['source'])],
+ ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
 function request(name,args){
- if(name==='n3_spec')return reference
+ if(name==='n3_spec')return specification(args.topic)
  if(!api.some(a=>a.name===name))throw Error('Unknown tool')
- let r=compile(args.source,args.params)
+ const files=args.files||{},run=()=>compile(args.source,args.params,{
+  readFile:path=>Object.hasOwn(files,path)?{id:path,text:files[path]}:null,
+  readBytes:path=>Object.hasOwn(files,path)?{id:path,data:Buffer.from(files[path].replace(/^data:[^,]*,/,''),'base64')}:null})
+ if(name==='n3_render'||name==='n3_preview'){
+  const {result,report}=drawable(run),marked=report?{errors:report.errors,marked:report.marked}:null
+  if(name==='n3_preview')return {png:view(result,args.angle),metrics:{...marked},failed:Boolean(report)}
+  if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
+  const image=studio(appearance(result,args.look),args.angle,args.quality||'standard',{},args.clip?{clip:args.clip,time:args.time??0}:null)
+  return {...image,metrics:{...image.metrics,...marked,...(result.summary.warnings?{warnings:result.summary.warnings}:{})},failed:Boolean(report)}
+ }
+ const r=run()
  switch(name){
  case 'n3_check':return args.verbose?{...r.summary,results:r.checks}:r.summary
  case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
  case 'n3_scene':return r.scene
  case 'n3_topology':return readTopology(r,args.id,args.vertex,args.face)
- case 'n3_render':{
-  if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
-  return studio(appearance(r,args.look),args.angle,args.quality||'standard',{},args.clip?{clip:args.clip,time:args.time??0}:null)
- }
- case 'n3_preview':return view(r,args.angle)
  }
 }
 async function serve(){
@@ -107,15 +147,32 @@ async function serve(){
   else if(a.method==='tools/call'){
    try{
     const val=request(a.params.name,a.params.arguments||{})
-    out.result={content:val.png?[{type:'text',text:JSON.stringify(val.metrics)},{type:'image',data:val.png.toString('base64'),mimeType:'image/png'}]:[Buffer.isBuffer(val)?{type:'image',data:val.toString('base64'),mimeType:'image/png'}:{type:'text',text:typeof val==='string'?val:JSON.stringify(val)}]}
+    out.result={...(val.failed?{isError:true}:{}),content:val.png?[{type:'text',text:JSON.stringify(val.metrics)},{type:'image',data:val.png.toString('base64'),mimeType:'image/png'}]:[Buffer.isBuffer(val)?{type:'image',data:val.toString('base64'),mimeType:'image/png'}:{type:'text',text:typeof val==='string'?val:JSON.stringify(val)}]}
    }catch(e){out.result={isError:true,content:[{type:'text',text:JSON.stringify(report(e))}]}}
   }else out.error={code:-32601,message:'Unknown method'}
   send(out)
  }
 }
+// Included files and images are read from the folder of the source, or from --root.
+function fileAccess(input,root){
+ const base=path.resolve(root),main=path.dirname(path.resolve(input))
+ const resolve=(name,from,extension)=>{
+  if(path.isAbsolute(name)||!name.toLowerCase().endsWith(extension))return null
+  const file=path.resolve(from?path.dirname(path.join(main,from)):main,name)
+  if(!fs.existsSync(file))return null
+  // Resolve links first, so that a link cannot lead outside the folder.
+  const real=fs.realpathSync(file),inside=path.relative(fs.realpathSync(base),real)
+  if(inside.startsWith('..')||path.isAbsolute(inside))return null
+  return {file:real,id:path.relative(main,file).replaceAll('\\','/')}
+ }
+ return {
+  readFile(name,from){const found=resolve(name,from,'.n3');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
+  readBytes(name,from){const found=resolve(name,from,'.png');return found&&{id:found.id,data:fs.readFileSync(found.file)}}
+ }
+}
 async function cli(){
  let [verb,input,...args]=process.argv.slice(2)
- if(verb==='spec')return console.log(reference)
+ if(verb==='spec')return console.log(specification(input))
  if(verb==='mcp'){
   await initializeBooleans()
   return serve()
@@ -123,7 +180,7 @@ async function cli(){
  if(!verb||verb==='--help')return console.log(usage)
  if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
  let quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
- let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false
+ let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
@@ -137,15 +194,19 @@ async function cli(){
   else if(arg.startsWith('--face='))face=Number(arg.slice(7))
   else if(arg.startsWith('--view='))angle=arg.slice(7)
   else if(arg==='--verbose')verbose=true
+  else if(arg==='--no-audit')audit=false
+  else if(arg==='--no-mark')mark=false
+  else if(arg.startsWith('--root='))root=arg.slice(7)
   else{
-   const m=/^([a-zA-Z][a-zA-Z0-9_]*)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)(mm|cm|m|deg)?$/.exec(arg)
+   const m=/^([a-zA-Z][a-zA-Z0-9_]*)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?:mm|cm|m|deg)?)$/.exec(arg)
    if(!m||m[1] in set)throw Error('Invalid or duplicate argument: '+arg)
-   set[m[1]]=Number(m[2])*(m[3]==='mm'?.001:m[3]==='cm'?.01:1)
+   set[m[1]]=m[2]
   }
  }
  await initializeBooleans()
- let r=appearance(compile(fs.readFileSync(input,'utf8'),set),look)
- let out={...r.summary}
+ const run=()=>compile(fs.readFileSync(input,'utf8'),set,{audit,...fileAccess(input,root)})
+ const drawn=verb==='render'?drawable(run,mark):{result:run()},r=appearance(drawn.result,look)
+ const out=drawn.report?{...drawn.report}:{...r.summary}
  if(verbose){out.results=r.checks;out.presentation=r.stage}
  if(verb==='inspect')out.inspection=part?inspection(r,part):[...r.parts.keys()]
  if(verb==='topology')out.topology=readTopology(r,part,vertex,face)
@@ -171,6 +232,7 @@ async function cli(){
   out.outputs=files.map(([p])=>p)
  }
  console.log(JSON.stringify(out,null,2))
+ if(drawn.report)process.exitCode=1
 }
 if(require.main===module)cli().catch(e=>{console.error(JSON.stringify(report(e),null,2));process.exitCode=1})
 export {compile,reference,view,request,glb,studio,finishGLB,flat,initializeBooleans}

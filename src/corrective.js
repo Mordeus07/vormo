@@ -120,13 +120,14 @@ export function makeCorrective({id,rig,skin,mesh,faces,driver,from,to,ease,edits
 }
 
 // Shapes become relative glTF morph targets in the local space of the skinned mesh.
-export function addShapes(geometry,shapes,matrixWorld){
+export function addShapes(geometry,shapes,matrixWorld,source){
  const count=geometry.attributes.position.count,inverse=new Matrix3().setFromMatrix4(matrixWorld).invert().elements
  const turn=new Matrix3().setFromMatrix4(matrixWorld).transpose().elements
  const target=(shape,values,e)=>{
-  const array=new Float32Array(count*3)
-  shape.vertices.forEach((vertex,i)=>{
-   const [x,y,z]=values.slice(3*i,3*i+3)
+  const array=new Float32Array(count*3),slot=new Map(shape.vertices.map((vertex,i)=>[vertex,i]))
+  source.forEach((from,vertex)=>{
+   if(!slot.has(from))return
+   const i=slot.get(from),[x,y,z]=values.slice(3*i,3*i+3)
    for(let k=0;k<3;k++)array[3*vertex+k]=e[k]*x+e[k+3]*y+e[k+6]*z
   })
   const attribute=new Float32BufferAttribute(array,3)

@@ -44,10 +44,14 @@ repeat i in 2 {
  box battery (34mm,14mm,60mm) brass at ((i*2-1)*56mm,deck+7mm,0) bevel 4mm
 }
 
-box lid (196mm,10mm,152mm) lidPaint at (0,rimTop+6mm,1mm) bevel 4mm
+box lid (194mm,10mm,152mm) lidPaint at (0,rimTop+6mm,1mm) bevel 4mm
 box lidInset (150mm,2mm,104mm) shell at (0,rimTop+11.5mm,1mm) bevel .8mm
 box handle (48mm,6mm,8mm) steel at (0,rimTop+6mm,80mm) bevel 2.4mm
-cylinder hingePin (4mm,150mm) steel at (0,rimTop+6mm,-82mm) turn (0,0,90)
+cylinder hingePin (4mm,206mm) steel at (0,rimTop+6mm,-82mm) turn (0,0,90)
+// The pin rests in two ears outside the lid.
+repeat side in 2 {
+ box ear (6mm,22mm,24mm) shell at ((side*2-1)*101mm,rimTop+1mm,-78mm) bevel 2mm
+}
 
 rig scannerRig {
  joint hinge at (0,rimTop+6mm,-82mm) axis (-1,0,0) limits (0,115)

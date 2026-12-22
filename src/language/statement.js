@@ -1,5 +1,5 @@
 import {Skipped,problem} from './diagnostics.js'
-import {accepts,arithmetic,describe,expected,functions,lengthOf,parseNumber,quantity,shared,truth} from './quantities.js'
+import {accepts,arithmetic,describe,expected,functions,isBare,lengthOf,parseNumber,quantity,shared,truth} from './quantities.js'
 
 export const tiny=1e-5
 export const snap=v=>Math.round(v*1e9)/1e9
@@ -141,6 +141,7 @@ export class Statement{
   const t=this.tok(),q=this.expression()
   if(!this.dry&&!accepts[kind](q))this.fail('UNITS','Expected '+expected[kind]+', got '+describe(q),
    kind==='length'?'Use mm, cm or m. Bare numbers are metres.':kind==='angle'?'Use degrees, written 45 or 45deg.':kind==='number'?'Divide by a value with the same unit to get a ratio or a count.':'Compare two values with ==, !=, <, >, <= or >=.',{},t)
+  if(kind==='length'&&isBare(q)&&Math.abs(q.v)>=1)this.c.bareSizes=true
   return q.v
  }
  length(){return this.typed('length')}

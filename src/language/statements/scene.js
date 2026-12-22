@@ -1,6 +1,7 @@
 import {finishes,looks,rig} from '../../looks.js'
 import {detailLevels} from '../../core.js'
 import {readImage} from '../../images.js'
+import {UnwrapError} from '../../uv.js'
 
 export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow']
 
@@ -117,5 +118,24 @@ function allow(s){
  if(!Object.hasOwn(allowed,kind))s.failHead('ALLOW','Unknown exception '+kind,'Use allow floating [parts] or allow overlap [parts].',s.c.suggest(kind,Object.keys(allowed)))
  for(const part of s.partList())allowed[kind].add(part.id)
 }
-export const commands={look,light,shadows,camera,ground,detail,budget,mat:material,allow,
+// Give parts texture coordinates that never overlap, ready for painting or baking.
+function unwrap(s){
+ const {c}=s,parts=s.peek()==='['?s.partList():[s.ref({group:true})].flatMap(part=>part.group?c.visibleMembers(part):part)
+ const margin=s.eat('margin')?s.number():6
+ if(!Number.isInteger(margin)||margin<1||margin>64)s.failHead('RANGE','Invalid margin','Use 1 to 64 pixels of a 1024 pixel atlas.',{value:margin})
+ for(const part of parts)c.atlases.set(part.id,{margin})
+ c.defer(s,()=>{
+  for(const part of parts){
+   if(c.consumed.has(part.id))s.failHead('UNWRAP','Part '+part.id+' was consumed by another operation','Unwrap the final visible part.',{parts:[part.id]})
+   try{
+    const {charts,coverage,maxStretch}=c.withModel([{...c.nodes.get(part.id),uv:{atlas:margin}}],model=>model.objects.get(part.id).geometry.userData.atlas)
+    s.record(true,'unwrap '+part.id,{charts,coverage:Math.round(coverage*1000)/1000,maxStretch:Math.round(maxStretch*1000)/1000})
+   }catch(error){
+    if(!(error instanceof UnwrapError))throw error
+    s.failHead('UNWRAP',error.message,'Reduce the detail of the part or its margin.',{parts:[part.id],...error.details})
+   }
+  }
+ })
+}
+export const commands={unwrap,look,light,shadows,camera,ground,detail,budget,mat:material,allow,
  ambient:level('ambient',0,3),exposure:level('exposure',-8,8),ao:level('ao',0,1)}

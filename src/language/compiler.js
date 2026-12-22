@@ -50,7 +50,7 @@ export class Compiler{
   this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
   this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
-  this.meshReports=new Map();this.probes=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
+  this.atlases=new Map();this.meshReports=new Map();this.probes=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
   this.profiles=new Map();this.sections=new Map();this.formBoundaries=new Map()
   this.editable=new Map();this.regions=new Map();this.brushsets=new Map()
   this.rigs=new Map();this.clips=new Map();this.attachments=new Map();this.skinBinds=new Map()
@@ -273,6 +273,12 @@ export class Compiler{
   if([...variants.values()].reduce((sum,n)=>sum+n,0)>12*1024**2)
    this.guard(()=>problem(null,'TEXTURE_BUDGET','Procedural texture budget exceeded','Reduce texture resolution or reuse material definitions.'))
   for(const id of consumed){delete painted[id];delete surfaceSettings[id]}
+  // Texture coordinates come last. Until here vertex numbers match the authored cages.
+  for(const node of scene.nodes){
+   const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
+   if(atlas)node.uv={atlas:atlas.margin}
+   else if(settings.image)node.uv=settings.fit?{fit:true}:{tile:settings.tile}
+  }
   if(this.configured.size||this.styles.size||this.materialSettings.size)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
   if(this.images.size)scene.images=Object.fromEntries([...this.images].map(([name,data])=>[name,data.toString('base64')]))
  }

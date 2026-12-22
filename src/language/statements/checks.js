@@ -173,12 +173,12 @@ function watertight(s){
  c.defer(s,()=>{
   const report=c.report(part)
   const hint=part.kind==='tube'&&report.boundaryEdges&&!c.nodes.get(part.id).cap?'Add cap to close both ends of the tube.':'Inspect the profile for open ends, reversed winding or collapsed faces. This check cannot repair the mesh.'
-  s.record(report.watertight,'watertight '+part.id,{partLine:part.line,...report},hint)
+  s.record(report.watertight,'watertight '+part.id,{parts:[part.id],partLine:part.line,...report},hint)
  })
 }
 function ground(s){
  const part=s.ref({group:true})
- s.c.defer(s,()=>s.record(Math.abs(part.bottom)<=tiny,'ground '+part.id,{gap:snap(part.bottom),partLines:[part.line],moveFirstBy:[0,snap(-part.bottom),0]},'Place with floor or translate Y by '+snap(-part.bottom)+' m.'))
+ s.c.defer(s,()=>s.record(Math.abs(part.bottom)<=tiny,'ground '+part.id,{parts:part.group?part.members.map(p=>p.id):[part.id],gap:snap(part.bottom),partLines:[part.line],moveFirstBy:[0,snap(-part.bottom),0]},'Place with floor or translate Y by '+snap(-part.bottom)+' m.'))
 }
 function inside(s){
  const a=s.ref({group:true}),b=s.ref({group:true})
@@ -186,7 +186,7 @@ function inside(s){
  s.c.defer(s,()=>{
   const margin=Math.min(...a.lo.map((x,i)=>Math.min(x-b.lo[i],b.hi[i]-a.hi[i]))),fits=a.lo.every((x,i)=>a.hi[i]-x<=b.hi[i]-b.lo[i]+tiny)
   const move=fits?a.lo.map((x,i)=>Math.max(0,b.lo[i]-x)+Math.min(0,b.hi[i]-a.hi[i])):null
-  s.record(margin>=-tiny,'inside '+a.id+' '+b.id,{partLines:[a.line,b.line],axisGaps:axisGaps(a,b).map(snap),moveFirstBy:move?.map(snap)||null,margin:snap(margin)},move?moveHint:'The first part is too large. Resize it before moving.')
+  s.record(margin>=-tiny,'inside '+a.id+' '+b.id,{parts:[a,b].flatMap(p=>p.group?p.members.map(m=>m.id):[p.id]),partLines:[a.line,b.line],axisGaps:axisGaps(a,b).map(snap),moveFirstBy:move?.map(snap)||null,margin:snap(margin)},move?moveHint:'The first part is too large. Resize it before moving.')
  })
 }
 const moveHint='Add moveFirstBy to the first part offset in metres, or correct its placement rule. Recheck all constraints.'
@@ -222,13 +222,27 @@ function contact(s,verb){
   else if(verb==='touch'&&points)move=points[1].map((value,k)=>value-points[0][k])
   const pass=!penetrating&&(verb==='clear'||(verb==='touch'?gapM<=contactTolerance:gapM>=minimum-contactTolerance&&gapM<=maximum+contactTolerance))
   const shown=penetrating||verb!=='clear'
-  s.record(pass,verb+' '+a.id+' '+b.id,{partLines:[a.line,b.line],...(a.group||b.group?{closestParts:[x.id,y.id]}:{}),...(shown?{gapM:snap(gapM)}:{}),penetrating,
+  s.record(pass,verb+' '+a.id+' '+b.id,{parts:[x.id,y.id],partLines:[a.line,b.line],...(shown?{gapM:snap(gapM)}:{}),penetrating,
    ...(penetrating&&thicknessM!==undefined?{overlapThicknessM:snap(thicknessM)}:{}),...(inside?{inside,solid}:{}),...(method?{method}:{}),...(verb==='gap'?{minimum,...(maximum<Infinity?{maximum}:{})}:{}),
    ...(points&&shown?{points:points.map(p=>p.map(snap))}:{}),axisGaps:gaps.map(snap),moveFirstBy:move.map(snap)},moveHint)
  })
 }
+// No two parts of a list may run into each other.
+function apart(s){
+ const {c}=s,list=s.partList()
+ if(list.length<2||new Set(list.map(part=>part.id)).size!==list.length)s.failHead('CHECK','Expected at least two different parts','List parts or a prefix, such as check apart [post_*].')
+ c.defer(s,()=>{
+  const colliding=[]
+  let pairs=0
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+   if(++pairs>4000)s.failHead('LIMIT','Too many pairs','List at most 90 parts in one check.')
+   if(c.contacts.relate(list[i],list[j],2*contactTolerance).penetrating)colliding.push([list[i].id,list[j].id])
+  }
+  s.record(!colliding.length,'apart '+list.length+' parts',{pairs,...(colliding.length?{colliding:colliding.slice(0,12),collidingPairs:colliding.length}:{})},'Increase the spacing between the listed pairs.')
+ })
+}
 const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,faces,deviation:compareShapes,silhouette:compareShapes,
- seam,void:probe,solid:probe,watertight,ground,inside,touch:contact,clear:contact,gap:contact}
+ seam,void:probe,solid:probe,watertight,ground,inside,touch:contact,clear:contact,gap:contact,apart}
 function check(s){
  const t=s.tok(),verb=s.name()
  if(!Object.hasOwn(verbs,verb))s.fail('CHECK','Unknown check '+verb,'Choose '+Object.keys(verbs).join(', ')+'.',s.c.suggest(verb,Object.keys(verbs)),t)
