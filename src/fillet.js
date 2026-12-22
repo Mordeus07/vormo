@@ -220,7 +220,8 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
    // A cross-section that runs backwards along its edge has no room between its neighbors.
    for(let r=0;r<path.length;r++){
     const next=rings[(r+1)%rings.length],here=rings[r],{along,points:[start,end]}=path[r]
-    need(here.every((p,i)=>dot(sub(next[i],p),along)>-scale*1e-7),(chamfer?'Size':'Radius')+' is too large for a short or tightly curved edge',{edge:[start,end].map(p=>p.map(x=>Math.round(x*1e6)/1e6)),advice:'Round inner edges before outer ones'})
+    const length=size(sub(end,start)),least=Math.min(...here.map((p,i)=>dot(sub(next[i],p),along)))
+    need(least>-scale*1e-7,(chamfer?'Size':'Radius')+' is too large for a short or tightly curved edge',{largestM:Math.floor(amount*length/(length-least)*1e7)/1e7,edge:[start,end].map(p=>p.map(x=>Math.round(x*1e6)/1e6)),advice:'Round inner edges before outer ones'})
    }
    ;(seed.convex?cutters:fillers).push(make(rings,chamfer?'chamfer':'fillet',closed))
   }

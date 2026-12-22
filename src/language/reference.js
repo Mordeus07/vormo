@@ -19,7 +19,8 @@ Math: + - * / %, pi, sqrt, abs, sin, cos, tan, asin, acos, atan, atan2(y,x), hyp
 Measurements of an earlier part or group: id.width/height/depth, id.x/y/z (center), id.left/right/bottom/top/back/front.`,
  shapes:`box (X,Y,Z), sphere (radius), ellipsoid (X,Y,Z), cylinder (radius,height) along Y, ring (majorRadius,tubeRadius) in the XY plane, lathe [(radius,y),...] around Y, extrude (depth) [(x,y),...] along Z, tube (radius) [(x,y,z),...] along a smooth path.
 Order: shape, ID, dimensions, optional material, then clauses.
-Placement, choose one: floor | at (x,y,z) | on, under, left, right, front, behind or center TARGET. Without one the center is the origin. Face placements center the other two axes on the target. TARGET is a part or a group.
+A lathe, tube or extrusion without a placement keeps the coordinates of its points, and an extrusion is centered on Z = 0. Other shapes then sit at the origin.
+Placement, choose one: floor | at (x,y,z) | on, under, left, right, front, behind or center TARGET. These move the whole shape by its measured bounds. Face placements center the other two axes on the target. TARGET is a part or a group.
 gap d separates the faces. offset (x,y,z) moves in world axes afterwards. turn (x,y,z) rotates in degrees before the part is measured and placed.
 round r rounds a box or extrusion (bevel means the same). cap closes the ends of a tube. detail low|standard|high sets sampling, for one shape or once for the model before any shape. budget triangles N sets a ceiling.`,
  logic:`repeat i in 4 { ... }          // i counts from 0. Close with } on its own line
@@ -38,22 +39,22 @@ at puts the origin of the block at that point. turn and mirror x|y|z act around 
  checks:`check touch A B: surfaces meet and do not cut into each other. check clear A B: they do not cut into each other. check gap A B min 2mm [max 5mm]. check apart [post_*,shelf]: no pair in the list collides. check ground A. check inside A B compares bounding boxes. All but inside measure the real triangles with 0.01 mm tolerance. assert a.top == b.bottom tests any condition.
 check watertight A. check void A from (x,y,z) to (x,y,z) radius r: the path is open. check solid A at (x,y,z). check intersections A: the surface does not cross itself.
 Geometry checks run on the finished model, so later groups and attachments count.
-Every compilation reports all independent errors at once. It also reviews the model without being asked. FLOATING: a part that nothing holds, with moveBy. HIDDEN: a part inside another solid. COPIES_OVERLAP: repeated parts that collide. COPLANAR: two colors on one visible plane. SCALE: sizes that look like millimetres written as metres. Fix warnings, or accept them with allow floating [part] or allow overlap [a,b]. overlaps lists parts that share much volume. That is normal for embedded details.`,
+Every compilation reports all independent errors at once. It also reviews the model without being asked. FLOATING: a part that nothing holds, with moveBy. HIDDEN: a part inside another solid. COPIES_OVERLAP: repeated parts that collide. COPLANAR: two colors on one visible plane. NO_MATERIAL: a white part among colored ones. SCALE: sizes that look like millimetres written as metres. Fix warnings, or accept them with allow floating [part] or allow overlap [a,b]. overlaps lists parts that share much volume. That is normal for embedded details.`,
  solids:`subtract out base [cavity,vent_*], union out [a,b], intersect out [a,b]. Operands must be closed and are replaced by the result. The first gives the material.
 fillet out part radius 3mm [edges WORDS] [near (x,y,z) radius r] [steps n] rounds sharp edges of a finished solid. chamfer out part size 2mm ... cuts them flat. WORDS narrow the choice together: all, top, bottom, left, right, front, back, vertical, horizontal, convex (outer edges), concave (inner corners). Example: fillet soft body radius 4mm edges top convex. An error states the largest radius that fits.`,
- forms:`profile outline [(x,y),...] is a counterclockwise closed cross-section. section name at z [(x,y),...] is one at a station.
-sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel, capped unless uncapped. loft solid [a,b,c] smooth steps 10 mat steel joins equal counterclockwise sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses open sections with increasing X. Thickness goes toward -Y. Loft and surface accept range (startZ,endZ).
+ forms:`profile outline [(x,y),...] is a counterclockwise closed cross-section. section name at z [(x,y),...] is one at a station. Instead of points write rect (w,h) round r or ellipse (w,h), with optional center (x,y). Both have 24 points and loft together. Both statements work inside repeat, def and group. A list accepts section names, copies like s[2], and s_* for all copies in order.
+sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel, capped unless uncapped. The Y axis of the profile follows up. loft solid [a,b,c] smooth steps 10 mat steel joins equal counterclockwise sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses open sections with increasing X. Thickness goes toward -Y. Loft and surface accept range (startZ,endZ).
 check seam a end b start within .1mm angle 15deg compares boundaries named start, end, left and right.`,
  organic:`blob body blend 3cm [detail 8mm] mat fur { melts pieces into one closed skin. Rows:
  ball (x,y,z) radius 5cm, or radius (rx,ry,rz)
  limb (from) (to) radius 3cm to 2cm
  carve ball ... or carve limb ... removes material
-Each row can end with blend 1cm for a tighter joint and mirror x|y|z for a mirrored twin. Smaller detail costs more triangles. This is the quickest way to make characters, animals, handles and soft shapes.
+Each row can end with blend 1cm for a tighter joint and mirror x|y|z for a mirrored twin. Smaller detail costs more triangles. Overlapping pieces swell a little where they blend, so use a small blend for flat or exact forms and prefer a rounded box or loft for cushions and panels. This is the quickest way to make characters, animals, handles and soft shapes.
 A blob is an editable cage. region cheek at (x,y,z) radius (rx,ry,rz) mirror x selects vertices. sculpt edited body { takes move cheek by (x,y,z), inflate cheek by d, smooth cheek strength s steps n, and vertex ID at (x,y,z).
 Other cages: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { with vertex (x,y,z) and face [ids] rows. subdivide fine base steps 2. split edited fine edge (v0,v1). brushes name { stores edits for sculpt out part using name. retopo game sculpted guide base budget 1400 maxmove 20mm.
 check faces game atmost 1400. check deviation game sculpted within 4mm. check silhouette game sculpted min .97. n3 topology file.n3 --part=game prints vertex and face IDs.`,
  textures:`mat wood image "oak.png" tile 40cm repeats an 8-bit PNG at its real size on every side of a part. mat sign image "logo.png" fit stretches it over each side. A color after mat name tints the image. Paths are relative to the source, inside its folder.
-unwrap part [margin 6] gives a part texture coordinates that never overlap, for painting or baking. With fit the image then follows that layout. unwrap also accepts a list or a group.`,
+unwrap part [margin 6] gives a part texture coordinates that never overlap, for painting or baking. With fit the image then follows that layout. unwrap also accepts a list or a group. It also evens out the scale of woven, brushed and wood finishes on curved parts.`,
  motion:`rig arm {
  joint shoulder at (x,y,z) axis (0,0,1) limits (-90,90)
  joint elbow parent shoulder at (x,y,z) axis (0,0,1) limits (0,140) tip (x,y,z)
@@ -66,7 +67,9 @@ IK: in the rig, ik grip root shoulder mid elbow tip (x,y,z) bend positive [withi
 check clearance wave [hand,arm_*] [table] min 2mm [from 0 to 1.5] proves a gap for the whole time, also between keys. check angle wave elbow at .5 equals 30 within .1. check distance for slides. check weights body.
 correct bend on body drive elbow from 0 to 100 ease in { reshapes skin as a joint turns, with rows preserve volume [strength 0..1] and move|inflate|smooth region. check volume body in wave at 1 min .98. check area body in wave at 1 min .2. check intersections body in wave at 1.`,
  appearance:lookSpec,
- commands:`n3 check file.n3 [name=value] prints measurements, warnings and errors as JSON. n3 render file.n3 --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. n3 build file.n3 --out=dir writes GLB, PNG and scene JSON. n3 inspect file.n3 --part=id. n3 topology file.n3 --part=id. n3 spec topic.
+ commands:`n3 check file.n3 [name=value] prints measurements, warnings and errors as JSON. n3 render file.n3 --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. n3 build file.n3 --out=dir writes GLB, PNG and scene JSON.
+For render: --view=front|side|top|perspective, --camera=215,10 for azimuth and elevation, --focus=part or group to fill the frame with it, --quality=draft|standard|final, --clip=name --time=seconds for a pose. For check: --verbose lists passed checks, --no-audit skips the review.
+ n3 inspect file.n3 --part=id. n3 topology file.n3 --part=id. n3 spec topic.
 Work in short rounds: write the main volumes, check, render, look at the image, fix every error and warning, then add detail. Test a second set of parameters before finishing.`
 }
 export const topicNames=Object.keys(topics)

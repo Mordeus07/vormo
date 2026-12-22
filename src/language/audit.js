@@ -11,7 +11,7 @@ export function audit(c,summary){
  const {contacts,warnings,allowed}=c,parts=c.scene.nodes.map(node=>c.parts.get(node.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
  const warn=(code,message,hint,details)=>warnings.push({code,...lineOf(details.parts),message,hint,...details})
  const lineOf=ids=>({line:c.parts.get(ids[0]).line})
- const moving=new Set([...c.attachments.keys(),...c.skinBinds.keys(),...[...c.rigs.values()].flatMap(rig=>(rig.ik||[]).map(chain=>chain.marker).filter(Boolean))])
+ const moving=new Set([...c.attachments.keys(),...c.skinBinds.keys()]),markers=new Set([...c.rigs.values()].flatMap(rig=>(rig.ik||[]).map(chain=>chain.marker).filter(Boolean)))
  const parent=parts.map((_,i)=>i),find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i}
 
  // --- Contacts and overlaps between nearby pairs
@@ -52,14 +52,14 @@ export function audit(c,summary){
  // --- Parts that nothing holds up
  const groups=new Map()
  parts.forEach((part,i)=>{const root=find(i);if(!groups.has(root))groups.set(root,[]);groups.get(root).push(part)})
- if(complete&&groups.size>1){
+ // With missing parts, whatever they carried would look loose.
+ if(complete&&groups.size>1&&!c.errors.skipped){
   const lowest=Math.min(...parts.map(part=>part.lo[1])),level=c.scene.nodes.some(node=>node.ground)||Math.abs(lowest)<joinTolerance?0:null
   const clusters=[...groups.values()],size=list=>Math.hypot(...[0,1,2].map(k=>Math.max(...list.map(p=>p.hi[k]))-Math.min(...list.map(p=>p.lo[k]))))
   // Without a floor the largest cluster is the model and the others are loose.
   const main=level===null?clusters.reduce((a,b)=>size(b)>size(a)?b:a):null
-  const held=list=>list===main||level!==null&&list.some(part=>part.lo[1]<=level+joinTolerance)||list.some(part=>moving.has(part.id)||allowed.floating.has(part.id))
-  const support=clusters.filter(held).flat()
-  for(const list of clusters.filter(list=>!held(list)).slice(0,limits.listed)){
+  const held=list=>list===main||level!==null&&list.some(part=>part.lo[1]<=level+joinTolerance)||list.some(part=>allowed.floating.has(part.id)||markers.has(part.id))
+  const support=clusters.filter(held).flat(),distanceTo=list=>{
    let nearest={gapM:Infinity}
    for(const part of list)for(const other of support){
     const space=Math.hypot(...part.lo.map((x,k)=>Math.max(0,x-other.hi[k],other.lo[k]-part.hi[k])))
@@ -67,6 +67,20 @@ export function audit(c,summary){
     const found=contacts.gap(part.id,other.id,nearest.gapM)
     if(found.points&&found.gapM<nearest.gapM)nearest={...found,from:part.id,to:other.id}
    }
+   return nearest
+  }
+  // A mechanism needs some play. Moving parts may stop short of their support by a fiftieth of their size.
+  const loose=clusters.filter(list=>!held(list)),measured=new Map()
+  for(let found=true;found;){
+   found=false
+   for(const list of loose)if(!measured.get(list)?.held&&list.some(part=>moving.has(part.id))){
+    const nearest=distanceTo(list),near=nearest.gapM<=size(list)*.02
+    measured.set(list,{nearest,held:near})
+    if(near){support.push(...list);found=true}
+   }
+  }
+  for(const list of loose.filter(list=>!measured.get(list)?.held).slice(0,limits.listed)){
+   const nearest=distanceTo(list)
    const ids=list.map(part=>part.id),shown=ids.slice(0,limits.listed)
    warn('FLOATING',(ids.length>1?ids.length+' parts around '+ids[0]:ids[0])+(level===null?' are separate from the rest of the model':' '+(ids.length>1?'touch':'touches')+' neither the ground nor a supported part').replace(' are ',ids.length>1?' are ':' is '),
     nearest.to?'Move '+(ids.length>1?'them':'it')+' by moveBy to meet '+nearest.to+', place it with on, under, left, right, front or behind, or write allow floating ['+ids[0]+'].':'Place it on another part.',
@@ -74,11 +88,15 @@ export function audit(c,summary){
   }
  }
 
+ // --- Parts that were left white
+ const plain=c.materials.size?c.scene.nodes.filter(node=>node.color===undefined).map(node=>node.id):[]
+ if(plain.length)warn('NO_MATERIAL',(plain.length>1?plain.length+' parts have':plain[0]+' has')+' no material and will look white','Put a material name after the dimensions, or mat NAME after a use or group.',{parts:plain.slice(0,limits.listed),...(plain.length>limits.listed?{partCount:plain.length}:{})})
+
  // --- Bare numbers meant as millimetres
  const extent=Math.max(...summary.bounds.extent)
  if(extent>50&&c.bareSizes)warn('SCALE','The model is '+Math.round(extent)+' m long and uses sizes without a unit','Bare numbers are metres. Write 200mm or 20cm if that was meant.',{parts:[parts.reduce((a,b)=>Math.max(b.width,b.height,b.depth)>Math.max(a.width,a.height,a.depth)?b:a).id]})
 
- const rank=['FLOATING','HIDDEN','COPIES_OVERLAP','COPLANAR','SCALE']
+ const rank=['FLOATING','HIDDEN','COPIES_OVERLAP','COPLANAR','NO_MATERIAL','SCALE']
  warnings.sort((a,b)=>rank.indexOf(a.code)-rank.indexOf(b.code)||a.line-b.line)
  if(warnings.length>limits.listed*2){summary.moreWarnings=warnings.length-limits.listed*2;warnings.length=limits.listed*2}
  if(warnings.length)summary.warnings=warnings

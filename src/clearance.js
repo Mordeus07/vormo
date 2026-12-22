@@ -13,11 +13,11 @@ const limits={queries:40000,triangleTests:20000000,pairs:512,proofVisits:20000}
 // --- Bounds that hold for every value of one joint ---------------------------
 // Sliding keeps the projection across the slide axis. Rotation keeps the height along the axis and the radius.
 // A gap in those two coordinates therefore holds throughout the motion, for example along a drawer rail.
-function invariantImage(tree,joint){
- const u=new Vector3(...joint.axis),e1=new Vector3().crossVectors(u,Math.abs(u.y)<.8?new Vector3(0,1,0):new Vector3(1,0,0)).normalize()
- const e2=new Vector3().crossVectors(u,e1),origin=joint.point,slide=joint.kind==='slide',tri=tree.tri,count=tri.length/9
+// `line` holds the joint axis and two directions across it, in the frame of the part.
+function invariantImage(tree,{origin,u,e1,e2,slide}){
+ const tri=tree.tri,count=tri.length/9
  const flat=new Float64Array(tri.length),box=new Float64Array(count*4),nodes=new Float64Array(tree.nodes.length*4)
- const along=(axis,i)=>(tri[i]-origin[0])*axis.x+(tri[i+1]-origin[1])*axis.y+(tri[i+2]-origin[2])*axis.z
+ const along=(axis,i)=>(tri[i]-origin[0])*axis[0]+(tri[i+1]-origin[1])*axis[1]+(tri[i+2]-origin[2])*axis[2]
  for(let t=0;t<count;t++){
   let lo=[Infinity,Infinity],hi=[-Infinity,-Infinity]
   const include=(x,y)=>{lo=[Math.min(lo[0],x),Math.min(lo[1],y)];hi=[Math.max(hi[0],x),Math.max(hi[1],y)]}
@@ -144,9 +144,6 @@ function makeSlack(a,b,stage){
  while(paths.every(path=>shared<path.length&&path[shared]===paths[0][shared]))shared++
  const motions=[a,b].map(part=>part.carriers.map(({joint,radius})=>stage.chains.get(joint).slice(shared).map(id=>
   [id,stage.joints.get(id).kind==='slide'?1:stage.reach(id,joint,radius)])))
- // With one moving joint between two rigid parts, their relative motion is that joint about its rest axis.
- const active=new Set(motions.flat(2).map(([id])=>id).filter(id=>stage.moves(id)))
- const single=active.size===1&&!a.deform&&!b.deform&&!a.slack&&!b.slack?stage.joints.get([...active][0]):null
  const slack=(start,middle,end)=>{
   const changes=new Map(),change=id=>{
    if(!changes.has(id))changes.set(id,stage.change(id,start,middle,end))
@@ -154,6 +151,13 @@ function makeSlack(a,b,stage){
   }
   const farthest=carriers=>carriers.reduce((result,terms)=>Math.max(result,terms.reduce((sum,[id,factor])=>sum+factor*change(id),0)),0)
   return farthest(motions[0])+farthest(motions[1])+(a.slack?.(start,middle,end)||0)+(b.slack?.(start,middle,end)||0)
+ }
+ // While only one joint between two rigid parts moves, their relative motion is a turn or slide about one line.
+ const ids=[...new Set(motions.flat(2).map(([id])=>id))],rigid=!a.deform&&!b.deform&&!a.slack&&!b.slack
+ const single=(start,middle,end)=>{
+  if(!rigid)return null
+  const active=ids.filter(id=>stage.change(id,start,middle,end)>0)
+  return active.length===1?stage.joints.get(active[0]):null
  }
  return {slack,single}
 }
@@ -210,12 +214,25 @@ export function auditClearance({rig,clip,first,second,minimum,start,end,work}){
    const p=result.points
    return {distance:result.distance,time,points:[transform(world,p[0],p[1],p[2]),transform(world,p[3],p[4],p[5])]}
   }
-  pair.prove=(time,slack,target)=>{
-   if(!pair.single||pair.attempts<=0)return false
+  pair.prove=(from,time,to,slack,target)=>{
+   if(pair.attempts<=0)return false
+   const joint=pair.single(from,time,to)
+   if(!joint)return false
+   // Express the axis of the moving joint, as it stands now, in the frame of each part.
+   const posed=stage.pose(time).get(joint.id),turn=(m,v)=>transform([m[0],m[1],m[2],0,m[4],m[5],m[6],0,m[8],m[9],m[10],0],...v)
+   const u=turn(posed,joint.axis),origin=transform(posed,...joint.point),across=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]]
+   const side=across(u,Math.abs(u[1])<.8?[0,1,0]:[1,0,0]),length=Math.hypot(...side),e1=side.map(x=>x/length),e2=across(u,e1),slide=joint.kind==='slide'
    const image=part=>{
+    const back=invert(part.place(time)),line={origin:transform(back,...origin),u:turn(back,u),e1:turn(back,e1),e2:turn(back,e2),slide}
+    // A slide moves its own origin along the axis, which does not change the image.
+    if(slide){const shift=line.u.reduce((sum,x,k)=>sum+x*line.origin[k],0);line.origin=line.origin.map((x,k)=>x-shift*line.u[k])}
+    const key=JSON.stringify([line.origin,line.u,line.e1,line.e2].flat().map(x=>Math.round(x*1e9)))
     part.images??=new Map()
-    if(!part.images.has(pair.single.id))part.images.set(pair.single.id,invariantImage(part.tree,pair.single))
-    return part.images.get(pair.single.id)
+    if(!part.images.has(key)){
+     if(part.images.size>=8)part.images.delete(part.images.keys().next().value)
+     part.images.set(key,invariantImage(part.tree,line))
+    }
+    return part.images.get(key)
    }
    const relative=multiply(invert(a.place(time)),b.place(time))
    const proven=proveInterval(a.tree,b.tree,relative,slack,target,image(a),image(b),work)
@@ -236,7 +253,8 @@ export function auditClearance({rig,clip,first,second,minimum,start,end,work}){
    if(!outer.closed){openParts.add(outer.id);continue}
    const m=multiply(invert(outer.place(time)),inner.place(time))
    for(const vertex of inner.samples){
-    const p=transform(m,...inner.vertex(vertex))
+    const p=transform(m,...inner.vertex(vertex)),{center,half}=outer.tree
+    if(p.some((x,k)=>Math.abs(x-center[k])>half[k]))continue
     if(Math.abs(winding(outer.corners,...p))>.5)return {inside:inner.id,solid:outer.id,point:transform(outer.place(time),...p)}
    }
   }
@@ -245,19 +263,26 @@ export function auditClearance({rig,clip,first,second,minimum,start,end,work}){
 
  let closest={distance:Infinity},proven=Infinity
  const failures=[]
- for(const pair of pairs)pair.initial=pair.measure((start+end)/2)
- pairs.sort((a,b)=>a.initial.distance-b.initial.distance)
+ // Boxes give a cheap order. Later pairs only need to be measured as far as the closest gap so far.
+ const middle=(start+end)/2
  for(const pair of pairs){
-  const names=[pair.a.id,pair.b.id]
+  pair.a.deform?.(middle);pair.b.deform?.(middle)
+  pair.apart=boxGap(pair.a.tree,pair.b.tree,multiply(invert(pair.a.place(middle)),pair.b.place(middle)))(0,0)
+ }
+ pairs.sort((a,b)=>a.apart-b.apart)
+ for(const pair of pairs){
+  const names=[pair.a.id,pair.b.id],reach=pair.slack(start,middle,end)
+  pair.initial=pair.measure(middle,Math.max(required,closest.distance)+reach)
   let local=pair.initial
   const consider=result=>{if(result.points&&result.distance<local.distance)local=result}
-  const inside=local.distance>0?enclosed(pair,(start+end)/2):null
+  const inside=local.distance>0?enclosed(pair,middle):null
   if(inside){
    failures.push({pair,result:{...local,distance:0,points:[inside.point,inside.point]},inside})
    continue
   }
+  // Too far away to matter at any time in the interval.
+  if(!pair.initial.points){proven=Math.min(proven,pair.initial.distance-reach);continue}
   const heap=makeHeap()
-  const middle=(start+end)/2
   // The value an interval must reach to be settled.
   const target=()=>{
    const accurate=Math.min(local.distance,closest.distance)-precision
@@ -266,10 +291,10 @@ export function auditClearance({rig,clip,first,second,minimum,start,end,work}){
   function bounded(a,c,b,slack,result,floor){
    let lower=Math.max(floor,result.distance-slack)
    const wanted=target()
-   if(lower<wanted&&result.distance>=wanted&&pair.prove(c,slack,wanted))lower=wanted
+   if(lower<wanted&&result.distance>=wanted&&pair.prove(a,c,b,slack,wanted))lower=wanted
    return {start:a,end:b,lower}
   }
-  heap.push(bounded(start,middle,end,pair.slack(start,middle,end),pair.initial,0))
+  heap.push(bounded(start,middle,end,reach,pair.initial,0))
   let lower=0
   while(heap.size){
    const interval=heap.pop()

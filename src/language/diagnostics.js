@@ -18,6 +18,7 @@ export function makeErrorList(){
  let skipped=0
  return {
   get size(){return list.length},
+  get skipped(){return skipped},
   skip(){skipped++},
   add(report){
    const key=[report.file,report.line,report.code,report.message.replace(/_\d+\b/g,'_#')].join('|'),known=seen.get(key)

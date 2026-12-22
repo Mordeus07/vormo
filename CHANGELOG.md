@@ -5,7 +5,7 @@
 ### Added
 - All independent errors in one report, with suggestions for misspelled names. Statements that depend on a failed one are skipped quietly.
 - `render` draws models that have errors and marks the parts involved. `--no-mark` keeps their colors.
-- Automatic warnings: `FLOATING`, `HIDDEN`, `COPIES_OVERLAP`, `COPLANAR` and `SCALE`. `allow floating` and `allow overlap` accept them.
+- Automatic warnings: `FLOATING`, `HIDDEN`, `COPIES_OVERLAP`, `COPLANAR`, `NO_MATERIAL` and `SCALE`. `allow floating` and `allow overlap` accept them.
 - Units. Lengths, angles and plain numbers no longer mix by accident.
 - `if`, `else if`, `else`, `condition ? a : b`, `and`, `or`, `not`.
 - `group`, and placement, `turn`, `mirror` and `mat` for whole groups and `use`.
@@ -14,11 +14,16 @@
 - `fillet` and `chamfer` on finished solids.
 - `blob` for organic shapes and `auto` skin weights. Joints accept `tip`.
 - PNG images in materials with `tile` or `fit`, and `unwrap` for texture coordinates without overlap.
+- `rect` and `ellipse` outlines. `profile` and `section` work inside `repeat`, `def` and `group`, and `loft body [s_*]` takes all copies.
+- `render --camera=azimuth,elevation` and `--focus=part`.
 - `check gap` and `check apart`. Functions `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot` and `round`.
 - `attach` accepts lists and groups, and works inside a `repeat`.
 
 ### Changed
 - `check touch` and `check clear` measure the triangles. They used bounding boxes before, which could pass parts that were far apart and reject round parts that did not meet. Use `assert a.top == b.bottom` to compare bounds.
+- A lathe, tube or extrusion without a placement keeps the coordinates of its points. It was moved to the origin before.
+- Reports about models with errors go to standard output. The exit code is still 1.
+- Clearance checks of mechanisms with several joints are up to 40 times faster.
 - Geometry checks run on the finished model and their results are sorted by line.
 - An unknown clip, rig or region reports `UNBOUND`.
 - Boolean results with needle triangles are repaired instead of rejected.

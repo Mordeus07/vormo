@@ -31,6 +31,8 @@ Options
  --out=folder          where build and render write, default beside the source
  --quality=draft|standard|final   --view=perspective|front|side|top   --flat
  --look=studio|daylight|dusk|neon   --lights
+ --camera=azimuth,elevation       direction in degrees, 0 looks at the front
+ --focus=part,group               fill the frame with these parts
  --clip=name --time=seconds       pose of the image
  --part=id             part for inspect and topology   --vertex=n --face=n
  --verbose             list every passed check
@@ -62,6 +64,19 @@ const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
  const m=build(result.scene)
  try{return render(m,angle)}finally{m.dispose()}
+}
+// Another camera direction, and the parts that fill the frame. A name also stands for its group or its copies.
+function viewpoint(result,camera,focus){
+ const options={}
+ if(camera){
+  if(camera.length!==2||camera.some(x=>!Number.isFinite(x))||camera[1]<0||camera[1]>90)throw Error('Camera needs an azimuth and an elevation from 0 to 90, such as 215,10')
+  options.camera=camera
+ }
+ if(focus){
+  options.focus=result.scene.nodes.map(node=>node.id).filter(id=>focus.some(name=>id===name||id.startsWith(name.replace(/\*$/,'').replace(/_?$/,'_'))))
+  if(!options.focus.length)throw Error('No visible part matches '+focus.join(', ')+'. Parts: '+result.scene.nodes.slice(0,30).map(node=>node.id).join(', '))
+ }
+ return options
 }
 const view=(result,angle='perspective')=>studio(result,angle,'draft').png
 function inspection(r,key){
@@ -107,7 +122,7 @@ const api=[
  ['n3_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['n3_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
- ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0}},['source'])],
+ ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0},camera:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Azimuth and elevation in degrees'},focus:{type:'array',items:{type:'string'},description:'Parts or groups that fill the frame'}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
@@ -124,7 +139,7 @@ function request(name,args){
    return report?{png,metrics:marked,failed:true}:png
   }
   if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
-  const image=studio(appearance(result,args.look),args.angle,args.quality||'standard',{},args.clip?{clip:args.clip,time:args.time??0}:null)
+  const image=studio(appearance(result,args.look),args.angle,args.quality||'standard',viewpoint(result,args.camera,args.focus),args.clip?{clip:args.clip,time:args.time??0}:null)
   return {...image,metrics:{...image.metrics,...marked,...(result.summary.warnings?{warnings:result.summary.warnings}:{})},failed:Boolean(report)}
  }
  const r=run()
@@ -180,10 +195,10 @@ async function cli(){
   await initializeBooleans()
   return serve()
  }
- if(!verb||verb==='--help')return console.log(usage)
+ if(!verb||[verb,input,...args].includes('--help'))return console.log(usage)
  if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
  let quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
- let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,root=path.dirname(input)
+ let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,camera,focus,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
@@ -198,11 +213,14 @@ async function cli(){
   else if(arg.startsWith('--view='))angle=arg.slice(7)
   else if(arg==='--verbose')verbose=true
   else if(arg==='--no-audit')audit=false
+  else if(arg.startsWith('--camera='))camera=arg.slice(9).split(',').map(Number)
+  else if(arg.startsWith('--focus='))focus=arg.slice(8).split(',')
   else if(arg==='--no-mark')mark=false
   else if(arg.startsWith('--root='))root=arg.slice(7)
   else{
    const m=/^([a-zA-Z][a-zA-Z0-9_]*)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?:mm|cm|m|deg)?)$/.exec(arg)
-   if(!m||m[1] in set)throw Error('Invalid or duplicate argument: '+arg)
+   if(!m&&arg.startsWith('--'))throw Error('Unknown option '+arg+'. Options: '+[...new Set(usage.match(/--[a-z-]+/g))].join(', '))
+   if(!m||m[1] in set)throw Error('Invalid or duplicate argument: '+arg+'. Write parameters as name=value')
    set[m[1]]=m[2]
   }
  }
@@ -218,7 +236,7 @@ async function cli(){
   if(time!==undefined&&!clip)throw Error('Pose time requires --clip')
   if(time!==undefined&&(!Number.isFinite(time)||time<0))throw Error('Pose time must be a nonnegative number')
   if(clip&&flatMode)throw Error('Posed previews use studio shading')
-  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,{},clip?{clip,time:time??0}:null)
+  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,viewpoint(r,camera,focus),clip?{clip,time:time??0}:null)
   out.image=image.metrics
   const files=[[base+'.png',image.png]]
   if(verb==='build'){
@@ -237,6 +255,7 @@ async function cli(){
  console.log(JSON.stringify(out,null,2))
  if(drawn.report)process.exitCode=1
 }
-if(require.main===module)cli().catch(e=>{console.error(JSON.stringify(report(e),null,2));process.exitCode=1})
+// Reports about a model go to standard output, also when it has errors. Problems with the command go to standard error.
+if(require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
 export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

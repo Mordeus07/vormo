@@ -1,6 +1,6 @@
 # Errors, warnings and images of broken models
 
-`n3 check` prints JSON. A correct model goes to standard output with exit code 0. A model with errors goes to standard error with exit code 1.
+`n3 check` prints JSON. The exit code is 0 for a correct model and 1 for a model with errors. Both reports go to standard output. Only a problem with the command itself, such as an unknown option, goes to standard error.
 
 ## Errors
 
@@ -29,9 +29,10 @@ The compiler reviews every model after it is built. Warnings do not stop a build
 | HIDDEN | A part is completely inside another solid | Move it out, or subtract it |
 | COPIES_OVERLAP | Copies from one `repeat` cut into each other | Increase the spacing |
 | COPLANAR | Two materials lie on one visible plane, which flickers | Raise one of them by .2mm |
+| NO_MATERIAL | A part has no material while others do | Add one after the dimensions, or `mat NAME` after a `use` |
 | SCALE | The model is very large and has sizes without a unit | Write `200mm` instead of `200` |
 
-Parts that follow a rig count as held. A model that does not stand on the ground is compared with its largest cluster instead.
+Moving parts may stop short of their support by a fiftieth of their size, because mechanisms need play. Warnings about loose parts are left out while statements are skipped. A model that does not stand on the ground is compared with its largest cluster instead.
 
 Accept a warning that describes something intended:
 

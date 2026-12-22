@@ -91,6 +91,23 @@ export class Statement{
   }
   return value
  }
+ // A profile or section, which can be made inside a repeat or definition. name_* finds all copies.
+ findLocal(map,what,many=false){
+  const t=this.tok(),name=this.name()
+  if(many&&this.eat('*')){
+   for(let p=this.scope.prefix;;p=p.replace(/[^_]*_$/,'')){
+    const list=[...map].filter(([id])=>id.startsWith(p+name)).map(([,value])=>value)
+    if(list.length)return list
+    if(!p)break
+   }
+   this.checkPoison(name)
+   this.fail('UNBOUND','No '+what+' matches '+name+'*','Check the names and their order.',{},t)
+  }
+  const index=this.index()
+  for(const id of this.candidates(name,index))if(map.has(id))return [map.get(id)]
+  this.checkPoison(name+index)
+  this.fail('UNBOUND','Unknown '+what+' '+name+index,'Declare it on an earlier line.',{name:name+index,...this.c.suggest(name,[...map.keys()])},t)
+ }
  // A joint name can carry the suffix of the repeat that surrounds it.
  suffixed(name,known){
   const index=this.index()
@@ -222,8 +239,8 @@ export class Statement{
   }
   return a
  }
- finite(q,t){
-  if(!this.dry&&!q.bool&&!Number.isFinite(q.v))this.fail('MATH','Non-finite result','Check square roots, units and denominators.',{},t)
+ finite(q,t,what){
+  if(!this.dry&&!q.bool&&!Number.isFinite(q.v))this.fail('MATH',what?what+' has no value':'Non-finite result','Check square roots, units and denominators.',{},t)
   return q
  }
  sum(){return this.chain(sums,()=>this.product())}
@@ -250,11 +267,13 @@ export class Statement{
    if(!fn)this.fail('FUNCTION','Unknown function '+key,'Choose '+[...functions.keys()].join(', ')+'.',{},t)
    const args=this.tuple(fn[0],'(',')',()=>this.expression())
    if(this.dry)return quantity(0)
+   if(key==='sqrt'&&args[0].v<0&&args[0].v>-1e-12)args[0]={...args[0],v:0}
    const result=fn[1](...args)
    if(!result)this.fail('UNITS',key+' cannot take '+args.map(describe).join(' and '),'Check the units of the arguments.',{},t)
-   return this.finite(result,t)
+   return this.finite(result,t,key+'('+args.map(q=>Number(q.v.toPrecision(6))).join(', ')+')')
   }
-  const index=this.index()
+  // A number has no copies, so a bracket after it starts a list, as in: section a at reach [(0,0),...].
+  const known=this.scope.env.get(key),index=known&&!known.id?'':this.index()
   if(this.dry){
    if(this.eat('.'))this.name()
    return quantity(0)

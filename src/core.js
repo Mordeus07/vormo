@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {animateModel} from './rig.js'
@@ -128,7 +129,28 @@ function geometry(n){
   return n.cap?closeTube(tube,r,segments,radial):tube
  }
  }
- return g.center()
+ // Shapes are stored around their center. `authored` remembers where the points were written.
+ g.computeBoundingBox()
+ const authored=g.boundingBox.getCenter(new T.Vector3()).toArray()
+ g.center()
+ g.userData.authored=authored
+ return g
+}
+// Unwrapping is slow and a model is built several times, so the last layouts are kept.
+const layouts=new Map()
+function mapped(n,plain){
+ if(n.uv.atlas===undefined){const result=projectUV(plain,n.uv);plain.dispose();return result}
+ const hash=createHash('sha1')
+ for(const attribute of [plain.attributes.position,plain.index])if(attribute)hash.update(Buffer.from(attribute.array.buffer,attribute.array.byteOffset,attribute.array.byteLength))
+ const key=hash.digest('hex')+n.uv.atlas
+ if(!layouts.has(key)){
+  if(layouts.size>=32)layouts.delete(layouts.keys().next().value)
+  layouts.set(key,unwrap(plain,{margin:n.uv.atlas}))
+ }
+ plain.dispose()
+ const kept=layouts.get(key),copy=kept.clone()
+ copy.userData={...kept.userData}
+ return copy
 }
 export function build(s){
  validate(s)
@@ -143,7 +165,7 @@ export function build(s){
  if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow,side:p.doubleSided?T.DoubleSide:T.FrontSide}))
  if(!shapes.has(k)){
  let made=geometry(n)
- if(n.uv){const plain=made;made=n.uv.atlas===undefined?projectUV(plain,n.uv):unwrap(plain,{margin:n.uv.atlas});plain.dispose()}
+ if(n.uv)made=mapped(n,made)
  shapes.set(k,made)
  }
  let g=shapes.get(k)

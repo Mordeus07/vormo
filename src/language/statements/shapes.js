@@ -1,3 +1,4 @@
+import {Vector3} from 'three'
 import {build,detailLevels,empty} from '../../core.js'
 import {centerFor,readPlacement,shiftBounds} from '../placement.js'
 import {snap} from '../statement.js'
@@ -38,15 +39,18 @@ function shape(s,command){
   return true
  })
  if(place.turn)node.rot=place.turn
- let solo,box
+ let solo,box,authored=null
  try{
   solo=build({...empty(),nodes:[node]})
   box=c.boundsOf(solo.box(solo.root))
+  // Points of a lathe, tube or extrusion stay where they were written unless a placement moves them.
+  const object=solo.objects.get(id),center=command==='tube'?[0,0,0]:object.geometry.userData.authored
+  if(center&&!place.kind)authored=new Vector3(center[0],center[1],command==='extrude'?0:center[2]).applyQuaternion(object.quaternion).toArray()
  }catch(error){s.failHead('GEOMETRY',error.message,'Check dimensions, profile points and transforms.')}
  finally{solo?.dispose()}
  c.count(s,solo.summary.triangles)
- const at=centerFor(place,box)
- node.pos=at.map((x,i)=>snap(x-box.mid[i]+place.offset[i]))
+ const at=authored||centerFor(place,box)
+ node.pos=at.map((x,i)=>snap(x-(authored?0:box.mid[i])+place.offset[i]))
  if(place.kind==='floor'&&place.gap===0&&place.offset[1]===0)node.ground=true
  const v={id,line:s.head.line,kind:command,placement:place.kind||'at',target:place.target?.id,...box}
  shiftBounds(v,node.pos)

@@ -40,7 +40,7 @@ function meshData(scene,pose){
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
     image:settings.image?imageSampler(scene.images[settings.image]):null,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
-   list.push({pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
+   list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
  }finally{runtime?.dispose();m.dispose()}
@@ -109,11 +109,11 @@ function camera(cam,angle){
  let [a,b]=cam.map(x=>x*pi/180)
  return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
 }
-function gbuffer(list,w,h,cam,floor){
+function gbuffer(list,w,h,cam,floor,focus){
  const length=w*h,g={w,h,cam}
  for(let s of ['depth','nx','ny','nz','tx','ty','tz','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
- const {left,right,top,bottom}=project(list,cam)
+ const whole=project(list,cam),{left,right,top,bottom}=focus?project(list.filter(item=>focus.includes(item.name)),cam):whole
  const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
  const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
  g.k=k
@@ -314,7 +314,8 @@ function shade(g,surfaces,stage,lights){
   }
   if(floor){
    let away=clamp((-g.depth[i]-.65)/3),falloff=1-.28*clamp(x[i]*x[i]+z[i]*z[i])
-   if(cam.z.y<.001)away=1
+   // Seen from almost level, the floor would end in a hard line. Let it fade into the backdrop instead.
+   away=Math.max(away,clamp((.14-cam.z.y)/.1))
    const focus=.48+1.12*Math.exp(-6*((sx+.19)**2+(sy+.07)**2))
    const back=.83*focus*(stage.ambient+lights[0].power*.073+lights[1].power*.11)
    for(let c=0;c<3;c++)linear[c]=linear[c]*falloff*(1-away)+ground[c]*back*away
@@ -337,7 +338,7 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
  const {list,surfaces,floor}=meshData(r.scene,pose)
- const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor)
+ const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor,overrides.focus)
  const ao=stage.ao??(stage.shadows==='off'?0:1)
  if(ao>0){
   occlusion(g,occ);blur(g.ao,w,h,1,g)

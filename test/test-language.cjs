@@ -108,6 +108,26 @@ function review(){
   assert.deepEqual(summary.warnings||[],[],file)
  }
 }
+function outlines(){
+ // Sections made in a loop inside a placed definition, with sizes that follow parameters.
+ const back=compile('def pad(w,h) {\n repeat i in 5 {\n  section s at i*h/4 rect (w*(1-.1*abs(i-2)),4cm) round 1cm center (0,i*2mm)\n }\n loft body [s_*] smooth steps 4\n}\nuse a = pad(40cm,50cm) turn (-90,0,0) at (0,10cm,0)\nuse b = pad(30cm,20cm) at (1m,0,0)\ncheck watertight a_body\ncheck watertight b_body\nallow floating [b_body]\n')
+ near(back.parts.get('a_body').height,.5);near(back.parts.get('a_body').width,.4);near(back.parts.get('b_body').depth,.2)
+ const round=compile('profile p ellipse (4cm,2cm)\nsweep rail p along [(0,0,0),(0,0,10cm)]\nlet reach = 3cm\nsection s0 at reach [(0,0),(1cm,0),(1cm,1cm)]\nsection s1 at reach+1cm [(0,0),(1cm,0),(1cm,1cm)]\nloft l [s0,s1]\n')
+ near(round.parts.get('rail').width,.04,5e-4);near(round.parts.get('rail').height,.02,5e-4)
+ // Written coordinates hold without a placement. A placement moves the measured shape.
+ const kept=compile('lathe a [(0,8cm),(2cm,8cm),(2cm,12cm),(0,12cm)]\ntube b (5mm) [(6cm,1cm,2cm),(6cm,9cm,2cm)] cap\nextrude c (2cm) [(10cm,5cm),(12cm,5cm),(12cm,6cm)]\nlathe d [(0,8cm),(2cm,8cm),(2cm,12cm),(0,12cm)] at (0,1cm,0)\nlathe e [(0,8cm),(2cm,8cm),(2cm,12cm),(0,12cm)] turn (90,0,0)\n').parts
+ near(kept.get('a').bottom,.08);near(kept.get('b').x,.06);near(kept.get('b').bottom,.01);near(kept.get('c').left,.1);near(kept.get('c').z,0);near(kept.get('d').y,.01);near(kept.get('e').z,.1)
+}
+function mechanisms(){
+ const chair=gap=>'mat m #888888\nbox base (40cm,10cm,40cm) m floor\ncylinder post (3cm,40cm) m on base\nbox seat (40cm,5cm,40cm) m on post\nbox back (40cm,40cm,5cm) m on seat gap '+gap+' offset (0,0,-17cm)\nrig r {\n joint turn at (0,0,0) axis (0,1,0) limits (0,90)\n}\nattach [post,seat,back] to r.turn\n'
+ assert.deepEqual(warnings(chair('0cm')),[]);assert.deepEqual(warnings(chair('4mm')),[]);assert.deepEqual(warnings(chair('8cm')),['FLOATING back'])
+ // Lift and swivel move one after the other, with a constant gap that needs no fine search.
+ const lift=compile('cylinder tube_out (4cm,30cm) at (0,15cm,0) detail high\ncylinder hole (3cm,40cm) at (0,15cm,0) detail high\nsubtract sleeve tube_out [hole]\ncylinder piston (2.8cm,30cm) at (0,25cm,0) detail high\nrig r {\n slide lift at (0,0,0) axis (0,1,0) limits (0,10cm)\n joint spin parent lift at (0,0,0) axis (0,1,0) limits (0,360)\n}\nattach piston to r.spin\nclip c on r duration 4 {\n key lift at 0 distance 0\n key lift at 2 distance 10cm ease inOut\n key spin at 0 angle 0\n key spin at 2 angle 0\n key spin at 4 angle 360 ease inOut\n}\ncheck clearance c [piston] [sleeve] min 1.8mm\nallow floating [piston]\n').checks[0]
+ near(lift.clearanceM,.002,6e-5);assert.ok(lift.distanceQueries<300,'used '+lift.distanceQueries)
+ assert.deepEqual(warnings('mat m #888888\nbox a (1cm,1cm,1cm) m floor\nbox b (1cm,1cm,1cm) on a\n'),['NO_MATERIAL b'])
+ assert.deepEqual(failure('box a (1,1,0)\nbox b (1,1,1) on a\nbox c (1cm,1cm,1cm) floor\nbox d (1cm,1cm,1cm) at (0,1,0)\n').report.warnings,undefined)
+ assert.equal(failure('let r = sqrt(4cm*4cm-5cm*5cm)\nbox a (r,1,1)').report.message,'sqrt(-0.0009) has no value')
+}
 function files(){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'n3-'))
  try{
@@ -129,6 +149,11 @@ function files(){
   put('project/broken.n3','box a (10cm,10cm,10cm) floor\nbox b (10cm,10cm,10cm) at (5cm,5cm,0)\ncheck clear a b\n')
   const drawn=run('render','project/broken.n3','--quality=draft','--out=drawn')
   assert.equal(drawn.code,1);assert.deepEqual(drawn.data.marked,['a','b']);assert.ok(fs.existsSync(path.join(dir,'drawn/broken.png')))
+  const near_view=run('render','project/broken.n3','--quality=draft','--out=near','--camera=200,20','--focus=b','--no-mark')
+  assert.equal(near_view.data.marked,undefined);assert.notDeepEqual(fs.readFileSync(path.join(dir,'near/broken.png')),fs.readFileSync(path.join(dir,'drawn/broken.png')))
+  const command=(...args)=>spawnSync(process.execPath,[path.resolve(cli),...args],{encoding:'utf8',cwd:dir})
+  assert.match(command('check','project/main.n3','--zoom=2').stderr,/Options: .*--focus/);assert.match(command('render','--help').stdout,/n3 check/)
+  assert.equal(JSON.parse(command('check','project/broken.n3').stdout).ok,false)
   assert.equal(run('build','project/broken.n3','--quality=draft','--out=built').code,1);assert.equal(fs.existsSync(path.join(dir,'built')),false)
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
  const rpc=(id,name,args)=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})
@@ -143,7 +168,7 @@ function files(){
 }
 async function main(){
  await initializeBooleans()
- const sections={recovery,units,logic,groups,contact,review,files}
+ const sections={recovery,units,logic,groups,outlines,contact,review,mechanisms,files}
  for(const [name,run] of Object.entries(sections))try{run()}catch(error){error.message='['+name+'] '+error.message;throw error}
  assert.ok(specification().length<16000)
  console.log(JSON.stringify({passed:true,sections:Object.keys(sections)},null,2))

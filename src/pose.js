@@ -81,8 +81,7 @@ export function makeStage(rig,clip){
    total+=span(joints.get(path[i-1]).point,joints.get(path[i]).point)+extent.get(path[i])
   return total
  }
- const moves=id=>(keyed.get(id)||[]).some(key=>key[jointProperty(joints.get(id))]!==0)
  const keyTimes=id=>(keyed.get(id)||[]).map(key=>key.time)
- return {joints,chains,change,pose,value,reach,moves,keyTimes}
+ return {joints,chains,change,pose,value,reach,keyTimes}
 }
 
