@@ -30,6 +30,7 @@ npm run test:browser -- "C:/Program Files/Google/Chrome/Application/chrome.exe"
 | `src/rig.js`, `ik.js`, `corrective.js`, `clearance.js` | Movement |
 | `src/studio.js`, `surface.js`, `images.js` | Renderer, materials and images |
 | `library/` | Files behind `include "std/..."` |
+| `skill/` | Instructions for agents, bundled with the compiler |
 | `test/`, `test/verify/` | Suites, and verifiers that play the exported GLB files in other software |
 
 ## Add a statement

@@ -74,6 +74,8 @@ An agent with a terminal needs only this instruction:
 
 > Run `n3 spec` and build what I describe in N3. After each change run `n3 check` and `n3 render`, look at the image, and fix every error and warning.
 
+The build also writes a skill to `dist/n3-modeling`. It contains the compiler and a working method, and can be installed in agents that support skills.
+
 For an MCP client, start the server with the command `node` and the arguments `dist/n3.cjs` (as an absolute path) and `mcp`. It offers `n3_spec`, `n3_check`, `n3_render`, `n3_inspect`, `n3_topology`, `n3_preview` and `n3_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
 
 ## Status

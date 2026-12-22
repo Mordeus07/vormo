@@ -119,7 +119,10 @@ function request(name,args){
   readBytes:path=>Object.hasOwn(files,path)?{id:path,data:Buffer.from(files[path].replace(/^data:[^,]*,/,''),'base64')}:null})
  if(name==='n3_render'||name==='n3_preview'){
   const {result,report}=drawable(run),marked=report?{errors:report.errors,marked:report.marked}:null
-  if(name==='n3_preview')return {png:view(result,args.angle),metrics:{...marked},failed:Boolean(report)}
+  if(name==='n3_preview'){
+   const png=view(result,args.angle)
+   return report?{png,metrics:marked,failed:true}:png
+  }
   if(args.time!==undefined&&!args.clip)throw Error('Pose time requires a clip ID')
   const image=studio(appearance(result,args.look),args.angle,args.quality||'standard',{},args.clip?{clip:args.clip,time:args.time??0}:null)
   return {...image,metrics:{...image.metrics,...marked,...(result.summary.warnings?{warnings:result.summary.warnings}:{})},failed:Boolean(report)}

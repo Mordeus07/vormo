@@ -1,4 +1,4 @@
-// Bundles the compiler, the GLB verifiers and the playback page into dist.
+// Bundles the compiler, the agent skill, the GLB verifiers and the playback page into dist.
 const fs=require('node:fs')
 const path=require('node:path')
 const {rollup}=require('rollup')
@@ -40,6 +40,8 @@ function write(file,text){
 }
 async function compiler(){
  write('n3.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
+ write('n3-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
+ fs.mkdirSync(path.join(dist,'n3-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'n3.cjs'),path.join(dist,'n3-modeling/scripts/n3.cjs'))
  for(const name of fs.readdirSync(at('test/verify')))write('verify/'+name.replace(/\.js$/,'.cjs'),licenses+await bundle('test/verify/'+name,'cjs'))
 }
 async function playback(){
