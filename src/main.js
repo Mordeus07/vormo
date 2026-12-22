@@ -5,7 +5,7 @@ import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
 import {compile,CompileError} from './language/compiler.js'
 import {reference,specification} from './language/reference.js'
-import version from 'n3-version'
+import version from 'solidra-version'
 import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
@@ -23,9 +23,9 @@ function appearance(r,look){
 }
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage=`n3 check|inspect|topology|build|render source.n3 [parameter=value] [options]
-n3 spec [topic]   print the language reference, or one topic of it
-n3 mcp            serve the tools to an MCP client over stdio
+const usage=`solidra check|inspect|topology|build|render source.sdra [parameter=value] [options]
+solidra spec [topic]   print the language reference, or one topic of it
+solidra mcp            serve the tools to an MCP client over stdio
 
 Options
  --out=folder          where build and render write, default beside the source
@@ -102,7 +102,7 @@ function readTopology(r,id,vertex,face){
  return {id,...data}
 }
 function objFile(entries){
- const lines=['# N3 editable triangle and quad faces. Coordinates in metres.']
+ const lines=['# Solidra editable triangle and quad faces. Coordinates in metres.']
  let offset=1
  for(const [id,mesh] of entries){
   lines.push('o '+id)
@@ -113,28 +113,28 @@ function objFile(entries){
  return lines.join('\n')+'\n'
 }
 function schema(properties={},required=[]){return {type:'object',properties,required,additionalProperties:false}}
-const src={type:'string',description:'Complete N3 source. First call n3_spec for syntax.'}
+const src={type:'string',description:'Complete Solidra source. First call solidra_spec for syntax.'}
 const props={source:src,
  params:{type:'object',additionalProperties:{type:['number','string']},description:'Parameter overrides. Use a string with a unit such as "168mm", or a number in metres, degrees or a plain count.'},
- files:{type:'object',additionalProperties:{type:'string'},description:'Files for include and image, by the path used in the source. Text for .n3 files and base64 for .png files.'}}
+ files:{type:'object',additionalProperties:{type:'string'},description:'Files for include and image, by the path used in the source. Text for .sdra files and base64 for .png files.'}}
 const api=[
- ['n3_spec','N3 modeling language reference. Pass a topic for one section.',schema({topic:{type:'string'}})],
- ['n3_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
- ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
- ['n3_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
- ['n3_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0},camera:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Azimuth and elevation in degrees'},focus:{type:'array',items:{type:'string'},description:'Parts or groups that fill the frame'}},['source'])],
- ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
- ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
+ ['solidra_spec','Solidra modeling language reference. Pass a topic for one section.',schema({topic:{type:'string'}})],
+ ['solidra_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
+ ['solidra_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
+ ['solidra_topology','Read editable polygon loops and stable local vertex IDs. Request a vertex or face when the mesh is large.',schema({...props,id:{type:'string'},vertex:{type:'integer'},face:{type:'integer'}},['source','id'])],
+ ['solidra_render','Render with materials, lights and shadows. Optionally sample a named clip at a time in seconds. Returns measured exposure, warnings and a PNG. A model with errors is still drawn, with the parts involved in bright magenta.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)},clip:{type:'string'},time:{type:'number',minimum:0},camera:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Azimuth and elevation in degrees'},focus:{type:'array',items:{type:'string'},description:'Parts or groups that fill the frame'}},['source'])],
+ ['solidra_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
+ ['solidra_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
 function request(name,args){
- if(name==='n3_spec')return specification(args.topic)
+ if(name==='solidra_spec')return specification(args.topic)
  if(!api.some(a=>a.name===name))throw Error('Unknown tool')
  const files=args.files||{},run=()=>compile(args.source,args.params,{
   readFile:path=>Object.hasOwn(files,path)?{id:path,text:files[path]}:null,
   readBytes:path=>Object.hasOwn(files,path)?{id:path,data:Buffer.from(files[path].replace(/^data:[^,]*,/,''),'base64')}:null})
- if(name==='n3_render'||name==='n3_preview'){
+ if(name==='solidra_render'||name==='solidra_preview'){
   const {result,report}=drawable(run),marked=report?{errors:report.errors,marked:report.marked}:null
-  if(name==='n3_preview'){
+  if(name==='solidra_preview'){
    const png=view(result,args.angle)
    return report?{png,metrics:marked,failed:true}:png
   }
@@ -144,10 +144,10 @@ function request(name,args){
  }
  const r=run()
  switch(name){
- case 'n3_check':return args.verbose?{...r.summary,results:r.checks}:r.summary
- case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
- case 'n3_scene':return r.scene
- case 'n3_topology':return readTopology(r,args.id,args.vertex,args.face)
+ case 'solidra_check':return args.verbose?{...r.summary,results:r.checks}:r.summary
+ case 'solidra_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
+ case 'solidra_scene':return r.scene
+ case 'solidra_topology':return readTopology(r,args.id,args.vertex,args.face)
  }
 }
 async function serve(){
@@ -159,7 +159,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'solidra',version},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
@@ -184,7 +184,7 @@ function fileAccess(input,root){
   return {file:real,id:path.relative(main,file).replaceAll('\\','/')}
  }
  return {
-  readFile(name,from){const found=resolve(name,from,'.n3');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
+  readFile(name,from){const found=resolve(name,from,'.sdra');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
   readBytes(name,from){const found=resolve(name,from,'.png');return found&&{id:found.id,data:fs.readFileSync(found.file)}}
  }
 }

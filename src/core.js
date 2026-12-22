@@ -174,8 +174,8 @@ export function build(s){
  o=new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
  o.name=n.id;o.userData.id=n.id
- if(n.doubleSided)o.userData.n3DoubleSided=true
- if(n.kind==='mesh')o.userData.n3Boolean=true
+ if(n.doubleSided)o.userData.solidraDoubleSided=true
+ if(n.kind==='mesh')o.userData.solidraBoolean=true
  if(n.pos)o.position.fromArray(n.pos)
  if(n.rot)o.rotation.set(...n.rot.map(T.MathUtils.degToRad))
  if(n.scale)o.scale.fromArray(n.scale)

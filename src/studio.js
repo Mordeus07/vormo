@@ -40,7 +40,7 @@ function meshData(scene,pose){
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
     image:settings.image?imageSampler(scene.images[settings.image]):null,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
-   list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
+   list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.solidraDoubleSided,screen:new Float32Array(3*N)})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
  }finally{runtime?.dispose();m.dispose()}

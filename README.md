@@ -1,17 +1,17 @@
-# N3
+# Solidra
 
-N3 is a small text language that lets AI agents build 3D models and check their own work. An agent writes a few lines, the compiler measures the result, and every mistake comes back with a line number and a way to fix it. The output is a standard GLB file.
+Solidra is a small text language that lets AI agents build 3D models and check their own work. An agent writes a few lines, the compiler measures the result, and every mistake comes back with a line number and a way to fix it. The output is a standard GLB file.
 
 | | |
 | --- | --- |
 | ![Toy delivery truck](docs/images/truck.jpg) | ![Trotting fox](docs/images/fox.jpg) |
-| [truck.n3](examples/truck.n3): library parts, groups, rounded solids, image materials | [fox.n3](examples/fox.n3): one skin, eleven joints and a walk cycle in about 75 lines |
+| [truck.sdra](examples/truck.sdra): library parts, groups, rounded solids, image materials | [fox.sdra](examples/fox.sdra): one skin, eleven joints and a walk cycle in about 75 lines |
 | ![Pop-up scanner](docs/images/popup.jpg) | ![Studio monitor](docs/images/speaker.jpg) |
-| [popup.n3](examples/popup.n3): a mechanism whose gaps are proven for the whole clip | [speaker.n3](examples/speaker.n3): a parametric assembly of 56 parts |
+| [popup.sdra](examples/popup.sdra): a mechanism whose gaps are proven for the whole clip | [speaker.sdra](examples/speaker.sdra): a parametric assembly of 56 parts |
 
 ## A first model
 
-~~~n3
+~~~solidra
 model "Side table"
 param width = 60cm
 mat oak oak
@@ -30,9 +30,9 @@ check ground leg[0]
 The legs reach the top at any size, because their height and position come from it.
 
 ~~~powershell
-n3 check table.n3
-n3 render table.n3 width=90cm --out=preview
-n3 build table.n3 --out=models
+solidra check table.sdra
+solidra render table.sdra width=90cm --out=preview
+solidra build table.sdra --out=models
 ~~~
 
 ## What it does for an agent
@@ -54,32 +54,32 @@ n3 build table.n3 --out=models
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
 | Finish | procedural materials, PNG images, automatic UV unwrapping, lighting |
 
-`n3 spec` prints the whole reference in about 11 KB. `n3 spec groups` prints one topic. The [guides](docs) go deeper.
+`solidra spec` prints the whole reference in about 11 KB. `solidra spec groups` prints one topic. The [guides](docs) go deeper.
 
 ## Install
 
-N3 needs Node.js 22.15 or newer. Everything runs on your computer. There is no account, key or network access.
+Solidra needs Node.js 22.15 or newer. Everything runs on your computer. There is no account, key or network access.
 
 ~~~powershell
 npm ci
 npm run build
-node dist/n3.cjs check examples/truck.n3
+node dist/solidra.cjs check examples/truck.sdra
 ~~~
 
-Run `npm link` to get the `n3` command that these pages use. `dist/n3.cjs` is a single file and can be copied anywhere.
+Run `npm link` to get the `solidra` command that these pages use. `dist/solidra.cjs` is a single file and can be copied anywhere.
 
 ## Use it with an agent
 
 An agent with a terminal needs only this instruction:
 
-> Run `n3 spec` and build what I describe in N3. After each change run `n3 check` and `n3 render`, look at the image, and fix every error and warning.
+> Run `solidra spec` and build what I describe in Solidra. After each change run `solidra check` and `solidra render`, look at the image, and fix every error and warning.
 
-The build also writes a skill to `dist/n3-modeling`. It contains the compiler and a working method, and can be installed in agents that support skills.
+The build also writes a skill to `dist/solidra-modeling`. It contains the compiler and a working method, and can be installed in agents that support skills.
 
-For an MCP client, start the server with the command `node` and the arguments `dist/n3.cjs` (as an absolute path) and `mcp`. It offers `n3_spec`, `n3_check`, `n3_render`, `n3_inspect`, `n3_topology`, `n3_preview` and `n3_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
+For an MCP client, start the server with the command `node` and the arguments `dist/solidra.cjs` (as an absolute path) and `mcp`. It offers `solidra_spec`, `solidra_check`, `solidra_render`, `solidra_inspect`, `solidra_topology`, `solidra_preview` and `solidra_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
 
 ## Status
 
-N3 is at version 0.13 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
+Solidra is at version 0.14 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
 
 Work on the compiler starts with [CONTRIBUTING.md](CONTRIBUTING.md).

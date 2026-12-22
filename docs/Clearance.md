@@ -2,7 +2,7 @@
 
 A pose can look right at every key while two parts pass through each other in between. `check clearance` measures the smallest distance between the surfaces of moving parts for a whole clip. It fails compilation if the gap drops below the distance you require.
 
-The reference model is [popup.n3](../examples/popup.n3). A lid and a rising scanner share one opening, so their timing decides whether they meet.
+The reference model is [popup.sdra](../examples/popup.sdra). A lid and a rising scanner share one opening, so their timing decides whether they meet.
 
 ## Write a check
 
@@ -24,7 +24,7 @@ Name the clip, then two lists of parts, then the required distance. Every part i
 Close the lid too early and the compiler rejects the model, even though the first and last poses are fine.
 
 ~~~powershell
-n3 check popup.n3 closeAt=3.2
+solidra check popup.sdra closeAt=3.2
 ~~~
 
 | Field | Meaning |

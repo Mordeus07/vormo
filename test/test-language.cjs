@@ -3,9 +3,9 @@ const {spawnSync}=require('node:child_process')
 const fs=require('node:fs')
 const os=require('node:os')
 const path=require('node:path')
-const {compile,initializeBooleans,specification}=require('../dist/n3.cjs')
+const {compile,initializeBooleans,specification}=require('../dist/solidra.cjs')
 
-const cli=path.join(__dirname,'../dist/n3.cjs')
+const cli=path.join(__dirname,'../dist/solidra.cjs')
 const near=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<=tolerance,a+' is not '+b)
 function failure(source,params,options){
  try{compile(source,params,options)}catch(error){assert.ok(error.report,error.stack);return error}
@@ -103,7 +103,7 @@ function review(){
  assert.deepEqual(warnings('box a (200,100,50) floor\n'),['SCALE a'])
  // Parts on a rig, and parts that stand on others, are fine. So is every example.
  assert.deepEqual(warnings('box a (10cm,2cm,10cm) floor\nbox b (2cm,20cm,2cm) on a\nsphere c (3cm) on b\n'),[])
- for(const file of fs.readdirSync(path.join(__dirname,'../examples')).filter(name=>name.endsWith('.n3')&&!['bust.n3','portrait.n3','limb.n3','elbow.n3','fox.n3'].includes(name))){
+ for(const file of fs.readdirSync(path.join(__dirname,'../examples')).filter(name=>name.endsWith('.sdra')&&!['bust.sdra','portrait.sdra','limb.sdra','elbow.sdra','fox.sdra'].includes(name))){
   const {summary}=compile(fs.readFileSync(path.join(__dirname,'../examples',file),'utf8'),{},{readBytes:name=>({id:name,data:fs.readFileSync(path.join(__dirname,'../examples',name))})})
   assert.deepEqual(summary.warnings||[],[],file)
  }
@@ -129,38 +129,38 @@ function mechanisms(){
  assert.equal(failure('let r = sqrt(4cm*4cm-5cm*5cm)\nbox a (r,1,1)').report.message,'sqrt(-0.0009) has no value')
 }
 function files(){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'n3-'))
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'solidra-'))
  try{
   const put=(name,text)=>{fs.mkdirSync(path.dirname(path.join(dir,name)),{recursive:true});fs.writeFileSync(path.join(dir,name),text)}
   const run=(...args)=>{const p=spawnSync(process.execPath,[path.resolve(cli),...args],{encoding:'utf8',cwd:dir});return {code:p.status,data:JSON.parse(p.stdout||p.stderr)}}
-  put('project/main.n3','include "parts/leg.n3"\ninclude "std/fasteners"\nuse a = leg(1cm)\nuse b = hex_bolt(8mm,2cm) on a\n')
-  put('project/parts/leg.n3','include "size.n3"\ndef leg(w) {\n box post (w,tall,w) floor\n}\n')
-  put('project/parts/size.n3','let tall = 7cm\n')
-  const good=run('check','project/main.n3')
+  put('project/main.sdra','include "parts/leg.sdra"\ninclude "std/fasteners"\nuse a = leg(1cm)\nuse b = hex_bolt(8mm,2cm) on a\n')
+  put('project/parts/leg.sdra','include "size.sdra"\ndef leg(w) {\n box post (w,tall,w) floor\n}\n')
+  put('project/parts/size.sdra','let tall = 7cm\n')
+  const good=run('check','project/main.sdra')
   assert.equal(good.code,0,JSON.stringify(good.data));assert.equal(good.data.parts,3)
-  put('project/parts/size.n3','let tall = 7cm +\n')
-  const bad=run('check','project/main.n3').data
-  assert.ok(bad.errors,JSON.stringify(bad));assert.equal(bad.errors[0].file,'parts/size.n3');assert.equal(bad.errorCount,1)
-  put('outside.n3','box secret (1,1,1)\n');put('project/escape.n3','include "../outside.n3"\nbox a (1,1,1)\n')
-  assert.equal(run('check','project/escape.n3').data.code,'INCLUDE')
-  assert.equal(run('check','project/escape.n3','--root=.').data.parts,2)
-  assert.equal(failure('include "x.n3"\nbox a (1,1,1)').report.code,'INCLUDE')
+  put('project/parts/size.sdra','let tall = 7cm +\n')
+  const bad=run('check','project/main.sdra').data
+  assert.ok(bad.errors,JSON.stringify(bad));assert.equal(bad.errors[0].file,'parts/size.sdra');assert.equal(bad.errorCount,1)
+  put('outside.sdra','box secret (1,1,1)\n');put('project/escape.sdra','include "../outside.sdra"\nbox a (1,1,1)\n')
+  assert.equal(run('check','project/escape.sdra').data.code,'INCLUDE')
+  assert.equal(run('check','project/escape.sdra','--root=.').data.parts,2)
+  assert.equal(failure('include "x.sdra"\nbox a (1,1,1)').report.code,'INCLUDE')
   // A failing model still gives an image, and build writes nothing.
-  put('project/broken.n3','box a (10cm,10cm,10cm) floor\nbox b (10cm,10cm,10cm) at (5cm,5cm,0)\ncheck clear a b\n')
-  const drawn=run('render','project/broken.n3','--quality=draft','--out=drawn')
+  put('project/broken.sdra','box a (10cm,10cm,10cm) floor\nbox b (10cm,10cm,10cm) at (5cm,5cm,0)\ncheck clear a b\n')
+  const drawn=run('render','project/broken.sdra','--quality=draft','--out=drawn')
   assert.equal(drawn.code,1);assert.deepEqual(drawn.data.marked,['a','b']);assert.ok(fs.existsSync(path.join(dir,'drawn/broken.png')))
-  const near_view=run('render','project/broken.n3','--quality=draft','--out=near','--camera=200,20','--focus=b','--no-mark')
+  const near_view=run('render','project/broken.sdra','--quality=draft','--out=near','--camera=200,20','--focus=b','--no-mark')
   assert.equal(near_view.data.marked,undefined);assert.notDeepEqual(fs.readFileSync(path.join(dir,'near/broken.png')),fs.readFileSync(path.join(dir,'drawn/broken.png')))
   const command=(...args)=>spawnSync(process.execPath,[path.resolve(cli),...args],{encoding:'utf8',cwd:dir})
-  assert.match(command('check','project/main.n3','--zoom=2').stderr,/Options: .*--focus/);assert.match(command('render','--help').stdout,/n3 check/)
-  assert.equal(JSON.parse(command('check','project/broken.n3').stdout).ok,false)
-  assert.equal(run('build','project/broken.n3','--quality=draft','--out=built').code,1);assert.equal(fs.existsSync(path.join(dir,'built')),false)
+  assert.match(command('check','project/main.sdra','--zoom=2').stderr,/Options: .*--focus/);assert.match(command('render','--help').stdout,/solidra check/)
+  assert.equal(JSON.parse(command('check','project/broken.sdra').stdout).ok,false)
+  assert.equal(run('build','project/broken.sdra','--quality=draft','--out=built').code,1);assert.equal(fs.existsSync(path.join(dir,'built')),false)
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
  const rpc=(id,name,args)=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})
  const proc=spawnSync(process.execPath,[cli,'mcp'],{encoding:'utf8',maxBuffer:2**25,input:[
-  rpc(1,'n3_check',{source:'include "leg.n3"\nuse a = leg(2cm)\n',files:{'leg.n3':'def leg(w) {\n box p (w,w,w)\n}\n'}}),
-  rpc(2,'n3_render',{source:'box a (1,1,1)\nbox b (1,1,1)\ncheck clear a b\n',quality:'draft'}),
-  rpc(3,'n3_spec',{topic:'groups'}),rpc(4,'n3_check',{source:'param w = 1m\nbox a (w,1,1)',params:{w:'20cm'}})].join('\n')+'\n'})
+  rpc(1,'solidra_check',{source:'include "leg.sdra"\nuse a = leg(2cm)\n',files:{'leg.sdra':'def leg(w) {\n box p (w,w,w)\n}\n'}}),
+  rpc(2,'solidra_render',{source:'box a (1,1,1)\nbox b (1,1,1)\ncheck clear a b\n',quality:'draft'}),
+  rpc(3,'solidra_spec',{topic:'groups'}),rpc(4,'solidra_check',{source:'param w = 1m\nbox a (w,1,1)',params:{w:'20cm'}})].join('\n')+'\n'})
  const [included,failed,spec,typed]=proc.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
  assert.equal(JSON.parse(included.content[0].text).parts,1)
  assert.equal(failed.isError,true);assert.equal(failed.content[1].mimeType,'image/png');assert.equal(JSON.parse(failed.content[0].text).errors[0].code,'CONSTRAINT')

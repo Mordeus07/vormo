@@ -2,9 +2,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {compile,initializeBooleans}=require('../dist/n3.cjs')
+const {compile,initializeBooleans}=require('../dist/solidra.cjs')
 
-const input=name=>fs.readFileSync(path.join(__dirname,'../examples',name+'.n3'),'utf8')
+const input=name=>fs.readFileSync(path.join(__dirname,'../examples',name+'.sdra'),'utf8')
 const popup=input('popup'),limb=input('limb'),reach=input('reach')
 const near=(actual,expected,tolerance,label)=>assert.ok(Math.abs(actual-expected)<=tolerance,label+': expected '+expected+', got '+actual)
 const clearances=(source,params)=>compile(source,params).checks.filter(check=>check.what.startsWith('clearance'))
@@ -157,8 +157,8 @@ attach post to r.s
  ]
  for(const [source,message,code] of invalid)reject(source,message,code)
 
- const rpc={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'n3_check',arguments:{source:popup,params:{closeAt:3.2}}}}
- const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(rpc)+'\n'})
+ const rpc={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'solidra_check',arguments:{source:popup,params:{closeAt:3.2}}}}
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(rpc)+'\n'})
  assert.equal(proc.status,0,proc.stderr)
  const reply=JSON.parse(proc.stdout).result
  assert.equal(reply.isError,true)

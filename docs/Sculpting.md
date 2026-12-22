@@ -1,6 +1,6 @@
 # Sculpting and guided retopology
 
-N3 keeps an editable polygon cage and renders its triangulated copy. Start with `bust.n3` for a complete model. `portrait.n3` is the reference sculpt program up to the retopology step, with the same lighting and material.
+Solidra keeps an editable polygon cage and renders its triangulated copy. Start with `bust.sdra` for a complete model. `portrait.sdra` is the reference sculpt program up to the retopology step, with the same lighting and material.
 
 ## Edit the cage
 
@@ -54,18 +54,18 @@ Retopology uses the supplied guide's edge layout. It applies as many whole subdi
 
 The face budget counts editable polygons. GLB uses two triangles for each quad. `check deviation` measures surface distance at vertices and triangle centers in both directions, and reports the worst sampled point. `check silhouette` reports the intersection-over-union of four orthographic masks. These are sampled checks. They do not establish exact maximum surface error, UV quality or how a face will deform.
 
-This release supports closed cages and guided retopology. It does not infer a deformation-ready facial edge layout, sculpt with an interactive brush UI or unwrap production UVs. The guide and its regions are part of the authored N3 source.
+This release supports closed cages and guided retopology. It does not infer a deformation-ready facial edge layout, sculpt with an interactive brush UI or unwrap production UVs. The guide and its regions are part of the authored Solidra source.
 
 ## Inspect and deliver
 
 ~~~sh
-n3 check bust.n3 --verbose
-n3 topology bust.n3 --part=bust --face=720
-n3 topology bust.n3 --part=bust --vertex=180
-n3 build portrait.n3 --quality=final --lights --out=reference
-n3 build bust.n3 --quality=final --lights --out=retopo
+solidra check bust.sdra --verbose
+solidra topology bust.sdra --part=bust --face=720
+solidra topology bust.sdra --part=bust --vertex=180
+solidra build portrait.sdra --quality=final --lights --out=reference
+solidra build bust.sdra --quality=final --lights --out=retopo
 ~~~
 
-A build emits a lit PNG and triangulated GLB. Editable meshes also export polygon OBJ and topology JSON. The OBJ contains the editable parts and preserves the quad loops. Keep the N3 source when you need the construction and edit history. With MCP, use `n3_topology` with a part ID and optional vertex or face index, `n3_check` with verbose for error details, and `n3_render` to review the result.
+A build emits a lit PNG and triangulated GLB. Editable meshes also export polygon OBJ and topology JSON. The OBJ contains the editable parts and preserves the quad loops. Keep the Solidra source when you need the construction and edit history. With MCP, use `solidra_topology` with a part ID and optional vertex or face index, `solidra_check` with verbose for error details, and `solidra_render` to review the result.
 
 The reference has 8,272 quads. The lower-density model has 2,068 quads under a 2,150-face budget, retains a closed oriented shell and passes the 4 mm sampled distance limit. The test independently reads both GLB files and checks edge incidence, the exported faces, silhouettes and the seven sampled landmark depths. See sculpt-results.json for measured results.

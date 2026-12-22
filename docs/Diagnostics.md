@@ -1,6 +1,6 @@
 # Errors, warnings and images of broken models
 
-`n3 check` prints JSON. The exit code is 0 for a correct model and 1 for a model with errors. Both reports go to standard output. Only a problem with the command itself, such as an unknown option, goes to standard error.
+`solidra check` prints JSON. The exit code is 0 for a correct model and 1 for a model with errors. Both reports go to standard output. Only a problem with the command itself, such as an unknown option, goes to standard error.
 
 ## Errors
 
@@ -36,7 +36,7 @@ Moving parts may stop short of their support by a fiftieth of their size, becaus
 
 Accept a warning that describes something intended:
 
-~~~n3
+~~~solidra
 allow floating [moon]
 allow overlap [petal_*]
 ~~~
@@ -47,4 +47,4 @@ Use `--no-audit` to skip the review.
 
 ## Images of models with errors
 
-`n3 render` draws every part that could be built, even if the model has errors. The parts named by the errors are magenta and listed in `marked`. The exit code stays 1. `n3 build` writes nothing until the model is correct.
+`solidra render` draws every part that could be built, even if the model has errors. The parts named by the errors are magenta and listed in `marked`. The exit code stays 1. `solidra build` writes nothing until the model is correct.

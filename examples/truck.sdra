@@ -51,7 +51,7 @@ group cargo at (0,bed+7mm,-length/2+cargo_length/2) {
  box body_raw (width,cargo_height,cargo_length) cream at (0,8mm+cargo_height/2,0)
  fillet body body_raw radius 8mm edges vertical
  repeat i in 2 {
-  box panel (5mm,cargo_height*.55,cargo_height*1.1) sign at ((i*2-1)*width/2,8mm+cargo_height*.52,0)
+  box panel (5mm,cargo_height*.55,cargo_height*1.1) sign at ((i*2-1)*(width/2-2.2mm),8mm+cargo_height*.52,0)
   cylinder taillight (7mm,5mm) tail turn (90,0,0) at ((i*2-1)*5cm,2.4cm,-cargo_length/2)
  }
  box door_line (3mm,cargo_height*.8,3mm) frame at (0,8mm+cargo_height/2,-cargo_length/2)

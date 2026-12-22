@@ -11,7 +11,7 @@ import {addShapes,bakeWeights,correctiveWeight} from './corrective.js'
 export {RigError,ensureRig,jointProperty,jointValueAt}
 const axes={x:0,y:1,z:2}
 const radians=Math.PI/180
-const jointNodeName=(rig,joint)=>'__n3_'+rig.length+'_'+rig+'_'+joint
+const jointNodeName=(rig,joint)=>'__solidra_'+rig.length+'_'+rig+'_'+joint
 const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
 const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
 
@@ -183,7 +183,7 @@ export function animateModel(model,motion){
  }
  for(const rig of motion.rigs){
   const branches=new Map(),root=new Group()
-  root.name=uniqueName('__n3rig_'+rig.id)
+  root.name=uniqueName('__solidrarig_'+rig.id)
   model.root.add(root)
   for(const joint of rig.joints){
    const node=new Bone(),parent=branches.get(joint.parent)

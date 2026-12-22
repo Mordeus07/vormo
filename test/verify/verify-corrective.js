@@ -1,11 +1,11 @@
-// Plays the exported arm in Three.js and measures it with Manifold. No N3 deformation code is used.
+// Plays the exported arm in Three.js and measures it with Manifold. No Solidra deformation code is used.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {AnimationMixer,LoopOnce,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import ManifoldModule from 'manifold-3d'
-import embeddedWasm from 'n3-manifold-wasm'
+import embeddedWasm from 'solidra-manifold-wasm'
 
 const dir=process.argv[2]||__dirname,degrees=180/Math.PI
 async function load(file){
@@ -13,7 +13,7 @@ async function load(file){
  const gltf=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'')
  const clip=gltf.animations.find(value=>value.name==='flex'),mixer=new AnimationMixer(gltf.scene)
  const action=mixer.clipAction(clip).setLoop(LoopOnce,1);action.clampWhenFinished=true
- const arm=gltf.scene.getObjectByName('arm'),elbow=gltf.scene.getObjectByName('__n3_6_armRig_elbow')
+ const arm=gltf.scene.getObjectByName('arm'),elbow=gltf.scene.getObjectByName('__solidra_6_armRig_elbow')
  assert.ok(arm?.isSkinnedMesh&&elbow)
  return {arm,elbow,clip,seek(time){
   action.reset().play();mixer.setTime(time);gltf.scene.updateMatrixWorld(true)

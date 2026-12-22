@@ -17,16 +17,16 @@ async function bundle(input,format){
     if(id==='three')return path.join(threeRoot,'build/three.module.js')
     if(id.startsWith('three/addons/'))return path.join(threeRoot,'examples/jsm',id.slice(13))
     if(id==='manifold-3d')return manifold
-    if(id==='n3-manifold-wasm')return '\0n3-manifold-wasm'
-    if(id==='n3-library')return '\0n3-library'
-    if(id==='n3-version')return '\0n3-version'
+    if(id==='solidra-manifold-wasm')return '\0solidra-manifold-wasm'
+    if(id==='solidra-library')return '\0solidra-library'
+    if(id==='solidra-version')return '\0solidra-version'
    },
    load(id){
-    if(id==='\0n3-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
-    if(id==='\0n3-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
-    if(id==='\0n3-library'){
-     const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.n3')):[]
-     return 'export default '+JSON.stringify(Object.fromEntries(files.map(name=>['std/'+name.slice(0,-3),fs.readFileSync(at('library',name),'utf8')])))
+    if(id==='\0solidra-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
+    if(id==='\0solidra-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
+    if(id==='\0solidra-library'){
+     const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.sdra')):[]
+     return 'export default '+JSON.stringify(Object.fromEntries(files.map(name=>['std/'+path.parse(name).name,fs.readFileSync(at('library',name),'utf8')])))
     }
    }
   }]
@@ -39,9 +39,9 @@ function write(file,text){
  fs.writeFileSync(path.join(dist,file),text)
 }
 async function compiler(){
- write('n3.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
- write('n3-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
- fs.mkdirSync(path.join(dist,'n3-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'n3.cjs'),path.join(dist,'n3-modeling/scripts/n3.cjs'))
+ write('solidra.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
+ write('solidra-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
+ fs.mkdirSync(path.join(dist,'solidra-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'solidra.cjs'),path.join(dist,'solidra-modeling/scripts/solidra.cjs'))
  for(const name of fs.readdirSync(at('test/verify')))write('verify/'+name.replace(/\.js$/,'.cjs'),licenses+await bundle('test/verify/'+name,'cjs'))
 }
 async function playback(){

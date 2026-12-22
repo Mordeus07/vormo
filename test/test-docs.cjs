@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
-const {compile,initializeBooleans,specification}=require('../dist/n3.cjs')
+const {compile,initializeBooleans,specification}=require('../dist/solidra.cjs')
 
 const root=path.join(__dirname,'..'),examples=path.join(root,'examples')
 const options={readBytes:name=>({id:name,data:fs.readFileSync(path.join(examples,name))})}
@@ -18,7 +18,7 @@ async function main(){
  for(const page of pages){
   const text=fs.readFileSync(path.join(root,page),'utf8'),name=path.basename(page)
   let before=''
-  for(const [index,match] of [...text.matchAll(/^~~~n3\n([^]*?)^~~~$/gm)].entries()){
+  for(const [index,match] of [...text.matchAll(/^~~~solidra\n([^]*?)^~~~$/gm)].entries()){
    const source=(setup[name+'#'+index]??(index?'':setup[name]||''))+match[1]
    // A block either stands alone or adds to the one before it.
    let result
@@ -30,7 +30,7 @@ async function main(){
  assert.ok(blocks>=7)
  const uses={fasteners:['hex_bolt(8mm,30mm)','hex_nut(8mm)','washer(8mm)','cap_screw(6mm,20mm)'],wheels:['wheel(30cm,8cm,7)','gear(4cm,1cm,24,5mm)']}
  for(const file of fs.readdirSync(path.join(root,'library'))){
-  const name=file.slice(0,-3),defined=[...fs.readFileSync(path.join(root,'library',file),'utf8').matchAll(/^def (\w+)/gm)].map(match=>match[1])
+  const name=path.parse(file).name,defined=[...fs.readFileSync(path.join(root,'library',file),'utf8').matchAll(/^def (\w+)/gm)].map(match=>match[1])
   assert.deepEqual(uses[name].map(call=>call.split('(')[0]).sort(),defined.sort(),'Add a test call for each definition')
   for(const call of uses[name]){
    const result=build('include "std/'+name+'"\nuse part = '+call+' turn (0,30,0) floor\ncheck ground part\n',call)

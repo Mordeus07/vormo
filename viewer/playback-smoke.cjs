@@ -21,8 +21,9 @@ async function main(){
    await page.locator('#timeline').fill('0')
    const before=await page.locator('canvas').screenshot()
    await page.click('#play')
-   await page.waitForFunction(()=>Number(document.querySelector('#timeline').value)>.5)
-   await page.click('#play')
+   await page.waitForFunction(()=>Number(document.querySelector('#timeline').value)>.25)
+   // A short clip can end by itself before the click.
+   await page.evaluate(()=>{const button=document.querySelector('#play');if(button.textContent==='Pause')button.click()})
    assert.ok(await page.locator('#play').textContent()==='Play')
    const during=await page.locator('canvas').screenshot()
    assert.notDeepEqual(before,during,'Rendered canvas changed during animation')

@@ -2,9 +2,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {compile,glb,request,initializeBooleans}=require('../dist/n3.cjs')
+const {compile,glb,request,initializeBooleans}=require('../dist/solidra.cjs')
 
-const input=name=>fs.readFileSync(path.join(__dirname,'../examples',name+'.n3'),'utf8')
+const input=name=>fs.readFileSync(path.join(__dirname,'../examples',name+'.sdra'),'utf8')
 const hinge=input('hinge'),limb=input('limb'),drawer=input('drawer'),reach=input('reach')
 function reject(source,message){
  assert.throws(()=>compile(source),error=>error.report?.code==='RIG'&&error.report?.message.includes(message))
@@ -112,7 +112,7 @@ check angle spin shaft at 2.5 equals 540
  const halfway=base+16*2
  assert.ok(Math.abs(exported.readFloatLE(halfway+4)-Math.sin(135*Math.PI/180))<1e-6)
  assert.ok(Math.abs(exported.readFloatLE(halfway+12)-Math.cos(135*Math.PI/180))<1e-6)
- assert.throws(()=>request('n3_render',{source:limb,clip:'flex',time:2.5}),/outside/)
+ assert.throws(()=>request('solidra_render',{source:limb,clip:'flex',time:2.5}),/outside/)
 
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
  const easedHinge=hinge.replace('key hinge at 1 angle 95','key hinge at 1 angle 95 ease in')
@@ -145,10 +145,10 @@ check angle spin shaft at 2.5 equals 540
  assert.ok(Math.abs(angle-23.75)<.021)
  assert.ok(Math.abs(translation(.8)[2]-(.058+.145*.75))<.000021)
 
- const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{
   encoding:'utf8',maxBuffer:4*1024*1024,input:[
-   rpc(1,'tools/call',{name:'n3_check',arguments:{source:limb,verbose:true}}),
-   rpc(2,'tools/call',{name:'n3_render',arguments:{source:limb,quality:'draft',clip:'flex',time:1.1}})
+   rpc(1,'tools/call',{name:'solidra_check',arguments:{source:limb,verbose:true}}),
+   rpc(2,'tools/call',{name:'solidra_render',arguments:{source:limb,quality:'draft',clip:'flex',time:1.1}})
   ].join('\n')+'\n'
  })
  assert.equal(proc.status,0,proc.stderr)

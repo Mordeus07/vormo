@@ -1,6 +1,6 @@
-# Boolean modeling in N3
+# Boolean modeling in Solidra
 
-N3 uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. The examples work in N3 0.4 and later.
+Solidra uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. The examples work in Solidra 0.4 and later.
 
 ~~~text
 model "Drilled plate"
@@ -40,14 +40,14 @@ Probes use mesh triangles and are sampled tests. They do not prove that a whole 
 Run these commands in the release directory.
 
 ~~~sh
-n3 check enclosure.n3 --verbose
-n3 build enclosure.n3 --out=default --lights
-n3 build enclosure.n3 width=224mm depth=148mm height=67mm wall=8mm screw_radius=3mm --out=wide --lights
+solidra check enclosure.sdra --verbose
+solidra build enclosure.sdra --out=default --lights
+solidra build enclosure.sdra width=224mm depth=148mm height=67mm wall=8mm screw_radius=3mm --out=wide --lights
 ~~~
 
 The enclosure has an open underside, seven through-vents, four screw bores and a 4 mm blind port recess. The reference test reads the binary GLBs and independently measures edge incidence, passage through the vents and bores, and remaining material behind the recess. It also tests union, intersection, chained subtraction and rejected inputs. Use the same approach when adding an opening to a new asset.
 
-From an MCP session, call n3_spec for syntax, n3_check with verbose to see probe results and n3_render to inspect the shape. The CLI writes the GLB. The compiled Nexus JSON includes derived triangle meshes that the previous Nexus viewer cannot open. Use GLB as the interchange file and keep the N3 source for editing.
+From an MCP session, call solidra_spec for syntax, solidra_check with verbose to see probe results and solidra_render to inspect the shape. The CLI writes the GLB. The compiled Nexus JSON includes derived triangle meshes that the previous Nexus viewer cannot open. Use GLB as the interchange file and keep the Solidra source for editing.
 
 An agent can start from this brief:
 
@@ -57,7 +57,7 @@ An agent can start from this brief:
 
 `fillet` and `chamfer` work on a finished solid. They are the way to soften edges after a cut, because `round` only applies to a plain box or extrusion.
 
-~~~n3
+~~~solidra
 box block (12cm,4cm,8cm) floor
 box step (5cm,2cm,10cm) at (3.5cm,4cm,0)
 subtract raw block [step]

@@ -1,19 +1,19 @@
 # Rigging, inverse kinematics and animation curves
 
-Run `node scripts/build.cjs --playback` and open `dist/Playback.html` to play seven exported GLBs offline. The editable examples are [reach.n3](../examples/reach.n3), [drawer.n3](../examples/drawer.n3), [hinge.n3](../examples/hinge.n3) and [limb.n3](../examples/limb.n3).
+Run `node scripts/build.cjs --playback` and open `dist/Playback.html` to play seven exported GLBs offline. The editable examples are [reach.sdra](../examples/reach.sdra), [drawer.sdra](../examples/drawer.sdra), [hinge.sdra](../examples/hinge.sdra) and [limb.sdra](../examples/limb.sdra).
 
 ## Build and verify
 
 ```powershell
-n3 check reach.n3 --verbose
-n3 build reach.n3 --clip=trackEased --time=1.4
-n3 check drawer.n3 --verbose
-n3 build drawer.n3 --clip=pull --time=1.5
-n3 build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
-n3 check hinge.n3 --verbose
-n3 build hinge.n3 --clip=openClose --time=1.3
-n3 check limb.n3 --verbose
-n3 build limb.n3 --clip=flex --time=1.1
+solidra check reach.sdra --verbose
+solidra build reach.sdra --clip=trackEased --time=1.4
+solidra check drawer.sdra --verbose
+solidra build drawer.sdra --clip=pull --time=1.5
+solidra build drawer.sdra travel=168mm --clip=pull --time=1.5 --out=wide
+solidra check hinge.sdra --verbose
+solidra build hinge.sdra --clip=openClose --time=1.3
+solidra check limb.sdra --verbose
+solidra build limb.sdra --clip=flex --time=1.1
 ```
 
 The pose options select a frame for the PNG. Each GLB keeps its rest pose, joint hierarchy and complete clips. The scene JSON keeps the rig declarations and weights.
@@ -82,11 +82,11 @@ clip track on reachRig duration 4 {
 check reach track grip at .7 within .12mm
 ~~~
 
-Use world-space target points and at least two keys beginning at zero. N3 moves the target on straight segments. You can ease the timing along each segment. The target holds its last position until the clip ends. An optional `marker cursor` moves the origin of a previously declared standalone part along this path. Omit it if the export only needs the arm.
+Use world-space target points and at least two keys beginning at zero. Solidra moves the target on straight segments. You can ease the timing along each segment. The target holds its last position until the clip ends. An optional `marker cursor` moves the origin of a previously declared standalone part along this path. Omit it if the export only needs the arm.
 
 Attach the lower link and the tool to the child joint. Use skin weights for geometry that spans the chain. Each IK-driven joint receives its angles from the bake for that clip. The compiler reports out-of-plane and unreachable targets, segments crossing the inner reach limit, out-of-range joint angles, and conflicting manual keys.
 
-The chain tolerance controls how closely the baked motion follows its straight target segments. N3 subdivides intervals where joint interpolation would cause too much drift. `check reach` measures the baked tip position against the requested target at a time. GLB playback uses regular animation channels and keeps the arm and optional marker synchronized.
+The chain tolerance controls how closely the baked motion follows its straight target segments. Solidra subdivides intervals where joint interpolation would cause too much drift. `check reach` measures the baked tip position against the requested target at a time. GLB playback uses regular animation channels and keeps the arm and optional marker synchronized.
 
 ## Bind a deforming part
 
@@ -102,7 +102,7 @@ skin arm to armRig {
 check weights arm
 ```
 
-The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `n3 topology limb.n3 --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
+The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `solidra topology limb.sdra --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
 
 A weight row can name up to four distinct joints. Weights range from zero to one and must sum to one. With explicit weights only, supply one row for every vertex. The weight check reports mixed vertices, used joints and the largest normalization error.
 
@@ -131,7 +131,7 @@ key carriage at 1.3 distance travel ease out
 target grip at .75 point (140mm,233mm,0) ease inOut
 ~~~
 
-An eased IK segment keeps its straight spatial path. N3 subdivides the clip where the exported interpolation would drift too far from the authored target, taking timing and joint rotation into account. The marker travels on the same sampled schedule. For directly keyed joints, the baked sampling targets .02 degrees of angular error or .02 mm of displacement error before GLB quantization. In the offline viewer, switch the inspection arm between **Linear** and **Eased** to compare the same path at the same playhead time.
+An eased IK segment keeps its straight spatial path. Solidra subdivides the clip where the exported interpolation would drift too far from the authored target, taking timing and joint rotation into account. The marker travels on the same sampled schedule. For directly keyed joints, the baked sampling targets .02 degrees of angular error or .02 mm of displacement error before GLB quantization. In the offline viewer, switch the inspection arm between **Linear** and **Eased** to compare the same path at the same playhead time.
 
-Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Use [check clearance](Clearance.md) to find collisions during a clip. Review rendered poses for deformation quality.
+Call `solidra_spec` for the reference and `solidra_check` with `verbose: true` for check results. Call `solidra_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Use [check clearance](Clearance.md) to find collisions during a clip. Review rendered poses for deformation quality.
 

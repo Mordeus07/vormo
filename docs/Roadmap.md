@@ -1,6 +1,6 @@
-# N3 roadmap
+# Solidra roadmap
 
-N3 is a language in which AI agents write, check and render 3D models. Each milestone adds an ability, diagnostics that an agent can act on and an example that is rebuilt and measured by the tests.
+Solidra is a language in which AI agents write, check and render 3D models. Each milestone adds an ability, diagnostics that an agent can act on and an example that is rebuilt and measured by the tests.
 
 | Version | Goal | Result |
 | --- | --- | --- |
@@ -11,11 +11,12 @@ N3 is a language in which AI agents write, check and render 3D models. Each mile
 | 0.11 | Mechanisms that share space | Clearance proven for a whole clip |
 | 0.12 | Characters that bend cleanly | Corrective shapes |
 | 0.13 | A language agents get right sooner | Automatic review, all errors at once, images of broken models, units, conditions, placed groups, includes, exact contact, edge rounding, blobs, automatic weights, images and unwrapping |
+| 0.14 | A name of its own | Renamed from N3 to Solidra |
 | next | Evidence | Comparison with Blender Python |
 
 ## Next: comparison with Blender Python
 
-Give the same model identical briefs and follow-up edits in both workflows, with equal time and repair budgets. Include tasks that nobody tuned N3 for. Score hidden geometry checks, human ratings of the images, elapsed time, tokens and repair attempts. Publish the failures of both sides. The result decides the order of the list below.
+Give the same model identical briefs and follow-up edits in both workflows, with equal time and repair budgets. Include tasks that nobody tuned Solidra for. Score hidden geometry checks, human ratings of the images, elapsed time, tokens and repair attempts. Publish the failures of both sides. The result decides the order of the list below.
 
 ## Candidates after that
 

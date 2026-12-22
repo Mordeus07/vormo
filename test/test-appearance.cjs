@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const {compile, studio, finishGLB, glb} = require('../dist/n3.cjs')
-const source = fs.readFileSync(path.join(__dirname,'../examples/speaker.n3'), 'utf8')
+const {compile, studio, finishGLB, glb} = require('../dist/solidra.cjs')
+const source = fs.readFileSync(path.join(__dirname,'../examples/speaker.sdra'), 'utf8')
 function unpack(data) {
   assert.equal(data.toString('ascii', 0, 4), 'glTF')
   assert.equal(data.readUInt32LE(8), data.length)
@@ -68,7 +68,7 @@ function reject(code, declarations) {
   }
   assert.equal(json.extensions.KHR_lights_punctual.lights.length, 3)
   assert.equal(json.nodes.filter(n => n.extensions?.KHR_lights_punctual).length, 3)
-  assert.equal(json.scenes[0].extras.n3.shadows, 'soft')
+  assert.equal(json.scenes[0].extras.solidra.shadows, 'soft')
   const unlit = unpack(finishGLB(raw, scene.scene, scene.stage))
   assert.equal(unlit.json.extensions?.KHR_lights_punctual, undefined)
   assert.equal(unlit.json.images.length, json.images.length)

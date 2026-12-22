@@ -99,7 +99,7 @@ async function start(){
   for(const key of Object.keys(specs))byId(key).setAttribute('aria-pressed',String(key===id))
   try{
    if(!cache.has(id)){
-    const data=Uint8Array.from(atob(window.n3Glbs[id]),byte=>byte.charCodeAt(0))
+    const data=Uint8Array.from(atob(window.solidraGlbs[id]),byte=>byte.charCodeAt(0))
     cache.set(id,loader.parseAsync(data.buffer,'').then(gltf=>{
      const mixer=new T.AnimationMixer(gltf.scene)
      gltf.scene.traverse(object=>{

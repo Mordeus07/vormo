@@ -1,4 +1,4 @@
-# Work on N3
+# Work on Solidra
 
 ~~~powershell
 npm ci
@@ -7,7 +7,7 @@ npm run examples
 npm test
 ~~~
 
-`npm run build` writes the compiler to `dist/n3.cjs`. `npm run examples` exports every example to `dist/examples`, which the verifiers read. Add `-- --quick` for draft images. `npm test -- forms` runs the suites whose names contain a word.
+`npm run build` writes the compiler to `dist/solidra.cjs`. `npm run examples` exports every example to `dist/examples`, which the verifiers read. Add `-- --quick` for draft images. `npm test -- forms` runs the suites whose names contain a word.
 
 To check the playback page in a browser, build it first. The second command takes the path of a Chromium browser.
 
@@ -25,7 +25,7 @@ npm run test:browser -- "C:/Program Files/Google/Chrome/Application/chrome.exe"
 | `src/language/statements/` | One file for each family of statements |
 | `src/language/placement.js` | Placement of shapes and groups |
 | `src/language/audit.js`, `src/contact.js`, `src/distance.js` | Automatic review and exact distances |
-| `src/language/reference.js` | The text of `n3 spec` |
+| `src/language/reference.js` | The text of `solidra spec` |
 | `src/boolean.js`, `fillet.js`, `blob.js`, `forms.js`, `sculpt.js`, `uv.js` | Geometry |
 | `src/rig.js`, `ik.js`, `corrective.js`, `clearance.js` | Movement |
 | `src/studio.js`, `surface.js`, `images.js` | Renderer, materials and images |

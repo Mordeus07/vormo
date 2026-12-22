@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb}=require('../dist/n3.cjs')
+const {initializeBooleans,compile,glb}=require('../dist/solidra.cjs')
 const {trianglesFromGLB,auditEdges,crossings}=require('./test-booleans.cjs')
 const at=(...files)=>path.join(__dirname,'../dist/examples',...files)
 const text=file=>fs.readFileSync(path.join(__dirname,'../examples',file),'utf8')
@@ -91,7 +91,7 @@ const tetra=`mesh base {
 
 async function test(){
  await initializeBooleans()
- const source=text('bust.n3'),detailed=compile(text('portrait.n3')),low=compile(source)
+ const source=text('bust.sdra'),detailed=compile(text('portrait.sdra')),low=compile(source)
  assert.equal(detailed.parts.get('portrait').faces,8272)
  assert.equal(low.parts.get('bust').quads,2068)
  assert.equal(low.parts.get('bust').triangleFaces,0)
@@ -139,8 +139,8 @@ async function test(){
  reject(tetra+'\nsculpt out base {\n vertex 11 at (0,0,0)\n}','SCULPT','Unknown vertex')
 
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
- const processResult=spawnSync(process.execPath,[path.join(__dirname,'../dist/n3.cjs'),'mcp'],{encoding:'utf8',
-  input:[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',{name:'n3_topology',arguments:{source,id:'bust',face:720}})].join('\n')+'\n'})
+ const processResult=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{encoding:'utf8',
+  input:[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',{name:'solidra_topology',arguments:{source,id:'bust',face:720}})].join('\n')+'\n'})
  assert.equal(processResult.status,0,processResult.stderr)
  const [init,reply]=processResult.stdout.trim().split('\n').map(line=>JSON.parse(line))
  assert.equal(init.result.serverInfo.version,require('../package.json').version)
