@@ -63,6 +63,13 @@ vormo build table.vo3 --out=models
 Vormo needs Node.js 22.15 or newer. Everything runs on your computer. There is no account, key or network access.
 
 ~~~powershell
+npm install -g vormo
+vormo spec
+~~~
+
+To work on the compiler itself, build it from the source:
+
+~~~powershell
 git clone https://github.com/Mordeus07/vormo.git
 cd vormo
 npm ci
@@ -70,7 +77,7 @@ npm run build
 node dist/vormo.cjs check examples/truck.vo3
 ~~~
 
-Run `npm link` to get the `vormo` command that these pages use. `dist/vormo.cjs` is a single file and can be copied anywhere.
+`dist/vormo.cjs` is a single file and can be copied anywhere.
 
 ## Use it with an agent
 
@@ -78,9 +85,9 @@ An agent with a terminal needs only this instruction:
 
 > Run `vormo spec` and build what I describe in Vormo. After each change run `vormo check` and `vormo render`, look at the image, and fix every error and warning.
 
-The build also writes a skill to `dist/vormo-modeling`. It contains the compiler and a working method, and can be installed in agents that support skills.
+The package also contains a skill, in `dist/vormo-modeling`. It holds the compiler and a working method, and can be installed in agents that support skills.
 
-For an MCP client, start the server with the command `node` and the arguments `dist/vormo.cjs` (as an absolute path) and `mcp`. It offers `vormo_spec`, `vormo_check`, `vormo_render`, `vormo_inspect`, `vormo_topology`, `vormo_preview` and `vormo_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
+For an MCP client, start the server with the command `npx` and the arguments `-y`, `vormo` and `mcp`. It offers `vormo_spec`, `vormo_check`, `vormo_render`, `vormo_inspect`, `vormo_topology`, `vormo_preview` and `vormo_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
 
 ## Status
 
