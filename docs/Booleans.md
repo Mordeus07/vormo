@@ -1,6 +1,6 @@
 # Boolean modeling in N3
 
-N3 0.4 uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. The examples work in N3 0.4 and later.
+N3 uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. The examples work in N3 0.4 and later.
 
 ~~~text
 model "Drilled plate"
@@ -40,17 +40,33 @@ Probes use mesh triangles and are sampled tests. They do not prove that a whole 
 Run these commands in the release directory.
 
 ~~~sh
-node n3.cjs check enclosure.n3 --verbose
-node n3.cjs build enclosure.n3 --out=default --lights
-node n3.cjs build enclosure.n3 width=224mm depth=148mm height=67mm wall=8mm screw_radius=3mm --out=wide --lights
-node test-booleans.cjs
+n3 check enclosure.n3 --verbose
+n3 build enclosure.n3 --out=default --lights
+n3 build enclosure.n3 width=224mm depth=148mm height=67mm wall=8mm screw_radius=3mm --out=wide --lights
 ~~~
 
 The enclosure has an open underside, seven through-vents, four screw bores and a 4 mm blind port recess. The reference test reads the binary GLBs and independently measures edge incidence, passage through the vents and bores, and remaining material behind the recess. It also tests union, intersection, chained subtraction and rejected inputs. Use the same approach when adding an opening to a new asset.
 
-From an N3 0.4 MCP session, call n3_spec for syntax, n3_check with verbose to see probe results and n3_render to inspect the shape. The CLI writes the GLB. The compiled Nexus JSON includes derived triangle meshes that the previous Nexus viewer cannot open. Use GLB as the interchange file and keep the N3 source for editing.
+From an MCP session, call n3_spec for syntax, n3_check with verbose to see probe results and n3_render to inspect the shape. The CLI writes the GLB. The compiled Nexus JSON includes derived triangle meshes that the previous Nexus viewer cannot open. Use GLB as the interchange file and keep the N3 source for editing.
 
 An agent can start from this brief:
 
 > Build a 180 mm vented enclosure with an underside cavity, seven vents, four screw holes and a 4 mm recessed port. Parameterize the case dimensions and hole radius. Subtract the tools from a bevelled blank. Probe each opening and verify solid material behind the port. Build the default and a 224 mm variant, and report any failed checks.
 
+## Round or bevel the edges
+
+`fillet` and `chamfer` work on a finished solid. They are the way to soften edges after a cut, because `round` only applies to a plain box or extrusion.
+
+~~~n3
+box block (12cm,4cm,8cm) floor
+box step (5cm,2cm,10cm) at (3.5cm,4cm,0)
+subtract raw block [step]
+fillet soft raw radius 4mm edges all
+box plate (8cm,1cm,8cm) at (20cm,5mm,0)
+chamfer plate_cut plate size 2mm edges top
+check watertight soft
+~~~
+
+Choose edges with words that narrow the selection together: `all`, `top`, `bottom`, `left`, `right`, `front`, `back`, `vertical`, `horizontal`, `convex` for outer edges and `concave` for inner corners. Add `near (x,y,z) radius r` to keep only edges in a small area. `steps n` sets the number of segments in a quarter turn.
+
+Edges sharper than about 28 degrees count. Smooth walls of a cylinder do not. Where inner and outer edges meet, `edges all` rounds the inner ones first. Do the same if you round them in separate statements. If a radius does not fit, the error reports `largestM`, the largest value for that edge.

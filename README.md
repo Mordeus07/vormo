@@ -1,0 +1,83 @@
+# N3
+
+N3 is a small text language that lets AI agents build 3D models and check their own work. An agent writes a few lines, the compiler measures the result, and every mistake comes back with a line number and a way to fix it. The output is a standard GLB file.
+
+| | |
+| --- | --- |
+| ![Toy delivery truck](docs/images/truck.jpg) | ![Trotting fox](docs/images/fox.jpg) |
+| [truck.n3](examples/truck.n3): library parts, groups, rounded solids, image materials | [fox.n3](examples/fox.n3): one skin, eleven joints and a walk cycle in about 75 lines |
+| ![Pop-up scanner](docs/images/popup.jpg) | ![Studio monitor](docs/images/speaker.jpg) |
+| [popup.n3](examples/popup.n3): a mechanism whose gaps are proven for the whole clip | [speaker.n3](examples/speaker.n3): a parametric assembly of 56 parts |
+
+## A first model
+
+~~~n3
+model "Side table"
+param width = 60cm
+mat oak oak
+mat steel brushed #41465c
+
+box top (width,3cm,40cm) oak at (0,45cm,0) round 5mm
+repeat i in 4 {
+ let x = ((i%2)*2-1)*(width/2-4cm)
+ let z = (floor(i/2)*2-1)*16cm
+ box leg (3cm,top.bottom,3cm) steel under top offset (x,0,z)
+ check touch leg top
+}
+check ground leg[0]
+~~~
+
+The legs reach the top at any size, because their height and position come from it.
+
+~~~powershell
+n3 check table.n3
+n3 render table.n3 width=90cm --out=preview
+n3 build table.n3 --out=models
+~~~
+
+## What it does for an agent
+
+- **Finds mistakes without being asked.** Parts that float, hide inside others, collide with their own copies or flicker on a shared plane are reported with the distance to move them.
+- **Reports everything at once.** One wrong line does not hide the next one, and does not flood the report with follow-up errors.
+- **Shows broken models.** `render` draws a model that has errors and marks the parts involved in magenta.
+- **Knows units.** `90deg` cannot become a width, and `width/10cm` is a count.
+- **Measures the triangles.** Contact, gaps, openings, seams and collisions during an animation are tested on the real surface.
+
+## What it can build
+
+| Task | Statements |
+| --- | --- |
+| Furniture, products and props | shapes, relative placement, `repeat`, `if`, `def`, `group` |
+| Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
+| Curved panels and trim | `sweep`, `loft`, `surface` |
+| Characters and soft shapes | `blob`, `sculpt`, `retopo` |
+| Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
+| Finish | procedural materials, PNG images, automatic UV unwrapping, lighting |
+
+`n3 spec` prints the whole reference in about 11 KB. `n3 spec groups` prints one topic. The [guides](docs) go deeper.
+
+## Install
+
+N3 needs Node.js 22.15 or newer. Everything runs on your computer. There is no account, key or network access.
+
+~~~powershell
+npm ci
+npm run build
+node dist/n3.cjs check examples/truck.n3
+~~~
+
+Run `npm link` to get the `n3` command that these pages use. `dist/n3.cjs` is a single file and can be copied anywhere.
+
+## Use it with an agent
+
+An agent with a terminal needs only this instruction:
+
+> Run `n3 spec` and build what I describe in N3. After each change run `n3 check` and `n3 render`, look at the image, and fix every error and warning.
+
+For an MCP client, start the server with the command `node` and the arguments `dist/n3.cjs` (as an absolute path) and `mcp`. It offers `n3_spec`, `n3_check`, `n3_render`, `n3_inspect`, `n3_topology`, `n3_preview` and `n3_scene`. It never reads or writes your files. The agent passes included files and images in the `files` argument.
+
+## Status
+
+N3 is at version 0.13 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
+
+Work on the compiler starts with [CONTRIBUTING.md](CONTRIBUTING.md).

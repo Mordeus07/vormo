@@ -1,6 +1,6 @@
 {
   "name": "n3-lang",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "A text language and compiler that lets AI agents build checked, parametric 3D models",
   "bin": { "n3": "dist/n3.cjs" },

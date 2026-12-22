@@ -2,7 +2,7 @@
 
 A pose can look right at every key while two parts pass through each other in between. `check clearance` measures the smallest distance between the surfaces of moving parts for a whole clip. It fails compilation if the gap drops below the distance you require.
 
-The reference model is [popup.n3](popup.n3). A lid and a rising scanner share one opening, so their timing decides whether they meet.
+The reference model is [popup.n3](../examples/popup.n3). A lid and a rising scanner share one opening, so their timing decides whether they meet.
 
 ## Write a check
 
@@ -24,7 +24,7 @@ Name the clip, then two lists of parts, then the required distance. Every part i
 Close the lid too early and the compiler rejects the model, even though the first and last poses are fine.
 
 ~~~powershell
-node n3.cjs check popup.n3 closeAt=3.2
+n3 check popup.n3 closeAt=3.2
 ~~~
 
 | Field | Meaning |
@@ -55,12 +55,3 @@ Compilation stops with `inconclusive: true` if a check uses up its search budget
 - A skinned part is not checked against itself over time. Use `check intersections part in clip at seconds` for single poses.
 - `openParts` lists parts without a closed surface. Their surfaces are measured, but a part hidden inside them cannot be detected.
 - The check covers the authored geometry and motion. It does not simulate force, flex or manufacturing tolerance.
-
-## Verify the exported files
-
-~~~powershell
-node test-clearance.cjs
-node verify-clearance.cjs
-~~~
-
-The first script uses cases with known answers, including a block that crosses a thin plate in two milliseconds. The second plays the exported GLBs in Three.js and measures the gaps with Manifold. See [clearance-results.json](clearance-results.json).

@@ -1,0 +1,79 @@
+// A toy delivery truck. Shows a library, groups, conditions, rounded solids and image materials.
+model "Toy delivery truck"
+param length = 34cm
+param cargo_height = 12cm
+include "std/wheels"
+include "std/fasteners"
+
+look studio
+camera (38,18)
+ground #75848c
+shadows soft
+
+mat paint lacquer #2f7f8f rough .3
+mat cream #efe6d2 rough .5
+mat frame #2b3137 rough .55 metal .3
+mat glass #1d3440 rough .12
+mat lamp ceramic #fff3c4 glow .8
+mat tail ceramic #ff5148 glow .5
+mat steel brushed #bfc8cd
+mat rubber_black rubber #24272b
+mat sign image "images/sign.png" fit rough .6
+mat planks image "images/planks.png" tile 9cm rough .75
+
+let wheel_radius = 3cm
+let bed = wheel_radius+1.4cm
+let width = 13cm
+let cab_length = 9cm
+let cargo_length = length-cab_length-1.2cm
+// Long trucks carry a second rear axle.
+let rear_axles = length > 38cm ? 2 : 1
+
+box chassis (width-4cm,1.4cm,length) frame at (0,bed,0) round 3mm
+
+group cab at (0,bed+7mm,length/2-cab_length/2) {
+ // The side profile is drawn in XY and turned to face the front.
+ extrude shell_raw (width) [(-4.5cm,0),(4.5cm,0),(4.5cm,4.6cm),(2.4cm,9cm),(-4.5cm,9cm)] paint turn (0,-90,0) at (0,4.5cm,0)
+ cylinder arch (wheel_radius+5mm,width+2cm) turn (0,0,90) at (0,-1.4cm,0)
+ subtract shell_cut shell_raw [arch]
+ fillet shell shell_cut radius 7mm edges convex
+ box windshield (width-2.6cm,3.6cm,3mm) glass turn (-25.5,0,0) at (0,6.7cm,3.45cm)
+ repeat i in 2 {
+  let side = i*2-1
+  box window (3mm,3cm,3.8cm) glass at (side*width/2,6.4cm,-1.6cm) round 1mm
+  box handle (4mm,4mm,1.4cm) steel at (side*(width/2+1mm),4cm,-2.6cm) round 1.5mm
+  cylinder headlight (9mm,6mm) lamp turn (90,0,0) at (side*4.6cm,2.4cm,4.6cm)
+ }
+ box grille (5.4cm,1.6cm,4mm) frame at (0,2.4cm,4.6cm) round 1.5mm
+}
+group cargo at (0,bed+7mm,-length/2+cargo_length/2) {
+ box floor_board (width,8mm,cargo_length) planks at (0,4mm,0)
+ box body_raw (width,cargo_height,cargo_length) cream at (0,8mm+cargo_height/2,0)
+ fillet body body_raw radius 8mm edges vertical
+ repeat i in 2 {
+  box panel (5mm,cargo_height*.55,cargo_height*1.1) sign at ((i*2-1)*width/2,8mm+cargo_height*.52,0)
+  cylinder taillight (7mm,5mm) tail turn (90,0,0) at ((i*2-1)*5cm,2.4cm,-cargo_length/2)
+ }
+ box door_line (3mm,cargo_height*.8,3mm) frame at (0,8mm+cargo_height/2,-cargo_length/2)
+}
+
+def axle(z) {
+ cylinder rod (5mm,width-1cm) frame turn (0,0,90) at (0,wheel_radius,z)
+ repeat i in 2 {
+  let side = i*2-1
+  use w = wheel(wheel_radius,2.2cm,5) mat rubber_black at (side*(width/2-1.1cm),wheel_radius,z)
+  use nut = hex_nut(9mm) mat steel turn (0,0,-side*90) at (side*(width/2-2.3mm),wheel_radius,z)
+ }
+}
+use front_axle = axle(cab.z)
+repeat i in rear_axles {
+ use rear_axle = axle(-length/2+4.6cm+i*7cm)
+}
+
+check ground front_axle
+check touch cargo_body cargo_floor_board
+check touch cargo chassis
+check clear cab cargo
+check clear front_axle_w[0] cab
+check clear front_axle_w[1] cab
+check watertight cab_shell

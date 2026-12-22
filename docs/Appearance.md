@@ -51,11 +51,9 @@ Put a material name after the shape declaration. The material definition can use
 Node.js 24 is the tested runtime. The compiler, preview and rendering run locally on the CPU from the same executable.
 
 ~~~powershell
-node n3.cjs render speaker.n3 --quality=draft
-node n3.cjs render speaker.n3 --look=neon --out=neon
-node n3.cjs build speaker.n3 --quality=final --lights --out=studio
-node test.cjs
-node test-appearance.cjs
+n3 render speaker.n3 --quality=draft
+n3 render speaker.n3 --look=neon --out=neon
+n3 build speaker.n3 --quality=final --lights --out=studio
 ~~~
 
 Render writes a PNG and prints image diagnostics as JSON. Build also writes editable Nexus JSON and a GLB. Choose draft, standard or final for 480×388, 800×640 or 1200×960. Use flat for the older raster preview. Use view with front, side or top to override the authored camera. Use look at the command line to replace the scene rig and exposure while keeping its camera and finishes.

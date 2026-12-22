@@ -2,7 +2,7 @@
 
 Linear skinning blends the positions of two joints. The blend cuts across the arc between them, so a bent elbow loses volume and its outer point flattens. A `correct` block reshapes the skin as the joint turns. The straight pose stays exactly as modelled.
 
-The reference model is [elbow.n3](elbow.n3). It is the arm from [limb.n3](limb.n3) with one corrective.
+The reference model is [elbow.n3](../examples/elbow.n3). It is the arm from [limb.n3](../examples/limb.n3) with one corrective.
 
 | Arm at 100 degrees | Volume compared with rest | Most compressed triangle |
 | --- | ---: | ---: |
@@ -59,12 +59,3 @@ Each check covers one moment. Test the extremes and a pose in between. `check cl
 ## Export
 
 Each corrective becomes a glTF morph target with positions and normals. Every clip that moves the driver also animates the weights. Players that support skinning and morph targets show the correction without N3. The baked weights are sampled to stay within .02 mm of the authored response. If another application drives the joints itself, it must also set the morph weights.
-
-## Verify
-
-~~~powershell
-node test-corrective.cjs
-node verify-corrective.cjs
-~~~
-
-The first script includes a bar whose corrected shape has a closed form. The second plays both arm sizes in Three.js, measures volume with Manifold and compares the rest shape with the uncorrected arm. See [corrective-results.json](corrective-results.json).

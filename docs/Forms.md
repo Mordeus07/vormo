@@ -1,4 +1,4 @@
-# Sweeps, lofts and surfaces in N3 0.5
+# Sweeps, lofts and surfaces
 
 N3 builds solids and skin panels from editable cross-sections. The release includes the source and two GLB builds of a vehicle nose panel study. Run the 0.5 compiler locally with Node.js 24.
 
@@ -48,10 +48,9 @@ All forms expose start and end. Surfaces also expose left and right. Seam checks
 ## Reproduce the panel milestone
 
 ~~~sh
-node n3.cjs check panel.n3 --verbose
-node n3.cjs build panel.n3 --quality=standard --out=default
-node n3.cjs build panel.n3 width=1680mm length=1440mm shell=4.5mm --quality=standard --out=wide
-node test-forms.cjs
+n3 check panel.n3 --verbose
+n3 build panel.n3 --quality=standard --out=default
+n3 build panel.n3 width=1680mm length=1440mm shell=4.5mm --quality=standard --out=wide
 ~~~
 
 The tests read actual GLB positions. They compare the mating vertices, trace thickness at sampled points, check closed edge incidence and measure a known 90° twist. The compiler also reports a crossing sweep and a deliberately mismatched seam. The release uses the same CLI and MCP commands as N3 0.4. Earlier Nexus viewers require GLB interchange for these meshes. For MCP, call n3_spec and n3_check with verbose, followed by n3_render as needed.

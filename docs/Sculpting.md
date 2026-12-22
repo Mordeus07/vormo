@@ -1,6 +1,6 @@
-# Sculpting and guided retopology in N3 0.6
+# Sculpting and guided retopology
 
-N3 0.6 keeps an editable polygon cage and renders its triangulated copy. Start with `bust.n3` for a complete model. `portrait.n3` is the reference sculpt program up to the retopology step, with the same lighting and material.
+N3 keeps an editable polygon cage and renders its triangulated copy. Start with `bust.n3` for a complete model. `portrait.n3` is the reference sculpt program up to the retopology step, with the same lighting and material.
 
 ## Edit the cage
 
@@ -59,12 +59,11 @@ This release supports closed cages and guided retopology. It does not infer a de
 ## Inspect and deliver
 
 ~~~sh
-node n3.cjs check bust.n3 --verbose
-node n3.cjs topology bust.n3 --part=bust --face=720
-node n3.cjs topology bust.n3 --part=bust --vertex=180
-node n3.cjs build portrait.n3 --quality=final --lights --out=reference
-node n3.cjs build bust.n3 --quality=final --lights --out=retopo
-node test-sculpt.cjs
+n3 check bust.n3 --verbose
+n3 topology bust.n3 --part=bust --face=720
+n3 topology bust.n3 --part=bust --vertex=180
+n3 build portrait.n3 --quality=final --lights --out=reference
+n3 build bust.n3 --quality=final --lights --out=retopo
 ~~~
 
 A build emits a lit PNG and triangulated GLB. Editable meshes also export polygon OBJ and topology JSON. The OBJ contains the editable parts and preserves the quad loops. Keep the N3 source when you need the construction and edit history. With MCP, use `n3_topology` with a part ID and optional vertex or face index, `n3_check` with verbose for error details, and `n3_render` to review the result.

@@ -6,6 +6,7 @@ const byId=id=>document.getElementById(id)
 const take=byId('take')
 const viewport=byId('viewport'),status=byId('status'),timeline=byId('timeline'),time=byId('time'),play=byId('play')
 const specs={
+ fox:{file:'fox',title:'Ember the fox',fit:.86,targetY:.29,camera:[.85,.3,.95],openAt:0},
  popup:{file:'popup',title:'Beacon pop-up scanner',fit:.43,targetY:.128,camera:[.66,.5,1.15],openAt:2.1},
  reach:{file:'reach',title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4,clip:'trackEased'},
  drawer:{file:'drawer',title:'Cobalt instrument drawer',fit:.378,targetY:.058,camera:[.65,.72,1.26],openAt:1.5},
@@ -158,7 +159,7 @@ async function start(){
   controls.update()
   renderer.render(scene,camera)
  })
- await choose('reach')
+ await choose('fox')
 }
 start().catch(error=>{
  status.textContent='This preview requires a browser with WebGL 2.'

@@ -1,0 +1,30 @@
+# Changelog
+
+## 0.13.0
+
+### Added
+- All independent errors in one report, with suggestions for misspelled names. Statements that depend on a failed one are skipped quietly.
+- `render` draws models that have errors and marks the parts involved. `--no-mark` keeps their colors.
+- Automatic warnings: `FLOATING`, `HIDDEN`, `COPIES_OVERLAP`, `COPLANAR` and `SCALE`. `allow floating` and `allow overlap` accept them.
+- Units. Lengths, angles and plain numbers no longer mix by accident.
+- `if`, `else if`, `else`, `condition ? a : b`, `and`, `or`, `not`.
+- `group`, and placement, `turn`, `mirror` and `mat` for whole groups and `use`.
+- `include`, with the libraries `std/fasteners` and `std/wheels`.
+- `post[i]` refers to parts of a `repeat`. `repeat`, `if` and `let` work inside rig, clip, skin, mesh, blob, sculpt and correct blocks.
+- `fillet` and `chamfer` on finished solids.
+- `blob` for organic shapes and `auto` skin weights. Joints accept `tip`.
+- PNG images in materials with `tile` or `fit`, and `unwrap` for texture coordinates without overlap.
+- `check gap` and `check apart`. Functions `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot` and `round`.
+- `attach` accepts lists and groups, and works inside a `repeat`.
+
+### Changed
+- `check touch` and `check clear` measure the triangles. They used bounding boxes before, which could pass parts that were far apart and reject round parts that did not meet. Use `assert a.top == b.bottom` to compare bounds.
+- Geometry checks run on the finished model and their results are sorted by line.
+- An unknown clip, rig or region reports `UNBOUND`.
+- Boolean results with needle triangles are repaired instead of rejected.
+- The hinge pin of `popup.n3` floated 3 mm behind the case. The new review found it.
+
+### Internal
+- The compiler moved from one function of 900 lines to a module for each family of statements.
+
+Earlier versions are in the Git history, tagged `v0.1` to `v0.12`.

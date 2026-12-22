@@ -99,11 +99,13 @@ function verify(solid,details={}){
 
 // Volume and thickness of the space shared by two closed meshes. Null when the kernel is not loaded.
 // A flat contact with rounding noise has almost no thickness, even if its area is large.
-export function overlapSolids(first,second){
-  if(!kernel)return null
+// Callers keep the solids from makeSolid and delete them when done.
+export const makeSolid=mesh=>kernel?toSolid(mesh):null
+export function overlapSolids(a,b){
+  if(!a||!b)return null
   const allocated=[],keep=solid=>{allocated.push(solid);return solid}
   try{
-    const a=keep(toSolid(first)),b=keep(toSolid(second)),shared=keep(a.intersect(b))
+    const shared=keep(a.intersect(b))
     if(shared.isEmpty())return {volumeM3:0,thicknessM:0}
     let thicknessM=0,volumeM3=0
     for(const piece of shared.decompose()){

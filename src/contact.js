@@ -1,4 +1,4 @@
-import {overlapSolids} from './boolean.js'
+import {makeSolid,overlapSolids} from './boolean.js'
 import {componentSamples,fit,makeTree,treeDistance,winding} from './distance.js'
 import {gather,identity,readMesh} from './pose.js'
 import {topology} from './topology.js'
@@ -16,6 +16,7 @@ export function makeContacts(build){
   }
   return shapes.get(id)
  }
+ const solid=x=>x.solid===undefined?x.solid=makeSolid(x.mesh):x.solid
  function gap(a,b,cutoff=Infinity){
   const result=treeDistance(shape(a).tree,shape(b).tree,identity,cutoff,null,work),p=result.points
   return {gapM:result.distance,...(p?{points:[p.slice(0,3),p.slice(3)]}:{})}
@@ -41,10 +42,10 @@ export function makeContacts(build){
   }
   const x=shape(a.id),y=shape(b.id)
   if(space>=-contactTolerance)return {...found,penetrating:false}
-  const shared=x.closed&&y.closed?overlapSolids(x.mesh,y.mesh):null
+  const shared=x.closed&&y.closed?overlapSolids(solid(x),solid(y)):null
   // Open surfaces have no inside. Their bounds decide, as they did before exact contact tests.
   if(!shared)return {...found,penetrating:true,method:'bounds'}
   return {...found,penetrating:shared.thicknessM>contactTolerance,...shared}
  }
- return {gap,relate,shape,work,dispose(){for(const {model} of shapes.values())model.dispose();shapes.clear()}}
+ return {gap,relate,shape,work,dispose(){for(const {model,solid} of shapes.values()){model.dispose();solid?.delete()}shapes.clear()}}
 }

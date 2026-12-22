@@ -1,24 +1,22 @@
 # Rigging, inverse kinematics and animation curves
 
-Open **Playback.html** to play or scrub six exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+Run `node scripts/build.cjs --playback` and open `dist/Playback.html` to play seven exported GLBs offline. The editable examples are [reach.n3](../examples/reach.n3), [drawer.n3](../examples/drawer.n3), [hinge.n3](../examples/hinge.n3) and [limb.n3](../examples/limb.n3).
 
 ## Build and verify
 
 ```powershell
-node n3.cjs check reach.n3 --verbose
-node n3.cjs build reach.n3 --clip=trackEased --time=1.4
-node n3.cjs check drawer.n3 --verbose
-node n3.cjs build drawer.n3 --clip=pull --time=1.5
-node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
-node n3.cjs check hinge.n3 --verbose
-node n3.cjs build hinge.n3 --clip=openClose --time=1.3
-node n3.cjs check limb.n3 --verbose
-node n3.cjs build limb.n3 --clip=flex --time=1.1
-node test-motion.cjs
-node verify-motion.cjs
+n3 check reach.n3 --verbose
+n3 build reach.n3 --clip=trackEased --time=1.4
+n3 check drawer.n3 --verbose
+n3 build drawer.n3 --clip=pull --time=1.5
+n3 build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
+n3 check hinge.n3 --verbose
+n3 build hinge.n3 --clip=openClose --time=1.3
+n3 check limb.n3 --verbose
+n3 build limb.n3 --clip=flex --time=1.1
 ```
 
-The pose options select a frame for the PNG. Each GLB keeps its rest pose, joint hierarchy and complete clips. The scene JSON keeps the rig declarations and weights. The runtime verification reads the exported GLBs and samples them with Three.js GLTFLoader and AnimationMixer. See [motion-results.json](motion-results.json) for measured playback.
+The pose options select a frame for the PNG. Each GLB keeps its rest pose, joint hierarchy and complete clips. The scene JSON keeps the rig declarations and weights.
 
 ## Set up a joint hierarchy
 
@@ -104,7 +102,7 @@ skin arm to armRig {
 check weights arm
 ```
 
-The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `node n3.cjs topology limb.n3 --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
+The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `n3 topology limb.n3 --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
 
 A weight row can name up to four distinct joints. Weights range from zero to one and must sum to one. With explicit weights only, supply one row for every vertex. The weight check reports mixed vertices, used joints and the largest normalization error.
 

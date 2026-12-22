@@ -49,9 +49,8 @@ N3's texture generator supplies surface data without painted-in lighting. Textur
 Studio lighting, the matte stage and procedural materials are already built in. Use the n3_render response for image diagnostics. AO and the rest of the studio rig affect the PNG. Other viewers light the GLB in their own environment. The local renderer does not yet support SSS or true displacement. Dust in recesses, edge wear, patina and rust would benefit from spatial masks so they follow the shape. Larger maps cannot provide missing surface detail.
 
 ~~~powershell
-node n3.cjs check worklight.n3 --verbose
-node n3.cjs build worklight.n3 --quality=final --lights --out=studio
-node test-controls.cjs
+n3 check worklight.n3 --verbose
+n3 build worklight.n3 --quality=final --lights --out=studio
 ~~~
 
 Nexus 0.1 predates the new per-part detail and cap fields. Use GLB to view the new features in compatible 3D software. Keep the .n3 source for edits and regeneration.
