@@ -1,5 +1,9 @@
 // Parametric near-field monitor. +Z is the listener.
 model "Studio monitor"
+look studio
+camera (27,13)
+ground #85899b
+shadows soft
 param width = 30cm
 param height = 50cm
 param depth = 27cm
@@ -9,13 +13,13 @@ assert height >= width * 1.5
 assert depth > 6cm
 assert screws >= 3
 assert screws <= 16
-mat shell #303844 metal .22 rough .54
-mat black #10151e rough .68
-mat panel #1c232e metal .32 rough .47
-mat titanium #b1bfcb metal .9 rough .26
-mat amber #ff8d27 metal .36 rough .25
+mat shell walnut
+mat black rubber #191a20
+mat panel matte #242633 rough .44
+mat titanium brushed #c5c5c8
+mat amber brass #ffa346
 mat led #80f5d4 glow 2
-mat cone #515966 rough .7
+mat cone woven #71818d
 
 box cabinet (width,height,depth) shell floor round 16mm
 box baffle (width-8mm,height-8mm,16mm) panel front cabinet round 7mm

@@ -1,0 +1,319 @@
+import * as T from 'three'
+import {build} from './core.js'
+import {texture,png} from './surface.js'
+const vec=(...v)=>new T.Vector3(...v),clamp=v=>Math.max(0,Math.min(1,v)),pi=Math.PI
+const rgb=hex=>new T.Color(hex).toArray()
+const norm=a=>vec(...a).normalize()
+const axis=(a,b)=>vec().crossVectors(a,b).normalize()
+function basis(dir){
+ const z=dir,x=axis(Math.abs(dir.y)>.99999?vec(0,0,-1):vec(0,1,0),z)
+ return {x,y:axis(z,x),z}
+}
+function meshData(scene){
+ const m=build(scene)
+ try{
+  const b=m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
+  if(!Number.isFinite(scale))throw Error('No measurable geometry')
+  const list=[],surfaces=[]
+  m.root.traverse(o=>{
+   if(!o.isMesh)return
+   const p=o.geometry.attributes.position,n=o.geometry.attributes.normal,u=o.geometry.attributes.uv
+   const index=o.geometry.index?.array||null,N=p.count
+   let pos=new Float32Array(3*N),normal=new Float32Array(3*N)
+   const nm=new T.Matrix3().getNormalMatrix(o.matrixWorld),v=vec()
+   for(let i=0;i<N;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(c).multiplyScalar(scale).toArray(pos,i*3)
+    v.fromBufferAttribute(n,i).applyNormalMatrix(nm).toArray(normal,i*3)
+   }
+   const mtl=o.material,style=scene.presentation?.finishes?.[o.name],id=surfaces.length
+   surfaces.push({id:o.name,color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,tex:texture(style),style})
+   list.push({pos,normal,uv:u?.array,index,N,id,screen:new Float32Array(3*N)})
+  })
+  return {list,surfaces,floor:(b.min.y-c.y)*scale}
+ }finally{m.dispose()}
+}
+// An orthographic camera and the shadow cameras use the exact same vertex transforms.
+function project(list,b){
+ let left=Infinity,right=-Infinity,top=-Infinity,bottom=Infinity
+ for(let {pos,screen:s} of list){
+  for(let i=0;i<s.length;i+=3){
+   let x=pos[i],y=pos[i+1],z=pos[i+2],u=x*b.x.x+y*b.x.y+z*b.x.z,v=x*b.y.x+y*b.y.y+z*b.y.z
+   s[i]=u;s[i+1]=v;s[i+2]=x*b.z.x+y*b.z.y+z*b.z.z
+   if(u<left)left=u;if(u>right)right=u;if(v<bottom)bottom=v;if(v>top)top=v
+  }
+ }
+ return {left,right,top,bottom}
+}
+function raster(list,w,h,ox,oy,k,depth,buf){
+ depth.fill(-Infinity)
+ for(const {screen:s,index,N,normal:n,uv,id} of list){
+  for(let i=0;i<s.length;i+=3){s[i]=ox+k*s[i];s[i+1]=oy-k*s[i+1]}
+  const len=index?index.length:N
+  for(let t=0;t<len;t+=3){
+   const a=index?index[t]*3:t*3,b=index?index[t+1]*3:a+3,c=index?index[t+2]*3:a+6
+   const ax=s[a],ay=s[a+1],bx=s[b],by=s[b+1],cx=s[c],cy=s[c+1],dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay
+   let det=dx*ey-dy*ex
+   if(Math.abs(det)<1e-8||buf&&det>0)continue
+   const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
+   const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(h-1,Math.floor(Math.max(ay,by,cy)))
+   const inv=1/det,du=ey*inv,dv=-dy*inv,ba=s[b+2]-s[a+2],ca=s[c+2]-s[a+2]
+   for(let y=y0;y<=y1;y++){
+    let u=((x0-ax)*ey-(y-ay)*ex)*inv,v=((y-ay)*dx-(x0-ax)*dy)*inv
+    for(let x=x0,i=y*w+x0;x<=x1;x++,i++,u+=du,v+=dv){
+     if(u<-.000001||v<-.000001||u+v>1.000001)continue
+     const z=s[a+2]+u*ba+v*ca
+     if(z<=depth[i])continue
+     depth[i]=z
+     if(!buf)continue
+     const m=1-u-v
+     buf.id[i]=id
+     buf.nx[i]=m*n[a]+u*n[b]+v*n[c];buf.ny[i]=m*n[a+1]+u*n[b+1]+v*n[c+1];buf.nz[i]=m*n[a+2]+u*n[b+2]+v*n[c+2]
+     if(uv){
+      const ai=a/3*2,bi=b/3*2,ci=c/3*2
+      buf.u[i]=m*uv[ai]+u*uv[bi]+v*uv[ci];buf.v[i]=m*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]
+     }
+    }
+   }
+  }
+ }
+}
+function camera(cam,angle){
+ if(angle==='front')return vec(0,0,1)
+ if(angle==='side')return vec(1,0,0)
+ if(angle==='top')return vec(0,1,0)
+ let [a,b]=cam.map(x=>x*pi/180)
+ return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
+}
+function gbuffer(list,w,h,cam,floor){
+ const length=w*h,g={w,h,cam}
+ for(let s of ['depth','nx','ny','nz','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
+ g.id=new Int16Array(length).fill(-1)
+ const {left,right,top,bottom}=project(list,cam)
+ const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
+ const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
+ g.k=k
+ raster(list,w,h,ox,oy,k,g.depth,g)
+ // Extend projection rays to a matte studio floor and fading horizon.
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x,p=(x-ox)/k,q=(oy-y)/k
+  if(g.id[i]===-1){
+   let z=cam.z.y>.001?(floor-p*cam.x.y-q*cam.y.y)/cam.z.y:-1e3
+   g.ny[i]=1;g.depth[i]=z
+   if(Math.abs(z)>4)g.id[i]=-2
+  }
+  const z=g.depth[i]
+  g.x[i]=p*cam.x.x+q*cam.y.x+z*cam.z.x
+  g.y[i]=p*cam.x.y+q*cam.y.y+z*cam.z.y
+  g.z[i]=p*cam.x.z+q*cam.y.z+z*cam.z.z
+  const inv=1/(Math.sqrt(g.nx[i]**2+g.ny[i]**2+g.nz[i]**2)||1)
+  g.nx[i]*=inv;g.ny[i]*=inv;g.nz[i]*=inv
+ }
+ return g
+}
+function occlusion(g,samples){
+ const {w,h,x,y,z,nx,ny,nz,id,k}=g,out=g.ao
+ let kernel=[]
+ for(let j=0;j<samples;j++){
+  let a=j*2.399963,r=1.5+.18*k*((j+.5)/samples)**2
+  kernel.push([Math.round(r*Math.cos(a)),Math.round(r*Math.sin(a))])
+ }
+ for(let i=0;i<id.length;i++){
+  if(id[i]===-2)continue
+  let sum=0
+  const col=i%w
+  for(let j=0;j<samples;j++){
+   const [dxPixel,dyPixel]=kernel[j]
+   if(col+dxPixel<0||col+dxPixel>=w)continue
+   let p=i+dxPixel+dyPixel*w
+   if(p<0||p>=x.length||id[p]===-2)continue
+   let dx=x[p]-x[i],dy=y[p]-y[i],dz=z[p]-z[i],sq=dx*dx+dy*dy+dz*dz
+   if(sq>.04||sq<1e-9)continue
+   let dot=nx[i]*dx+ny[i]*dy+nz[i]*dz
+   if(dot>0)sum+=Math.max(0,dot/Math.sqrt(sq)-.035)*(1-5*Math.sqrt(sq))
+  }
+  out[i]=Math.exp(-4.1*sum/samples)
+ }
+}
+function blur(a,w,h,rad,g=null){
+ const b=new Float32Array(a.length)
+ for(let pass=0;pass<2;pass++){
+  let src=pass?b:a,dst=pass?a:b,step=pass?w:1,max=pass?h:w
+  for(let i=0;i<a.length;i++){
+   const index=pass?Math.floor(i/w):i%w
+   let sum=0,count=0
+   for(let d=-Math.min(rad,index);d<=Math.min(rad,max-index-1);d++){
+    const j=i+d*step
+    if(g&&(g.id[j]!==g.id[i]||Math.abs(g.depth[j]-g.depth[i])>.08))continue
+    sum+=src[j];count++
+   }
+   dst[i]=sum/count
+  }
+ }
+}
+function visibility(list,g,l,mode,samples,res){
+ const {x,y,z,nx,ny,nz,id}=g,vis=new Float32Array(x.length)
+ if(mode==='off'||l.power===0)return vis.fill(1)
+ if(mode==='hard')samples=1
+ const map=new Float32Array(res*res),k=(res-4)*.5,half=(res-1)*.5,f=1/samples
+ const base=basis(l.dir)
+ for(let s=0;s<samples;s++){
+  let theta=s*2.399963,radius=samples===1?0:l.size*Math.sqrt((s+.5)/samples)
+  const n=l.dir.clone().addScaledVector(base.x,Math.cos(theta)*radius).addScaledVector(base.y,Math.sin(theta)*radius).normalize()
+  const b=basis(n),p=b.x,q=b.y
+  project(list,b);raster(list,res,res,half,half,k,map,null)
+  for(let i=0;i<vis.length;i++){
+   if(id[i]===-2){vis[i]=1;continue}
+   let ax=x[i],ay=y[i],az=z[i]
+   let u=(half+.5+k*(ax*p.x+ay*p.y+az*p.z))|0,v=(half+.5-k*(ax*q.x+ay*q.y+az*q.z))|0
+   if(u<0||u>=res||v<0||v>=res){vis[i]+=f;continue}
+   const d=map[u+v*res]-ax*n.x-ay*n.y-az*n.z
+   const dot=nx[i]*n.x+ny[i]*n.y+nz[i]*n.z
+   if(d<(.52+.76*Math.sqrt(Math.max(0,1-dot*dot))/Math.max(.08,Math.abs(dot)))/k)vis[i]+=f
+  }
+ }
+ if(samples>1)blur(vis,g.w,g.h,Math.max(1,Math.round(g.w/410)),g)
+ return vis
+}
+function film(v){
+ v=Math.max(0,v)
+ const curve=clamp((v*(2.51*v+.03))/(v*(2.43*v+.59)+.14))
+ return curve<.0031308?12.92*curve:1.055*Math.pow(curve,1/2.4)-.055
+}
+function report(g,bytes,stage,lights,histogram){
+ let count=0,dark=0,hot=0,sum=0,squared=0
+ for(let i=0;i<g.id.length;i++)if(g.id[i]>=0){
+  const l=(bytes[3*i]*.2126+bytes[3*i+1]*.7152+bytes[3*i+2]*.0722)/255
+  count++;sum+=l;squared+=l*l;if(l<.05)dark++;if(l>.98)hot++
+ }
+ const suggestions=[],suggestedEdits=[]
+ function percentile(q){
+  let n=0
+  for(let i=0;i<histogram.length;i++){
+   n+=histogram[i];if(n>=q*count)return (i+.5)/4-24
+  }
+  return 8
+ }
+ function exposureEdit(stops){
+  const value=Math.max(-8,Math.min(8,Math.round(stops*4)/4))
+  if(value===stage.exposure)return null
+  suggestedEdits.push({setting:'exposure',value})
+  return value
+ }
+ const mean=sum/Math.max(count,1),contrast=Math.sqrt(Math.max(0,squared/Math.max(count,1)-mean*mean))
+ if(!count)suggestions.push('No visible subject. Check dimensions and camera direction.')
+ else{
+  if(hot/count>.055){
+   const value=exposureEdit(Math.min(stage.exposure-.5,Math.log2(1.65)-percentile(.95)))
+   suggestions.push('Bright highlights cover more than 5.5% of the subject. '+(value===null?'Lower the key or rim power.':'Try exposure '+value+'.'))
+  }else if(dark/count>.42){
+   const value=exposureEdit(Math.max(stage.exposure+.5,Math.log2(.16)-percentile(.7)))
+   suggestions.push('Deep shadows cover more than 42% of the subject. Raise fill power'+(value===null?'.':' or try exposure '+value+'.'))
+  }
+  if(contrast<.065)suggestions.push('Low luminance contrast. Try a more oblique key or a contrasting rim.')
+  if(count/g.id.length<.07)suggestions.push('Subject covers less than 7% of frame. Try another camera angle.')
+ }
+ if(!lights.some(l=>l.power>0))suggestions.push('All direct lights are off. Try light key power 3.')
+ const f=n=>Math.round(n*1000)/1000
+ return {look:stage.look,shadows:stage.shadows,resolution:[g.w,g.h],subjectCoverage:f(count/g.id.length),meanLuma:f(mean),lumaStdDev:f(contrast),darkFraction:f(dark/(count||1)),highlightFraction:f(hot/(count||1)),suggestedEdits,suggestions}
+}
+
+function shade(g,surfaces,stage,lights){
+ const {w,h,x,z,id,cam}=g,V=cam.z,bytes=Buffer.alloc(w*h*3)
+ const ground=rgb(stage.ground),exposure=2**stage.exposure
+ const backdrop={color:ground,rough:.76,metal:0,glow:0}
+ const linear=[0,0,0],histogram=new Uint32Array(128)
+ for(let i=0;i<w*h;i++){
+  const floor=id[i]<0,m=floor?backdrop:surfaces[id[i]]
+  let nx=g.nx[i],ny=g.ny[i],nz=g.nz[i],rough=m.rough,tint=1,metal=m.metal,ao=g.ao[i]
+  const sx=i%w/w-.5,sy=Math.floor(i/w)/h-.5
+  if(m.tex){
+   let {N,slopes,texels}=m.tex,j=(((g.u[i]*N)|0)&(N-1))+N*(((g.v[i]*N)|0)&(N-1))
+   tint=texels[j];rough*=1-.28*tint
+   const a=slopes[j*2],b=slopes[j*2+1]
+   if(Math.abs(ny)>.88){nx+=a;nz+=b}
+   else{const ox=nx;nx+=a*nz;nz-=a*ox;ny+=b}
+   const inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
+   nx*=inv;ny*=inv;nz*=inv
+  }
+  let ndv=Math.max(.0001,nx*V.x+ny*V.y+nz*V.z)
+  const rx=2*nx*ndv-V.x,ry=2*ny*ndv-V.y,rz=2*nz*ndv-V.z
+  let fres=(1-clamp(ndv))**5
+  const sheen=m.style==='lacquer'||m.style==='ceramic'
+  const horizon=.5+.5*ry
+  const sky=.19+.75*clamp(horizon)+.57*Math.exp(-((ry-.48)**2)/.07)
+  const stripes=(.33+.67*Math.abs(Math.cos(Math.atan2(rz,rx)*3.5)))**(1+4*(1-rough))
+  const reflection=stage.ambient*sky*(.4+1.2*stripes)*(1-.48*rough)
+  const ambient=stage.ambient*(.44+.31*ny)*ao
+  for(let c=0;c<3;c++){
+   const base=m.color[c]*tint,f0=.04*(1-metal)+base*metal
+   linear[c]=base*(ambient*(1-metal)+m.glow)+(f0+(1-f0)*fres)*reflection*ao
+  }
+  for(let k=0;k<lights.length;k++){
+   let l=lights[k],L=l.dir,ndl=nx*L.x+ny*L.y+nz*L.z
+   if(ndl<=0||l.power===0)continue
+   let H=l.half,hDot=clamp(nx*H.x+ny*H.y+nz*H.z)
+   let alpha2=Math.max(.0006,rough**4)+l.size*l.size*.071
+   const d=alpha2/(pi*(hDot*hDot*(alpha2-1)+1)**2)
+   const geom=(rough+1)**2*.125
+   const spec=d/(4*(ndv*(1-geom)+geom)*(ndl*(1-geom)+geom))
+   let coat=sheen?.065*l.size**2/((1-hDot*hDot+.08*l.size*l.size+.003)**2)*.022:0
+   const radiance=l.vis[i]*l.power*ndl*(.62+.38*ao)
+   const disk=(1-rough)**2*Math.exp((rx*L.x+ry*L.y+rz*L.z-1)*6/(l.size*l.size+.004))
+   for(let c=0;c<3;c++){
+    const albedo=m.color[c]*tint,f0=.04*(1-metal)+albedo*metal
+    const F=f0+(1-f0)*l.f
+    const diffuse=albedo*(1-metal)*(1-F)/pi
+    linear[c]+=(diffuse+F*(spec+disk*.55)+coat)*radiance*l.tint[c]
+   }
+  }
+  if(floor){
+   let away=clamp((-g.depth[i]-.65)/3),falloff=1-.28*clamp(x[i]*x[i]+z[i]*z[i])
+   if(cam.z.y<.001)away=1
+   const focus=.48+1.12*Math.exp(-6*((sx+.19)**2+(sy+.07)**2))
+   const back=.83*focus*(stage.ambient+lights[0].power*.073+lights[1].power*.11)
+   for(let c=0;c<3;c++)linear[c]=linear[c]*falloff*(1-away)+ground[c]*back*away
+  }
+  const vignette=1-.43*(sx*sx+sy*sy)
+  if(!floor){
+   const luma=(linear[0]*.2126+linear[1]*.7152+linear[2]*.0722)*vignette
+   const bin=Math.max(0,Math.min(histogram.length-1,Math.floor((24+Math.log2(Math.max(2**-24,luma)))*4)))
+   histogram[bin]++
+  }
+  const v=exposure*vignette,noise=((Math.imul(i^1234567,1597334677)>>>0)/4294967296-.5)*.96
+  for(let c=0;c<3;c++)bytes[i*3+c]=Math.max(0,Math.min(255,Math.round(255*film(linear[c]*v)+noise)))
+ }
+ return {pixels:bytes,histogram}
+}
+const levels={draft:[480,388,1,5,448,12],standard:[800,640,1,18,864,30],final:[1200,960,1.5,36,1464,48]}
+export function studio(r,angle='perspective',quality='standard',overrides={}){
+ if(!Object.hasOwn(levels,quality))throw Error('Choose draft, standard or final.')
+ if(!['perspective','top','front','side'].includes(angle))throw Error('Unknown angle '+angle)
+ const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
+ const stage={...r.stage,...overrides}
+ const {list,surfaces,floor}=meshData(r.scene)
+ const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor)
+ if(stage.shadows!=='off'){occlusion(g,occ);blur(g.ao,w,h,1,g)}
+ else g.ao.fill(1)
+ const lights=Object.values(stage.lights).map(l=>{
+  const dir=norm(l.from),half=dir.clone().add(cam.z).normalize()
+  let lamp={...l,dir,half,tint:rgb(l.color),f:(1-clamp(cam.z.dot(half)))**5}
+  lamp.vis=visibility(list,g,lamp,stage.shadows,samples,res)
+  return lamp
+ })
+ const {pixels,histogram}=shade(g,surfaces,stage,lights)
+ const metrics=report(g,pixels,stage,lights,histogram)
+ metrics.resolution=[width,height]
+ let bytes=pixels
+ if(sup===1.5){
+  bytes=Buffer.alloc(width*height*3)
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const i=(Math.floor(y*sup)*w+Math.floor(x*sup))*3,ax=x%2+1,ay=y%2+1
+   for(let c=0;c<3;c++){
+    let v=i+c
+    bytes[(y*width+x)*3+c]=Math.round(((3-ax)*((3-ay)*pixels[v]+ay*pixels[v+w*3])+ax*((3-ay)*pixels[v+3]+ay*pixels[v+3+w*3]))/9)
+   }
+  }
+ }
+ return {png:png(width,height,bytes),metrics}
+}
+

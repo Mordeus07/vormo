@@ -1,14 +1,15 @@
-# N3 development files
+# Rebuild N3 0.2
 
-Run the following commands from this source directory with Node.js 24 and npm.
+The distribution includes a standalone compiler. No package install is needed to use it. To rebuild from this source archive, extract it and run these commands from the archive root with Node.js 24 and npm.
 
 ~~~powershell
 npm ci
-node work/n3/build.cjs
-Copy-Item -LiteralPath work/n3/speaker.n3,work/n3/table.n3,work/n3/test.cjs,work/n3/Guide.md -Destination outputs/N3
-node outputs/N3/n3.cjs build outputs/N3/speaker.n3
-node outputs/N3/n3.cjs build outputs/N3/table.n3
-node work/n3/record.cjs
+node work/n32/build.cjs
+Copy-Item -LiteralPath work/n32/Guide.md,work/n32/Appearance.md,work/n32/speaker.n3,work/n32/table.n3,work/n32/test.cjs,work/n32/test-appearance.cjs -Destination outputs/N3-0.2
+node outputs/N3-0.2/n3.cjs build outputs/N3-0.2/speaker.n3 --quality=final --lights
+node outputs/N3-0.2/n3.cjs build outputs/N3-0.2/table.n3
+node outputs/N3-0.2/test.cjs
+node outputs/N3-0.2/test-appearance.cjs
 ~~~
 
-The shipped compiler is standalone. Install dependencies only when rebuilding. language.js contains the tokenizer, expression parser, expansion, measurement and diagnostics. main.js supplies the CLI and stdio MCP transport. core.js and preview.js reuse the earlier Nexus geometry backend, binary export and CPU rendering. The upper-level package lockfile is shared with Nexus. The build uses Rollup and Three.js. The browser test package is not used by the N3 tests.
+The parser in language.js produces validated geometry and optional presentation metadata. looks.js defines the presets. studio.js renders materials and lighting on the CPU. surface.js creates the procedural texture data and packages it into GLB. core.js provides the mesh primitives and raw GLB export. main.js supplies the CLI and MCP transport. Three.js is included under its MIT license.

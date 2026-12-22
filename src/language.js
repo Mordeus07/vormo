@@ -1,6 +1,7 @@
+import {looks,finishes,rig,lookSpec} from './looks.js'
 import {build,empty} from './core.js'
 
-export const reference = `N3 v0.1. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.2. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -10,7 +11,7 @@ cylinder stem (4cm, half) shell on base
 check touch stem base
 assert stem.bottom == base.top
 Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
-Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.`
+Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -66,6 +67,8 @@ function bounds(box){
 }
 export function compile(source,settings={}){
  const scene=empty('N3 model'),rows=lex(source),materials=new Map(),defs=new Map(),ids=new Map(),params=new Map(),checks=[],parts=new Map()
+ const configured=new Set(),styles=new Map(),painted=Object.create(null)
+ let stage=rig('studio')
  let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
  const overrides=new Map(Object.entries(settings))
  function block(rows,env,prefix='',suffix='',depth=0){
@@ -130,8 +133,48 @@ export function compile(source,settings={}){
     checks.push({line:head.line,what,...details})
    }
    let cmd=name()
-   if(depth&&['param','model','mat','def'].includes(cmd))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
-   if(cmd==='model'){
+   const visual=['look','light','shadows','ground','camera','ambient','exposure'].includes(cmd)
+   if(depth&&(visual||['param','model','mat','def'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
+   if(visual){
+    const unique=k=>{if(configured.has(k))fail('DUPLICATE','Duplicate '+k,'Specify this setting only once.',{},head);configured.add(k)}
+    function range(value,a,b){
+     if(value<a||value>b)fail('RANGE',cmd+' value outside range','Use '+a+' to '+b+'.',{value},head)
+     return value
+    }
+    if(cmd==='light'){
+     const role=name()
+     if(!Object.hasOwn(stage.lights,role))fail('LIGHT','Unknown role '+role,'Use key, fill or rim.',{},head)
+     unique('light '+role)
+     let l=stage.lights[role],any=false
+     if(peek().startsWith('#')){l.color=take().v;any=true}
+     while(peek()){
+      const k=name();unique(role+' '+k);any=true
+      if(k==='power')l.power=range(expr(),0,30)
+      else if(k==='size')l.size=range(expr(),.01,1.5)
+      else if(k==='from'){
+       l.from=tuple(3)
+       if(Math.hypot(...l.from)<1e-8||l.from.some(x=>Math.abs(x)>1e6))fail('LIGHT','Invalid direction','Supply a nonzero vector of reasonable length, e.g. (-3,4,2).',{},head)
+      }else fail('LIGHT','Unknown modifier '+k,'Use power, size or from.',{},head)
+     }
+     if(!any)fail('LIGHT','Missing light settings','Give a tint, power, size or direction.',{},head)
+    }else{
+     if(cmd==='look'&&configured.size)fail('ORDER','Preset after lighting settings','Place look before the other appearance settings.',{},head)
+     unique(cmd)
+     if(cmd==='look'){
+      let key=name();if(!Object.hasOwn(looks,key))fail('LOOK','Unknown look '+key,'Try '+Object.keys(looks).join(', '),{},head)
+      stage=rig(key)
+     }else if(cmd==='shadows'){
+      let key=name();if(!['soft','hard','off'].includes(key))fail('SHADOW','Unknown shadow mode','Use soft, hard or off.',{},head)
+      stage.shadows=key
+     }else if(cmd==='camera'){
+      let [az,el]=tuple(2);stage.camera=[range(az,-360,360),range(el,0,90)]
+     }else if(cmd==='ground'){
+      if(!peek().startsWith('#'))fail('COLOR','Missing ground color','Use ground #rrggbb.')
+      stage.ground=take().v
+     }else if(cmd==='exposure')stage.exposure=range(expr(),-8,8)
+     else stage.ambient=range(expr(),0,3)
+    }
+   }else if(cmd==='model'){
     const t=take()
     try{if(!t.v.startsWith('"'))throw Error();scene.name=JSON.parse(t.v)}catch{fail('SYNTAX','Invalid title','Use double quotes around the model title.',{},t)}
     if(!scene.name.length||scene.name.length>96)fail('NAME','Invalid title length','Use 1–96 characters.')
@@ -143,12 +186,19 @@ export function compile(source,settings={}){
     }
     bind(k,v)
    }else if(cmd==='mat'){
-    let k=name(),t=take();if(!t.v.startsWith('#'))fail('COLOR','Expected a hex color','Use #rrggbb.',{},t)
-    let m={color:t.v}
+    let k=name(),m={},style
+    if(Object.hasOwn(finishes,peek())){
+      style=take().v
+      const [color,metal,rough]=finishes[style];m={color,metal,rough}
+      styles.set(k,style)
+    }
+    if(peek().startsWith('#'))m.color=take().v
+    if(!m.color)fail('COLOR','Expected a color or finish','Use #rrggbb or '+Object.keys(finishes).join(', ')+'.')
+    const used=new Set()
     while(peek()){
      let key=name()
-     if(!['metal','rough','glow'].includes(key)||key in m)fail('MATERIAL','Unexpected material field '+key,'Use metal and rough in [0,1] or glow in [0,10].',{},head)
-     m[key]=expr()
+     if(!['metal','rough','glow'].includes(key)||used.has(key))fail('MATERIAL','Unexpected material field '+key,'Use metal and rough in [0,1] or glow in [0,10].',{},head)
+     used.add(key);m[key]=expr()
      if(m[key]<0||m[key]>(key==='glow'?10:1))fail('RANGE','Material value out of range','Use metal and rough in [0,1] or glow in [0,10].',{},head)
     }
     bind(k,m,true);materials.set(k,m)
@@ -208,7 +258,7 @@ export function compile(source,settings={}){
     else if(cmd==='cylinder')n.size=[args[0]*2,args[1],args[0]*2]
     else if(cmd==='sphere')n.size=Array(3).fill(args[0]*2)
     else{n.kind=cmd==='box'?'box':'sphere';n.size=args}
-    if(materials.has(peek()))Object.assign(n,materials.get(take().v))
+    if(materials.has(peek())){const k=take().v;Object.assign(n,materials.get(k));if(styles.has(k))painted[id]=styles.get(k)}
     let place='',target,at=[0,0,0],delta=[0,0,0],gap=0,clauses=new Set()
     while(peek()){
      const t=tok(),opt=name()
@@ -257,11 +307,12 @@ export function compile(source,settings={}){
  block(rows,new Map([['pi',Math.PI]]))
  for(let k of overrides.keys())if(!usedOverrides.has(k))problem(null,'PARAM','Unknown parameter '+k,'Choose '+[...params.keys()].join(', '))
  if(!scene.nodes.length)problem(null,'EMPTY','No geometry','Declare at least one shape.')
+ if(configured.size||styles.size)scene.presentation={...stage,finishes:painted}
  let m
  try{m=build(scene)}
  catch(e){problem({line:parts.get(e.message.split(' ')[0])?.line},'GEOMETRY',e.message,'Check the affected part or reduce model size.')}
  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(params),parts:scene.nodes.length,triangles:m.summary.triangles,bounds:m.summary.bounds,checks:checks.length}
  m.dispose()
- return {scene,summary,checks,parts}
+ return {scene,summary,checks,parts,stage}
 }
 

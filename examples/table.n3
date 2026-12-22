@@ -8,8 +8,8 @@ let slab = 4cm
 assert height > slab
 assert width > 2*(leg+inset)
 assert depth > 2*(leg+inset)
-mat oak #c99051 rough .44
-mat steel #354259 metal .7
+mat oak oak
+mat steel brushed #41465c
 box top (width,slab,depth) oak round 8mm at (0,height-slab/2,0)
 repeat i in 2 {
   repeat j in 2 {

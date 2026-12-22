@@ -4,15 +4,28 @@ import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {compile,reference} from './language.js'
 import {render} from './preview.js'
+import {studio} from './studio.js'
+import {finishGLB} from './surface.js'
+import {rig,looks} from './looks.js'
+const qualities=['draft','standard','final']
+const qualitySpec={type:'string',enum:qualities}
+function appearance(r,look){
+ if(!look)return r
+ if(!Object.hasOwn(looks,look))throw Error('Unknown look '+look)
+ const stage=rig(look)
+ stage.camera=r.stage.camera
+ return {...r,stage,scene:{...r.scene,presentation:{...stage,finishes:r.scene.presentation?.finishes||{}}}}
+}
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage='node n3.cjs check|inspect|build source.n3 [parameter=number] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
+const usage='node n3.cjs check|inspect|build|render source.n3 [parameter=number] [--quality=draft|standard|final] [--look=studio|daylight|dusk|neon] [--lights] [--flat] [--part=id] [--view=front] [--out=folder] [--verbose]\nnode n3.cjs spec | mcp'
 const report=e=>e.report||{ok:false,code:'ERROR',message:e.message}
-const view=(result,angle='perspective')=>{
+const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
  const m=build(result.scene)
  try{return render(m,angle)}finally{m.dispose()}
 }
+const view=(result,angle='perspective')=>studio(result,angle,'draft').png
 function inspection(r,key){
  let part=r.parts.get(key)
  if(!part)throw Error('No part named '+key+'. Available IDs: '+[...r.parts.keys()].slice(0,30).join(', '))
@@ -25,7 +38,8 @@ const api=[
  ['n3_spec','N3 modeling language reference.',schema()],
  ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error.',schema(props,['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
- ['n3_preview','Render a PNG of the model using flat CPU shading. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
+ ['n3_render','Render with materials, lights and shadows. Return measured exposure and a PNG. Optional look resets settings except camera and finishes.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)}},['source'])],
+ ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
  ['n3_scene','Return the compiled scene for the Nexus viewer as JSON. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
 function request(name,args){
@@ -36,6 +50,7 @@ function request(name,args){
  case 'n3_check':return r.summary
  case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
  case 'n3_scene':return r.scene
+ case 'n3_render':return studio(appearance(r,args.look),args.angle,args.quality||'standard')
  case 'n3_preview':return view(r,args.angle)
  }
 }
@@ -48,13 +63,13 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.1.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.2.0'},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
    try{
     const val=request(a.params.name,a.params.arguments||{})
-    out.result={content:[Buffer.isBuffer(val)?{type:'image',data:val.toString('base64'),mimeType:'image/png'}:{type:'text',text:typeof val==='string'?val:JSON.stringify(val)}]}
+    out.result={content:val.png?[{type:'text',text:JSON.stringify(val.metrics)},{type:'image',data:val.png.toString('base64'),mimeType:'image/png'}]:[Buffer.isBuffer(val)?{type:'image',data:val.toString('base64'),mimeType:'image/png'}:{type:'text',text:typeof val==='string'?val:JSON.stringify(val)}]}
    }catch(e){out.result={isError:true,content:[{type:'text',text:JSON.stringify(report(e))}]}}
   }else out.error={code:-32601,message:'Unknown method'}
   send(out)
@@ -65,10 +80,15 @@ async function cli(){
  if(verb==='spec')return console.log(reference)
  if(verb==='mcp')return serve()
  if(!verb||verb==='--help')return console.log(usage)
- if(!input||!['check','build','inspect'].includes(verb))throw Error(usage)
+ if(!input||!['check','build','inspect','render'].includes(verb))throw Error(usage)
+ let quality='standard',look,flatMode=false,lights=false
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false
  for(let arg of args){
-  if(arg.startsWith('--out='))dest=arg.slice(6)
+  if(arg==='--flat')flatMode=true
+  else if(arg==='--lights')lights=true
+  else if(arg.startsWith('--quality='))quality=arg.slice(10)
+  else if(arg.startsWith('--look='))look=arg.slice(7)
+  else if(arg.startsWith('--out='))dest=arg.slice(6)
   else if(arg.startsWith('--part='))part=arg.slice(7)
   else if(arg.startsWith('--view='))angle=arg.slice(7)
   else if(arg==='--verbose')verbose=true
@@ -78,14 +98,19 @@ async function cli(){
    set[m[1]]=Number(m[2])*(m[3]==='mm'?.001:m[3]==='cm'?.01:1)
   }
  }
- let r=compile(fs.readFileSync(input,'utf8'),set)
+ let r=appearance(compile(fs.readFileSync(input,'utf8'),set),look)
  let out={...r.summary}
- if(verbose)out.results=r.checks
+ if(verbose){out.results=r.checks;out.presentation=r.stage}
  if(verb==='inspect')out.inspection=part?inspection(r,part):[...r.parts.keys()]
- if(verb==='build'){
+ if(['build','render'].includes(verb)){ 
   const base=path.join(dest,path.parse(input).name)
-  const png=view(r,angle),bin=Buffer.from(await glb(r.scene))
-  const files=[[base+'.nexus.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin],[base+'.png',png]]
+  const image=flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality)
+  out.image=image.metrics
+  const files=[[base+'.png',image.png]]
+  if(verb==='build'){
+   const bin=finishGLB(await glb(r.scene),r.scene,r.stage,lights)
+   files.push([base+'.nexus.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
+  }
   for(const [p] of files)if(path.resolve(p)===path.resolve(input))throw Error('Choose a different output folder')
   fs.mkdirSync(dest,{recursive:true})
   for(const [p,data] of files){const tmp=p+'.'+process.pid+'.tmp';fs.writeFileSync(tmp,data,{flag:'wx'});fs.renameSync(tmp,p)}
@@ -94,5 +119,5 @@ async function cli(){
  console.log(JSON.stringify(out,null,2))
 }
 if(require.main===module)cli().catch(e=>{console.error(JSON.stringify(report(e),null,2));process.exitCode=1})
-export {compile,reference,view,request,glb}
+export {compile,reference,view,request,glb,studio,finishGLB,flat}
 

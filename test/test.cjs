@@ -94,18 +94,21 @@ async function suite(){
  let r=compile('extrude a (2cm) [(0,0),(.3,0),(.1,.2)] turn (20,70,30) floor\ntube b (1cm) [(0,0,0),(.5,.5,0),(1,.5,1)] on a\nsphere c (20mm) right b\nbox d (2,2,2) behind c\ncheck ground a\ncheck touch a b\ncheck touch c b\ncheck touch c d')
  let other=unpack(await glb(r.scene));near(other.get('a').hi[1],other.get('b').lo[1]);near(other.get('b').hi[0],other.get('c').lo[0]);near(other.get('c').lo[2],other.get('d').hi[2])
  let msg=(id,name,args)=>({id,jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args}})
- let requests=[{id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-11-25'}},{jsonrpc:'2.0',method:'notifications/initialized'},{id:2,jsonrpc:'2.0',method:'tools/list'},msg(3,'n3_spec',{}),msg(4,'n3_check',{source:table}),msg(5,'n3_inspect',{source:speaker,id:'bass_seat'}),msg(6,'n3_preview',{source:speaker,angle:'side'}),msg(7,'n3_scene',{source:table}),msg(8,'n3_check',{source:table,params:{width:.05}})]
+ let requests=[{id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-11-25'}},{jsonrpc:'2.0',method:'notifications/initialized'},{id:2,jsonrpc:'2.0',method:'tools/list'},msg(3,'n3_spec',{}),msg(4,'n3_check',{source:table}),msg(5,'n3_inspect',{source:speaker,id:'bass_seat'}),msg(6,'n3_preview',{source:speaker,angle:'side'}),msg(7,'n3_scene',{source:table}),msg(8,'n3_check',{source:table,params:{width:.05}}),msg(9,'n3_render',{source:speaker,quality:'draft',look:'neon'})]
  let job=spawnSync(process.execPath,[rel('n3.cjs'),'mcp'],{encoding:'utf8',input:requests.map(o=>JSON.stringify(o)).join('\n')+'\n'})
  assert.equal(job.status,0,job.stderr)
  const results=job.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
- assert.equal(results.length,8);assert.equal(results[1].tools.length,5);assert(results[2].content[0].text.includes('cylinder'))
+ assert.equal(results.length,9);assert.equal(results[1].tools.length,6);assert(results[2].content[0].text.includes('cylinder'))
  let content=k=>JSON.parse(results[k-1].content[0].text)
  assert.equal(content(4).parts,5);assert.equal(content(5).target,'baffle');assert.equal(Buffer.from(results[5].content[0].data,'base64').toString('ascii',1,4),'PNG')
  assert.equal(content(7).nodes.length,5);assert.equal(content(8).code,'CONSTRAINT');assert(results[7].isError)
+ assert.equal(content(9).look,'neon')
+ assert.equal(results[8].content[1].mimeType,'image/png')
+ assert.equal(Buffer.from(results[8].content[1].data,'base64').toString('ascii',1,4),'PNG')
  let res=compile(speaker)
  assert.deepEqual(res.scene,compile(speaker).scene)
  let bytes=s=>Buffer.byteLength(s.replaceAll('\r',''))
- console.log(JSON.stringify({passed:true,...counts,mcpToolsTested:5,speaker:{sourceBytes:bytes(speaker),minifiedCompiledJSONBytes:bytes(JSON.stringify(res.scene)),parts:res.summary.parts},measure:'Local geometric checks only. No Blender or language-model benchmark.'},null,2))
+ console.log(JSON.stringify({passed:true,...counts,mcpToolsTested:6,speaker:{sourceBytes:bytes(speaker),minifiedCompiledJSONBytes:bytes(JSON.stringify(res.scene)),parts:res.summary.parts},measure:'Local geometric checks only. No Blender or language-model benchmark.'},null,2))
 }
 suite().catch(e=>{console.error(e);process.exitCode=1})
 

@@ -1,4 +1,6 @@
-# N3 0.1
+# N3 0.2
+
+See [Appearance.md](Appearance.md) for the lighting, shaders, shadows and rendering commands.
 
 N3 is a small text language for AI agents that build parametric 3D assemblies. Write the relationships once, change a dimension, then recompile the assembly. N3 resolves placement and checks the result locally. The language and compiler are new. The mesh primitives and GLB exporter use Three.js. No Blender installation, network connection, hosted inference or API key is needed. Node.js 24 is the tested runtime.
 
@@ -10,12 +12,13 @@ Extract the archive and open a terminal in the N3 folder.
 node n3.cjs check speaker.n3
 node n3.cjs inspect speaker.n3 --part=bass_bolt_2
 node n3.cjs build speaker.n3 width=36cm height=62cm screws=12 --out=larger
+node n3.cjs render speaker.n3 --look=neon --out=neon
 node n3.cjs build table.n3 width=2m depth=90cm --out=wide
 node n3.cjs spec
 node test.cjs
 ~~~
 
-Build creates a .glb file, an editable .nexus.json scene and a CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. In the earlier Nexus viewer use File → Open JSON to inspect the generated scene. Browser edits do not propagate back to source.
+Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. In the earlier Nexus viewer use File → Open JSON to inspect the generated scene. Browser edits do not propagate back to source.
 
 Check emits JSON on stdout. Use --verbose to see every passing assertion. The first failure produces a diagnostic on stderr and a nonzero exit code. Inspect without --part lists the expanded IDs. No arguments are needed beyond the source path.
 
@@ -81,7 +84,7 @@ Use **assert** with ==, !=, <, >, <= or >=. The equality tolerance is 0.00001, e
 
 These are axis-aligned bounding-box checks. Contact at an edge or corner qualifies. Curved, hollow or rotated objects can have touching or overlapping bounds without any surface contact. The checks do not solve arbitrary constraints, simulate physics or prove mechanical fit.
 
-Try replacing **under top** with **under top gap 2mm** in a copy of table.n3. Inspect gap-example.json for the actual failure report. The reported line identifies the failed check. The partLines point to the shape declarations. A positive axisGaps value means separation on that axis. moveFirstBy is a local repair suggestion expressed in world metres. Prefer fixing the source relationship over adding a compensating offset. Recompile to check the other constraints. A null move means that translation alone is insufficient.
+Try replacing **under top** with **under top gap 2mm** in a copy of table.n3. The compiler returns a diagnostic for the gap. The reported line identifies the failed check. The partLines point to the shape declarations. A positive axisGaps value means separation on that axis. moveFirstBy is a local repair suggestion expressed in world metres. Prefer fixing the source relationship over adding a compensating offset. Recompile to check the other constraints. A null move means that translation alone is insufficient.
 
 ## Using a coding agent
 
@@ -94,13 +97,13 @@ The CLI works directly from a coding agent with terminal access. For agents that
 1. Call n3_spec for syntax.
 2. Call n3_check with source text and optional params containing numeric values in base units.
 3. Call n3_inspect with source and optional id for measurements or an ID list.
-4. Call n3_preview with source and optional angle for an image.
+4. Call n3_preview with source and optional angle for a quick image. Call n3_render for a full render with image diagnostics.
 5. Call n3_scene to obtain editable scene JSON. The server does not read or write project files. Use the CLI build command for disk output.
 
 The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,000 executed statements. Additional limits apply to triangle counts, input size, nesting and profile detail. Treat the source language as a procedural assembly tool. It does not include boolean solids, sculpting, animation, UV editing, general mesh repair or a built-in AI model.
 
 ## Test results and next experiment
 
-The included test.cjs script builds 100 table sizes, 24 speaker configurations and an extra rotated profile/path assembly. It decodes vertex data and node transforms from exported GLB files to check placements independently. It also exercises invalid inputs and the five stdio tools. See results.json for measured counts. Source byte counts describe these examples only. They are not model-token counts.
+The included test.cjs script builds 100 table sizes, 24 speaker configurations and an extra rotated profile/path assembly. It decodes vertex data and node transforms from exported GLB files to check placements independently. It also exercises invalid inputs and the six stdio tools. See geometry-results.json and appearance-results.json for measured counts. Source byte counts describe these examples only. They are not model-token counts.
 
 A fair comparison against Blender would give the same model identical briefs, asset access, time and repair budgets. Compare direct Blender Python with N3 on unseen tasks and subsequent dimension changes. Score valid exports, hidden geometry checks, human ratings of appearance, tool calls, elapsed time and model tokens. Keep the failures in both groups. Such a comparison has not been run.
