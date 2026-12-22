@@ -2,10 +2,12 @@ import {looks,finishes,rig,lookSpec} from './looks.js'
 import {textureKey} from './surface.js'
 import {topology} from './topology.js'
 import {booleanMesh} from './boolean.js'
+import {makeLoft,makeSweep,compareSeams,validateSection} from './forms.js'
+import {auditIntersections} from './intersections.js'
 import {meshProbe} from './probes.js'
 import {build,empty,detailLevels} from './core.js'
 
-export const reference = `N3 v0.4. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.5. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -16,7 +18,7 @@ check touch stem base
 assert stem.bottom == base.top
 Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
 Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
-Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\n`+lookSpec
+Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\nForms: profile outline [(x,y),...] is a CCW closed cross-section. section name at z [(x,y),...] declares a named XY station. sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel; capped by default, use uncapped to leave ends open. loft solid [a,b,c] smooth steps 10 mat steel creates a capped solid from equal CCW sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses sections strictly increasing in X; omit thickness for a two-sided surface. Thickness is along -Y. Loft and surface accept range (startZ,endZ) to trim at station planes. check intersections part tests the generated triangles. check seam a end b start within .1mm angle 15deg compares corresponding boundary vertices and optionally the sampled tangent angle. Surface boundaries are start, end, left and right.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -75,6 +77,7 @@ export function compile(source,settings={}){
  const configured=new Set(),styles=new Map(),painted=Object.create(null)
  const materialSettings=new Map(),surfaceSettings=Object.create(null),nodes=new Map(),meshReports=new Map()
  const consumed=new Set(),probes=new Map()
+ const profiles=new Map(),sections=new Map(),formBoundaries=new Map(),intersectionReports=new Map()
  let density,triangleBudget,booleanOperands=0,probeCount=0
  let stage=rig('studio')
  let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
@@ -154,7 +157,7 @@ export function compile(source,settings={}){
    }
    let cmd=name()
    const visual=['look','light','shadows','ground','camera','ambient','exposure','ao'].includes(cmd)
-   if(depth&&(visual||['param','model','mat','def','detail','budget'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
+   if(depth&&(visual||['param','model','mat','def','detail','budget','profile','section'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
    if(visual){
     const unique=k=>{if(configured.has(k))fail('DUPLICATE','Duplicate '+k,'Specify this setting only once.',{},head);configured.add(k)}
     function range(value,a,b){
@@ -258,6 +261,86 @@ export function compile(source,settings={}){
     const ops=new Map([['==',Math.abs(lhs-rhs)<=tiny],['!=',Math.abs(lhs-rhs)>tiny],['<=',lhs<=rhs+tiny],['>=',lhs>=rhs-tiny],['<',lhs<rhs],['>',lhs>rhs]])
     if(!ops.has(op))fail('OPERATOR','Expected a comparison','Use ==, !=, <, >, <= or >=.',{},head)
     check(ops.get(op),'assert '+op,{left:snap(lhs),right:snap(rhs),delta:snap(lhs-rhs)},'Adjust an input or placement. Delta is left minus right.')
+   }else if(cmd==='profile'||cmd==='section'){
+    const id=name()
+    let z
+    if(cmd==='section'){take('at');z=expr()}
+    const points=tuple(null,'[',']',()=>tuple(2))
+    if(points.length<2||points.length>64)fail('FORM','Expected 2 to 64 vertices','Use a short explicit section.',{},head)
+    if(cmd==='profile'){
+     try{validateSection(points,false)}catch(error){fail('FORM',error.message,'Use a simple counterclockwise polygon.',error.details,head)}
+    }
+    bind(id,null,true)
+    const value={id,line:head.line,points,...(z===undefined?{}:{z})}
+    if(cmd==='profile')profiles.set(id,value)
+    else sections.set(id,value)
+   }else if(['sweep','loft','surface'].includes(cmd)){
+    const key=name(),id=prefix+key+suffix
+    if(ids.has(id))fail('DUPLICATE','Duplicate part '+id,'Choose a unique result ID.',{},head)
+    if(scene.nodes.length>=1600)fail('LIMIT','Too many parts','Use fewer than 1601 part declarations.',{},head)
+    let input,path,material
+    const options={open:cmd==='surface'},seen=new Set()
+    function lookup(map,word){
+     const t=tok(),k=name(),ref=map.get(k)
+     if(!ref)fail('UNBOUND','Unknown '+word+' '+k,'Declare the '+word+' on an earlier line.',{},t)
+     return ref
+    }
+    if(cmd==='sweep'){
+     input=lookup(profiles,'profile')
+     take('along');path=tuple(null,'[',']',()=>tuple(3))
+    }else input=tuple(null,'[',']',()=>lookup(sections,'section'))
+    while(peek()){
+     const t=tok(),k=name()
+     if(seen.has(k))fail('FORM','Duplicate option '+k,'Set each option once.',{},t)
+     seen.add(k)
+     if(k==='steps'){
+      options.steps=expr()
+      if(!Number.isInteger(options.steps)||options.steps<1||options.steps>(cmd==='sweep'?256:48)||cmd==='sweep'&&options.steps<2)
+       fail('FORM','Invalid form steps','Use 2–256 for a sweep or 1–48 per loft section interval.',{},t)
+     }else if(k==='mat'){
+      lookup(materials,'material')
+      material=tokens[j-1].v
+     }
+     else if(cmd==='sweep'&&k==='up')options.up=tuple(3)
+     else if(cmd==='sweep'&&k==='twist'){
+      options.twist=expr()
+      if(Math.abs(options.twist)>720)fail('FORM','Excessive twist','Use an angle between -720 and 720 degrees.',{},t)
+     }else if(cmd==='sweep'&&k==='uncapped')options.caps=false
+     else if(cmd!=='sweep'&&k==='smooth')options.smooth=true
+     else if(cmd!=='sweep'&&k==='range')options.range=tuple(2)
+     else if(cmd==='surface'&&k==='across'){
+      options.across=expr()
+      if(!Number.isInteger(options.across)||options.across<1||options.across>12)
+       fail('FORM','Invalid across sampling','Use 1–12 samples per cross-section interval.',{},t)
+     }else if(cmd==='surface'&&k==='thickness'){
+      options.thickness=expr()
+      if(options.thickness<=0||options.thickness>10000)fail('FORM','Invalid shell thickness','Use a positive thickness in metres.',{},t)
+     }else fail('FORM','Unknown '+cmd+' option '+k,'Use steps, mat and the options for this form. See spec.',{},t)
+    }
+    if(options.smooth&&options.steps===undefined)options.steps=10
+    let result,measured,report
+    try{
+     result=cmd==='sweep'?makeSweep(input.points,path,options):makeLoft(input,options)
+     const twoSided=!result.closedVolume
+     const node={kind:'mesh',id,mesh:result.mesh,...(materials.get(material)||{}),...(twoSided?{doubleSided:true}:{})}
+     measured=build({...empty(),nodes:[node]})
+     report=topology(measured.objects.get(id))
+     const {ringCount,verticesPerRing}=result.measurements
+     const expected=cmd==='surface'?2*(ringCount+verticesPerRing-2):2*verticesPerRing
+     const consistent=twoSided?report.boundaryEdges===expected&&!report.degenerateTriangles&&!report.nonManifoldEdges&&!report.windingConflicts&&!report.disconnectedVertexFans&&!report.duplicateTriangles:report.watertight
+     if(!consistent)fail('FORM_TOPOLOGY','Generated '+cmd+' has unexpected topology','Check point order, sampling and collapsed faces.',{topology:report},head)
+     tri+=report.triangles
+     if(tri>1500000)fail('LIMIT','Triangle budget exceeded','Reduce sampling.',{},head)
+     const v={id,line:head.line,kind:cmd,...bounds(measured.box(measured.root)),...result.measurements,
+      ...(cmd==='sweep'?{profile:input.id}:{sections:input.map(a=>a.id)}),boundaries:Object.keys(result.edges)}
+     bind(key,v);ids.set(id,v);parts.set(id,v);nodes.set(id,node);scene.nodes.push(node)
+     meshReports.set(id,report);formBoundaries.set(id,{edges:result.edges,adjacent:result.adjacent})
+     if(styles.has(material))painted[id]=styles.get(material)
+     if(materialSettings.has(material))surfaceSettings[id]=materialSettings.get(material)
+    }catch(error){
+     if(error instanceof Diagnostic)throw error
+     fail('FORM',error.message,'Check the named sections, profile orientation and path.',error.details||{},head)
+    }finally{measured?.dispose()}
    }else if(['subtract','union','intersect'].includes(cmd)){
     const key=name(),id=prefix+key+suffix
     if(ids.has(id))fail('DUPLICATE','Duplicate part '+id,'Choose a unique result ID.',{},head)
@@ -306,7 +389,28 @@ export function compile(source,settings={}){
     if(Object.hasOwn(surfaceSettings,first.id))surfaceSettings[id]=surfaceSettings[first.id]
    }else if(cmd==='check'){
     let verb=name(),a=ref()
-    if(['void','solid'].includes(verb)){
+    if(verb==='seam'){
+     const edge1=name(),b=ref(),edge2=name()
+     const formA=formBoundaries.get(a.id),formB=formBoundaries.get(b.id)
+     const first=formA?.edges[edge1],second=formB?.edges[edge2]
+     if(!first||!second)fail('SEAM','Unknown form boundary','Inspect the surfaces or use an available start, end, left or right boundary.',{parts:[a.id,b.id],boundaries:[a.boundaries,b.boundaries]},head)
+     const tolerance=eat('within')?expr():.00001
+     if(tolerance<0||tolerance>10000)fail('SEAM','Invalid seam tolerance','Use a nonnegative distance.',{},head)
+     const angleLimit=eat('angle')?expr():undefined
+     if(angleLimit!==undefined&&(angleLimit<0||angleLimit>180))fail('SEAM','Invalid angle tolerance','Use 0 to 180 degrees.',{},head)
+     const result=compareSeams(first,second,formA.adjacent[edge1],formB.adjacent[edge2])
+     const tangentOK=angleLimit===undefined||result.maxTangentAngleDeg!==null&&result.maxTangentAngleDeg<=angleLimit+1e-8
+     check(result.sameCount&&result.maxGapM<=tolerance&&tangentOK,'seam '+a.id+'.'+edge1+' '+b.id+'.'+edge2,
+      {...result,toleranceM:tolerance,...(angleLimit===undefined?{}:{angleLimitDeg:angleLimit}),partLines:[a.line,b.line]},'Reuse a named section and align the nearby sections if the seam angle is too large.')
+    }else if(verb==='intersections'){
+     if(!intersectionReports.has(a.id)){
+      if(intersectionReports.size>=24)fail('LIMIT','Intersection audit budget exceeded','Check up to 24 separate meshes per compilation.',{},head)
+      const m=build({...empty(),nodes:[nodes.get(a.id)]})
+      try{intersectionReports.set(a.id,auditIntersections(m.objects.get(a.id)))}finally{m.dispose()}
+     }
+     const result=intersectionReports.get(a.id)
+     check(result.clear,'intersections '+a.id,{...result,partLine:a.line},result.inconclusive?'Reduce the sampling density for the intersection audit.':'Inspect crossing sections or a sweep that bends back through itself.')
+    }else if(['void','solid'].includes(verb)){
      if(++probeCount>256)fail('LIMIT','Probe budget exceeded','Use at most 256 clearance and solid checks.',{},head)
      const topology=measurePart(a,true)
      if(!topology.watertight)fail('PROBE','Probes require a closed oriented part','Run check watertight first.',{partLine:a.line,topology},head)

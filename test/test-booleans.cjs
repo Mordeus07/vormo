@@ -130,11 +130,12 @@ async function test(){
  const server=spawnSync(process.execPath,[path.join(__dirname,'n3.cjs'),'mcp'],{input:command,encoding:'utf8'})
  assert.equal(server.status,0,server.stderr)
  const [init,checked]=server.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.4.0')
+ assert.equal(init.result.serverInfo.version,'0.5.0')
  const report=JSON.parse(checked.result.content[0].text)
  assert.equal(report.checks,48)
  assert.equal(report.results.filter(check=>check.what==='void enclosure').length,29)
  console.log(JSON.stringify({passed:true,variants:results,booleanCases:4,rejectedCases:7,mcpVerified:true},null,2))
 }
-test().catch(error=>{console.error(error);process.exitCode=1})
+module.exports={trianglesFromGLB,auditEdges,crossings}
+if(require.main===module)test().catch(error=>{console.error(error);process.exitCode=1})
 

@@ -18,8 +18,9 @@ export function validate(s){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided'].includes(key),'unknown field '+key)
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
+ if('doubleSided'in n)ok(n.kind==='mesh'&&typeof n.doubleSided==='boolean','doubleSided is only valid on derived surfaces')
  if('detail'in n)ok(Object.hasOwn(detailLevels,n.detail),'detail must be low, standard or high')
  if('cap'in n)ok(n.kind==='tube'&&typeof n.cap==='boolean','cap applies to tubes')
  ok(n.label===undefined||typeof n.label==='string'&&n.label.length<100,'invalid label')
@@ -134,9 +135,9 @@ export function build(s){
  let o
  if(n.kind==='group')o=new T.Group()
  else{
- const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow].join()
+ const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow,!!p.doubleSided].join()
  const k=n.kind==='mesh'?n.mesh:JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap])
- if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow}))
+ if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow,side:p.doubleSided?T.DoubleSide:T.FrontSide}))
  if(!shapes.has(k))shapes.set(k,geometry(n))
  let g=shapes.get(k)
  count+=(g.index||g.attributes.position).count/3
@@ -144,6 +145,7 @@ export function build(s){
  o=new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
  o.name=n.id;o.userData.id=n.id
+ if(n.doubleSided)o.userData.n3DoubleSided=true
  if(n.kind==='mesh')o.userData.n3Boolean=true
  if(n.pos)o.position.fromArray(n.pos)
  if(n.rot)o.rotation.set(...n.rot.map(T.MathUtils.degToRad))

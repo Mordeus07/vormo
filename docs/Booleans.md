@@ -1,6 +1,6 @@
-# Boolean modeling in N3 0.4
+# Boolean modeling in N3
 
-N3 0.4 uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. Use the 0.4 compiler for the examples in this guide.
+N3 0.4 uses the [Manifold geometry library](https://manifoldcad.org/docs/jsapi/documents/Using_Manifold.html) to subtract, unite and intersect closed triangulated solids. Its WebAssembly runtime is embedded in the compiler. The supplied CLI runs offline with Node.js 24. The examples work in N3 0.4 and later.
 
 ~~~text
 model "Drilled plate"

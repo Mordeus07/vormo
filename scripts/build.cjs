@@ -17,7 +17,7 @@ async function main(){
  })
  try{
   const code=(await bundle.generate({format:'cjs'})).output[0].code
-  const dist='../../outputs/N3-0.4'
+  const dist='../../outputs/N3-0.5'
   fs.mkdirSync(dist,{recursive:true})
   const three=fs.readFileSync('../node_modules/three/LICENSE','utf8')
   const license=fs.readFileSync(path.join(path.dirname(manifold),'LICENSE'),'utf8')

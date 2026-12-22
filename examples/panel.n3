@@ -1,0 +1,44 @@
+// Vehicle nose panel study. Width and longitudinal station spacing are adjustable.
+model "Vehicle nose panel study"
+param width = 1420mm
+param length = 1260mm
+param shell = 3.2mm
+assert width >= 950mm
+assert length >= 850mm
+assert shell >= 1.5mm
+assert shell <= 8mm
+budget triangles 10000
+
+look studio
+shadows soft
+camera (32,27)
+ao .7
+ground #777d87
+light rim #ebf5ff size .54
+mat enamel lacquer #36646c rough .26
+mat lipcoat lacquer #244c56 rough .31
+mat trim brushed #42525d rough .34 anisotropy .44
+
+// Every section uses the same ordered samples from the driver's left to right.
+section cowl at -length*.5 [(-width*.43,14cm),(-width*.34,18cm),(-width*.23,19.8cm),(-width*.115,20.8cm),(0,21cm),(width*.115,20.8cm),(width*.23,19.8cm),(width*.34,18cm),(width*.43,14cm)]
+section shoulder at -length*.23 [(-width*.49,12cm),(-width*.392,18.5cm),(-width*.24,22cm),(-width*.118,23cm),(0,23.3cm),(width*.118,23cm),(width*.24,22cm),(width*.392,18.5cm),(width*.49,12cm)]
+section crown at length*.12 [(-width*.5,9.4cm),(-width*.40,16.5cm),(-width*.25,20.3cm),(-width*.12,22cm),(0,22.6cm),(width*.12,22cm),(width*.25,20.3cm),(width*.40,16.5cm),(width*.5,9.4cm)]
+section nose at length*.38 [(-width*.45,5.3cm),(-width*.365,11.7cm),(-width*.227,15.5cm),(-width*.113,17.1cm),(0,17.6cm),(width*.113,17.1cm),(width*.227,15.5cm),(width*.365,11.7cm),(width*.45,5.3cm)]
+section lip at length*.5 [(-width*.405,1.8cm),(-width*.334,4.2cm),(-width*.213,6.1cm),(-width*.107,7.2cm),(0,7.5cm),(width*.107,7.2cm),(width*.213,6.1cm),(width*.334,4.2cm),(width*.405,1.8cm)]
+
+surface hood [cowl,shoulder,crown,nose] smooth steps 14 across 3 thickness shell mat enamel
+surface valance [nose,lip] steps 10 across 3 thickness shell mat lipcoat
+
+profile trim_face [(-12mm,-3mm),(-9mm,-7mm),(8mm,-7mm),(12mm,-3mm),(12mm,3mm),(8mm,7mm),(-9mm,7mm),(-12mm,3mm)]
+sweep lower_trim trim_face along [(-width*.405,1.55cm,length*.502),(-width*.334,3.95cm,length*.509),(-width*.213,5.85cm,length*.514),(0,7.25cm,length*.515),(width*.213,5.85cm,length*.514),(width*.334,3.95cm,length*.509),(width*.405,1.55cm,length*.502)] steps 52 up (0,1,0) mat trim
+
+assert hood.width == width
+assert valance.front - hood.back == length
+check seam hood end valance start within .01mm angle 30deg
+check watertight hood
+check watertight valance
+check watertight lower_trim
+check intersections hood
+check intersections valance
+check intersections lower_trim
+

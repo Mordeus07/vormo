@@ -42,7 +42,7 @@ const api=[
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['n3_render','Render with materials, lights and shadows. Return measured exposure and a PNG. Optional look resets settings except camera and finishes.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
- ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with Boolean meshes. No files are written.',schema(props,['source'])]
+ ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with derived meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
 function request(name,args){
  if(name==='n3_spec')return reference
@@ -65,7 +65,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.4.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.5.0'},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){

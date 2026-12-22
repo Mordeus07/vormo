@@ -1,4 +1,6 @@
-# N3 0.4
+# N3 0.5
+
+See [Forms.md](Forms.md) for sweeps, lofts, skins and seam checks.
 
 See [Booleans.md](Booleans.md) for solid operations, mesh checks and the resizable enclosure. See [Roadmap.md](Roadmap.md) for future development.
 

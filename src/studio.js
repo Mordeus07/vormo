@@ -30,7 +30,7 @@ function meshData(scene){
    const angle=(settings.grain_angle||0)*Math.PI/180
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
-   list.push({pos,normal,uv:u?.array,index,N,id,screen:new Float32Array(3*N)})
+   list.push({pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.n3DoubleSided,screen:new Float32Array(3*N)})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
  }finally{m.dispose()}
@@ -49,14 +49,15 @@ function project(list,b){
 }
 function raster(list,w,h,ox,oy,k,depth,buf){
  depth.fill(-Infinity)
- for(const {screen:s,pos,index,N,normal:n,uv,id} of list){
+ for(const {screen:s,pos,index,N,normal:n,uv,id,doubleSided} of list){
   for(let i=0;i<s.length;i+=3){s[i]=ox+k*s[i];s[i+1]=oy-k*s[i+1]}
   const len=index?index.length:N
   for(let t=0;t<len;t+=3){
    const a=index?index[t]*3:t*3,b=index?index[t+1]*3:a+3,c=index?index[t+2]*3:a+6
    const ax=s[a],ay=s[a+1],bx=s[b],by=s[b+1],cx=s[c],cy=s[c+1],dx=bx-ax,dy=by-ay,ex=cx-ax,ey=cy-ay
-   let det=dx*ey-dy*ex
-   if(Math.abs(det)<1e-8||buf&&det>0)continue
+   const det=dx*ey-dy*ex
+   if(Math.abs(det)<1e-8||buf&&det>0&&!doubleSided)continue
+   const facing=det>0?-1:1
    const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
    const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(h-1,Math.floor(Math.max(ay,by,cy)))
    const inv=1/det,du=ey*inv,dv=-dy*inv,ba=s[b+2]-s[a+2],ca=s[c+2]-s[a+2]
@@ -81,7 +82,7 @@ function raster(list,w,h,ox,oy,k,depth,buf){
      if(!buf)continue
      const m=1-u-v
      buf.id[i]=id
-     buf.nx[i]=m*n[a]+u*n[b]+v*n[c];buf.ny[i]=m*n[a+1]+u*n[b+1]+v*n[c+1];buf.nz[i]=m*n[a+2]+u*n[b+2]+v*n[c+2]
+     buf.nx[i]=facing*(m*n[a]+u*n[b]+v*n[c]);buf.ny[i]=facing*(m*n[a+1]+u*n[b+1]+v*n[c+1]);buf.nz[i]=facing*(m*n[a+2]+u*n[b+2]+v*n[c+2])
      if(uv){
       buf.tx[i]=tx;buf.ty[i]=ty;buf.tz[i]=tz
       buf.u[i]=m*uv[ai]+u*uv[bi]+v*uv[ci];buf.v[i]=m*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]
