@@ -1,5 +1,7 @@
 # Vormo
 
+[![Test](https://github.com/Mordeus07/vormo/actions/workflows/ci.yml/badge.svg)](https://github.com/Mordeus07/vormo/actions/workflows/ci.yml)
+
 Vormo is a small text language that lets AI agents build 3D models and check their own work. An agent writes a few lines, the compiler measures the result, and every mistake comes back with a line number and a way to fix it. The output is a standard GLB file.
 
 | | |
@@ -61,6 +63,8 @@ vormo build table.vo3 --out=models
 Vormo needs Node.js 22.15 or newer. Everything runs on your computer. There is no account, key or network access.
 
 ~~~powershell
+git clone https://github.com/Mordeus07/vormo.git
+cd vormo
 npm ci
 npm run build
 node dist/vormo.cjs check examples/truck.vo3
@@ -83,3 +87,7 @@ For an MCP client, start the server with the command `node` and the arguments `d
 Vormo is at version 0.15 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
 
 Work on the compiler starts with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Models that you make with Vormo are yours. [NOTICE](NOTICE) names the bundled software.

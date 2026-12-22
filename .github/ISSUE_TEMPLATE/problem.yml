@@ -1,0 +1,31 @@
+name: Problem
+description: A wrong result, a misleading message or a crash
+body:
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: The shortest .vo3 file that shows the problem
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: The command and its output. Add the image if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The first line of vormo spec
+    validations:
+      required: true

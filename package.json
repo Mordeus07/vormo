@@ -1,22 +1,51 @@
 {
   "name": "vormo",
   "version": "0.15.0",
-  "private": true,
   "description": "A text language and compiler that lets AI agents build checked, parametric 3D models",
-  "bin": { "vormo": "dist/vormo.cjs" },
-  "engines": { "node": ">=22.15" },
+  "keywords": [
+    "3d",
+    "cad",
+    "glb",
+    "gltf",
+    "modeling",
+    "parametric",
+    "language",
+    "compiler",
+    "ai-agents",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mordeus07/vormo.git"
+  },
+  "homepage": "https://github.com/Mordeus07/vormo#readme",
+  "bugs": "https://github.com/Mordeus07/vormo/issues",
+  "main": "dist/vormo.cjs",
+  "files": [
+    "dist/vormo.cjs",
+    "dist/vormo-modeling",
+    "examples",
+    "docs",
+    "NOTICE"
+  ],
+  "bin": {
+    "vormo": "dist/vormo.cjs"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "build": "node scripts/build.cjs",
     "examples": "node scripts/examples.cjs",
     "test": "node scripts/test.cjs",
-    "test:browser": "node viewer/playback-smoke.cjs"
-  },
-  "dependencies": {
-    "manifold-3d": "3.3.2",
-    "three": "0.180.0"
+    "test:browser": "node viewer/playback-smoke.cjs",
+    "prepack": "npm run build"
   },
   "devDependencies": {
+    "manifold-3d": "3.3.2",
     "playwright-core": "1.51.1",
-    "rollup": "2.79.2"
+    "rollup": "2.80.0",
+    "three": "0.180.0"
   }
 }

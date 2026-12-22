@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Apache License 2.0, a security policy and issue forms.
+- The package needs no other packages at run time.
+- Rollup 2.80 for builds. Rollup 5 drops the code of `mirror` on groups, so do not update it without running the tests.
+
 ## 0.15.0
 
 The language was called N3 until 0.13. That name and the `.n3` extension already belong to [Notation3](https://www.w3.org/TeamSubmission/n3/). Version 0.14 briefly used the name Solidra.

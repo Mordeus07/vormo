@@ -1,0 +1,10 @@
+Vormo
+Copyright 2026 The Vormo authors
+
+The compiler in dist/ bundles the following software. Its license texts are included at the top of the bundled files.
+
+three.js, Copyright 2010-2025 three.js authors, MIT License
+https://github.com/mrdoob/three.js
+
+Manifold, Copyright The Manifold Authors, Apache License 2.0
+https://github.com/elalish/manifold

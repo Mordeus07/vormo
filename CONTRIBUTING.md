@@ -1,5 +1,7 @@
 # Work on Vormo
 
+Issues and pull requests are welcome. Contributions are accepted under the [Apache License 2.0](LICENSE). For a larger change, open an issue first.
+
 ~~~powershell
 npm ci
 npm run build

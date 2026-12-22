@@ -1,0 +1,14 @@
+name: Idea
+description: Something that Vormo cannot express yet, or a message that would have helped
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you or your agent wanted to build
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you wrote instead
+      render: text
