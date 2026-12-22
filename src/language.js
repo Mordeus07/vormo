@@ -1,9 +1,11 @@
 import {looks,finishes,rig,lookSpec} from './looks.js'
 import {textureKey} from './surface.js'
 import {topology} from './topology.js'
+import {booleanMesh} from './boolean.js'
+import {meshProbe} from './probes.js'
 import {build,empty,detailLevels} from './core.js'
 
-export const reference = `N3 v0.3. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.4. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -14,7 +16,7 @@ check touch stem base
 assert stem.bottom == base.top
 Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
 Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
-Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\n`+lookSpec
+Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -72,7 +74,8 @@ export function compile(source,settings={}){
  const scene=empty('N3 model'),rows=lex(source),materials=new Map(),defs=new Map(),ids=new Map(),params=new Map(),checks=[],parts=new Map()
  const configured=new Set(),styles=new Map(),painted=Object.create(null)
  const materialSettings=new Map(),surfaceSettings=Object.create(null),nodes=new Map(),meshReports=new Map()
- let density,triangleBudget
+ const consumed=new Set(),probes=new Map()
+ let density,triangleBudget,booleanOperands=0,probeCount=0
  let stage=rig('studio')
  let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
  const overrides=new Map(Object.entries(settings))
@@ -136,6 +139,18 @@ export function compile(source,settings={}){
    function check(ok,what,details,hint){
     if(!ok)fail('CONSTRAINT',what+' failed',hint,details,head)
     checks.push({line:head.line,what,...details})
+   }
+   function measurePart(a,needProbe=false){
+    if(!meshReports.has(a.id)||needProbe&&!probes.has(a.id)){
+     const m=build({...empty(),nodes:[nodes.get(a.id)]})
+     try{
+      const mesh=m.objects.get(a.id)
+      const result=topology(mesh,{allowInnerShells:a.kind==='boolean'})
+      meshReports.set(a.id,result)
+      if(needProbe&&result.watertight)probes.set(a.id,meshProbe(mesh))
+     }finally{m.dispose()}
+    }
+    return meshReports.get(a.id)
    }
    let cmd=name()
    const visual=['look','light','shadows','ground','camera','ambient','exposure','ao'].includes(cmd)
@@ -243,14 +258,73 @@ export function compile(source,settings={}){
     const ops=new Map([['==',Math.abs(lhs-rhs)<=tiny],['!=',Math.abs(lhs-rhs)>tiny],['<=',lhs<=rhs+tiny],['>=',lhs>=rhs-tiny],['<',lhs<rhs],['>',lhs>rhs]])
     if(!ops.has(op))fail('OPERATOR','Expected a comparison','Use ==, !=, <, >, <= or >=.',{},head)
     check(ops.get(op),'assert '+op,{left:snap(lhs),right:snap(rhs),delta:snap(lhs-rhs)},'Adjust an input or placement. Delta is left minus right.')
+   }else if(['subtract','union','intersect'].includes(cmd)){
+    const key=name(),id=prefix+key+suffix
+    if(ids.has(id))fail('DUPLICATE','Duplicate part '+id,'Choose a unique result ID.',{},head)
+    if(scene.nodes.length>=1600)fail('LIMIT','Too many parts','Use fewer than 1601 part declarations.',{},head)
+    const base=cmd==='subtract'?[ref()]:[]
+    const operands=base.concat(tuple(null,'[',']',()=>{
+     const t=tok(),k=name()
+     if(eat('*')){
+      const list=[...ids.values()].filter(value=>value.id.startsWith(k))
+      if(!list.length)fail('UNBOUND','No parts match '+k+'*','Check the generated IDs and declaration order.',{},t)
+      return list
+     }
+     const result=resolve(k,t)
+     if(typeof result!=='object')fail('TYPE',k+' is not a part','Use a part ID.',{},t)
+     return result
+    }).flat())
+    if(operands.length<2||operands.length>96||new Set(operands.map(a=>a.id)).size!==operands.length)fail('BOOLEAN','Expected 2 to 96 distinct operands','Use distinct closed parts and avoid overlapping prefix selectors.',{},head)
+    if((booleanOperands+=operands.length)>512)fail('LIMIT','Boolean operand budget exceeded','Reduce the number of Boolean features.',{},head)
+    end()
+    let result,assembly,derived,outputBounds,report
+    const first=nodes.get(operands[0].id)
+    const finish=Object.fromEntries(['color','metal','rough','glow'].filter(k=>Object.hasOwn(first,k)).map(k=>[k,first[k]]))
+    try{
+     assembly=build({...empty(),nodes:operands.map(a=>nodes.get(a.id))})
+     result=booleanMesh(cmd,operands.map(a=>assembly.objects.get(a.id)))
+     const outputNode={kind:'mesh',id,mesh:result.mesh,...finish}
+     derived=build({...empty(),nodes:[outputNode]})
+     outputBounds=bounds(derived.box(derived.root))
+     report=topology(derived.objects.get(id),{allowInnerShells:true})
+     if(!report.watertight)fail('BOOLEAN_TOPOLOGY','The generated triangles failed the watertight check','Move near-coincident surfaces apart or simplify the operands.',{topology:report},head)
+    }catch(error){
+     if(error instanceof Diagnostic)throw error
+     const details=error.details||{}
+     const operand=operands.find(a=>a.id===details.operand)
+     fail('BOOLEAN',error.message,'Check operand winding, overlap and cutter depth.',{...details,...(operand?{operandLine:operand.line}:{})},head)
+    }finally{derived?.dispose();assembly?.dispose()}
+    tri+=report.triangles
+    if(tri>1500000)fail('LIMIT','Triangle budget exceeded','Reduce tessellation or Boolean steps.',{},head)
+    const v={id,line:head.line,kind:'boolean',operation:cmd,operands:operands.map(a=>a.id),
+     volumeM3:result.volumeM3,volumeBeforeM3:result.volumeBeforeM3,cuts:result.cuts,...outputBounds}
+    bind(key,v);ids.set(id,v);parts.set(id,v);meshReports.set(id,report)
+    const node={kind:'mesh',id,mesh:result.mesh,...finish}
+    nodes.set(id,node);scene.nodes.push(node)
+    for(const a of operands)consumed.add(a.id)
+    if(Object.hasOwn(painted,first.id))painted[id]=painted[first.id]
+    if(Object.hasOwn(surfaceSettings,first.id))surfaceSettings[id]=surfaceSettings[first.id]
    }else if(cmd==='check'){
     let verb=name(),a=ref()
-    if(verb==='watertight'){
-     if(!meshReports.has(a.id)){
-      const m=build({...empty(),nodes:[nodes.get(a.id)]})
-      try{meshReports.set(a.id,topology(m.objects.get(a.id)))}finally{m.dispose()}
+    if(['void','solid'].includes(verb)){
+     if(++probeCount>256)fail('LIMIT','Probe budget exceeded','Use at most 256 clearance and solid checks.',{},head)
+     const topology=measurePart(a,true)
+     if(!topology.watertight)fail('PROBE','Probes require a closed oriented part','Run check watertight first.',{partLine:a.line,topology},head)
+     const probe=probes.get(a.id)
+     if(verb==='solid'){
+      take('at');const point=tuple(3)
+      if(point.some(x=>Math.abs(x)>10000))fail('PROBE','Probe coordinates out of range','Use coordinates within ±10000 metres.',{},head)
+      const {pass,...details}=probe.solid(point)
+      check(pass,'solid '+a.id,{partLine:a.line,...details},'Move the probe away from a face or restore material at this point.')
+     }else{
+      take('from');const start=tuple(3);take('to');const endPoint=tuple(3)
+      const radius=eat('radius')?expr():0
+      if([...start,...endPoint].some(x=>Math.abs(x)>10000)||radius<0||radius>10000||Math.hypot(...endPoint.map((n,i)=>n-start[i]))<1e-6)fail('PROBE','Invalid clearance segment','Use distinct endpoints and a nonnegative radius in metres.',{},head)
+      const {pass,...details}=probe.clearance(start,endPoint,radius)
+      check(pass,'void '+a.id,{partLine:a.line,start,end:endPoint,radius,...details},'Start and end in empty space. Move or enlarge the cutter if the intended opening is blocked.')
      }
-     const report=meshReports.get(a.id)
+    }else if(verb==='watertight'){
+     const report=measurePart(a)
      const hint=a.kind==='tube'&&report.boundaryEdges&&!nodes.get(a.id).cap?'Add cap to close both ends of the tube.':'Inspect the profile for open ends, reversed winding or collapsed faces. This check cannot repair the mesh.'
      check(report.watertight,'watertight '+a.id,{partLine:a.line,...report},hint)
     }else if(verb==='ground')check(Math.abs(a.bottom)<=tiny,'ground '+a.id,{gap:snap(a.bottom),partLines:[a.line],moveFirstBy:[0,snap(-a.bottom),0]},'Place with floor or translate Y by '+snap(-a.bottom)+' m.')
@@ -348,6 +422,7 @@ export function compile(source,settings={}){
  }
  block(rows,new Map([['pi',Math.PI]]))
  for(let k of overrides.keys())if(!usedOverrides.has(k))problem(null,'PARAM','Unknown parameter '+k,'Choose '+[...params.keys()].join(', '))
+ scene.nodes=scene.nodes.filter(n=>!consumed.has(n.id))
  if(!scene.nodes.length)problem(null,'EMPTY','No geometry','Declare at least one shape.')
  const textureVariants=new Map()
  for(const {id} of scene.nodes){
@@ -355,13 +430,14 @@ export function compile(source,settings={}){
   if(key)textureVariants.set(key,(options.texture||512)**2)
  }
  if([...textureVariants.values()].reduce((sum,n)=>sum+n,0)>12*1024**2)problem(null,'TEXTURE_BUDGET','Procedural texture budget exceeded','Reduce texture resolution or reuse material definitions.')
- if(triangleBudget&&tri>triangleBudget.value)problem(triangleBudget.t,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:triangleBudget.value,triangles:tri})
+ for(const id of consumed){delete painted[id];delete surfaceSettings[id]}
  if(configured.size||styles.size||materialSettings.size)scene.presentation={...stage,finishes:painted,surfaces:surfaceSettings}
  let m
  try{m=build(scene)}
  catch(e){problem({line:parts.get(e.message.split(' ')[0])?.line},'GEOMETRY',e.message,'Check the affected part or reduce model size.')}
  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(params),parts:scene.nodes.length,triangles:m.summary.triangles,bounds:m.summary.bounds,checks:checks.length}
  m.dispose()
- return {scene,summary,checks,parts,stage}
+ if(triangleBudget&&summary.triangles>triangleBudget.value)problem(triangleBudget.t,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:triangleBudget.value,triangles:summary.triangles})
+ return {scene,summary,checks,parts,nodes,stage}
 }
 

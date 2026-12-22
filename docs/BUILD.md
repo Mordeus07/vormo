@@ -1,15 +1,19 @@
-# Rebuild N3 0.3
+# Rebuild N3 0.4
 
-The distribution includes a standalone compiler. Run the following from the extracted source archive with Node.js 24 and npm to rebuild it.
+The release compiler bundles Three.js and the Manifold WebAssembly runtime. It works with Node.js 24 without an npm install. Rebuilding from this source archive needs the package locks in both build folders.
 
 ~~~powershell
-npm ci
-node work/n33/build.cjs
-Copy-Item -LiteralPath work/n33/Guide.md,work/n33/Controls.md,work/n33/Appearance.md,work/n33/worklight.n3,work/n33/speaker.n3,work/n33/table.n3,work/n33/test.cjs,work/n33/test-appearance.cjs,work/n33/test-controls.cjs -Destination outputs/N3-0.3
-node outputs/N3-0.3/n3.cjs build outputs/N3-0.3/worklight.n3 --quality=final --lights
-node outputs/N3-0.3/test.cjs
-node outputs/N3-0.3/test-appearance.cjs
-node outputs/N3-0.3/test-controls.cjs
+npm ci --prefix work
+npm ci --prefix work/n34
+node work/n34/build.cjs
+Copy-Item -LiteralPath work/n34/enclosure.n3,work/n34/Roadmap.md,work/n34/Booleans.md,work/n34/Guide.md,work/n34/Appearance.md,work/n34/Controls.md,work/n34/speaker.n3,work/n34/table.n3,work/n34/worklight.n3,work/n34/test.cjs,work/n34/test-controls.cjs,work/n34/test-appearance.cjs,work/n34/test-booleans.cjs -Destination outputs/N3-0.4
+node outputs/N3-0.4/n3.cjs build outputs/N3-0.4/enclosure.n3 --out=outputs/N3-0.4/default --lights
+node outputs/N3-0.4/n3.cjs build outputs/N3-0.4/enclosure.n3 width=224mm depth=148mm height=67mm wall=8mm screw_radius=3mm --out=outputs/N3-0.4/wide --lights
+node outputs/N3-0.4/test-booleans.cjs
+node outputs/N3-0.4/test.cjs
+node outputs/N3-0.4/test-controls.cjs
+node outputs/N3-0.4/test-appearance.cjs
 ~~~
 
-The compiler uses Three.js under its MIT license. The parser and diagnostics live in language.js. The primitive generators are in core.js and the mesh checks are in topology.js. For material appearance, see surface.js, looks.js and studio.js. The CLI and MCP server are in main.js.
+The parser and feature diagnostics are in language.js. boolean.js adapts N3 meshes to Manifold. probes.js checks material occupancy and clearance against generated triangles. topology.js audits the edge and vertex structure. main.js serves the CLI and MCP interface. To use the bundled compiler as a Node library, await initializeBooleans() before compiling Boolean source. The CLI and MCP initialize the runtime automatically.
+

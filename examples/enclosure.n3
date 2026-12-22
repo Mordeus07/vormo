@@ -1,0 +1,84 @@
+// Vented instrument enclosure. The underside opens into the hollow interior.
+// +Z is the front. The front service port is a blind recess.
+model "Vented instrument enclosure"
+param width = 180mm
+param depth = 120mm
+param height = 55mm
+param wall = 6.5mm
+param screw_radius = 2.15mm
+let vent_length = width*.52
+let vent_thickness = 3.8mm
+let pitch = depth*.102
+let port_depth = 4mm
+let port_width = width*.25
+let port_height = 13mm
+let port_x = -width*.21
+let port_y = height*.49
+let edge_x = width/2-wall-6mm
+let edge_z = depth/2-wall-6mm
+let roof_mid = height-wall/2
+let roof_endpoint = height-wall-1mm
+
+assert width >= 120mm
+assert depth >= 90mm
+assert height >= 36mm
+assert wall >= 5.5mm
+assert wall <= 10mm
+assert screw_radius >= 1.4mm
+assert screw_radius <= 3.8mm
+assert pitch > vent_thickness+3mm
+assert 3*pitch+vent_thickness/2 < depth/2-wall
+assert edge_x-screw_radius > vent_length/2+2mm
+
+look studio
+shadows soft
+ao .9
+camera (27,27)
+ground #929bad
+budget triangles 8000
+mat coat lacquer #285969 rough .35 scratches .08 bump .38
+mat trim brushed #a6b9bd rough .35
+mat led ceramic #6ff3d1 glow 1.5
+
+box billet (width,height,depth) coat floor bevel 3.1mm
+box cavity (width-2*wall,height-wall+2mm,depth-2*wall) at (0,(height-wall-2mm)/2,0)
+repeat i in 7 {
+  box vent (vent_length,wall+4mm,vent_thickness) at (0,roof_mid,(i-3)*pitch)
+}
+repeat i in 2 {
+  repeat j in 2 {
+    cylinder screw (screw_radius,wall+4mm) at ((2*i-1)*edge_x,roof_mid,(2*j-1)*edge_z)
+  }
+}
+box port (port_width,port_height,port_depth+2mm) at (port_x,port_y,depth/2+(2mm-port_depth)/2)
+subtract enclosure billet [cavity, vent_*, screw_*, port]
+
+box badge (width*.20,4.8mm,1.2mm) trim front enclosure offset (width*.24,port_y-height/2,0) bevel .45mm
+sphere indicator (1.25mm) led front enclosure offset (width*.38,port_y-height/2,0) gap -1mm
+
+check watertight enclosure
+check ground enclosure
+assert enclosure.width == width
+assert enclosure.depth == depth
+assert enclosure.height == height
+repeat i in 7 {
+  let z = (i-3)*pitch
+  repeat j in 3 {
+    let x = (j-1)*vent_length*.38
+    check void enclosure from (x,height+1mm,z) to (x,roof_endpoint,z) radius 1.15mm
+  }
+}
+repeat i in 2 {
+  repeat j in 2 {
+    let x = (2*i-1)*edge_x
+    let z = (2*j-1)*edge_z
+    check void enclosure from (x,height+1mm,z) to (x,roof_endpoint,z) radius screw_radius*.8
+  }
+}
+repeat i in 3 {
+  let x = port_x+(i-1)*port_width*.36
+  check void enclosure from (x,port_y,depth/2+1mm) to (x,port_y,depth/2-port_depth+.3mm) radius 1mm
+  check solid enclosure at (x,port_y,depth/2-port_depth-(wall-port_depth)/2)
+}
+check solid enclosure at (0,roof_mid,pitch/2)
+check void enclosure from (0,-1mm,0) to (0,height-wall-1mm,0) radius 4mm

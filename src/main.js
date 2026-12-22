@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
+import {initializeBooleans} from './boolean.js'
 import {compile,reference} from './language.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
@@ -29,25 +30,26 @@ const view=(result,angle='perspective')=>studio(result,angle,'draft').png
 function inspection(r,key){
  let part=r.parts.get(key)
  if(!part)throw Error('No part named '+key+'. Available IDs: '+[...r.parts.keys()].slice(0,30).join(', '))
- return {...part,node:r.scene.nodes.find(n=>n.id===key)}
+ const {mesh,...node}=r.nodes.get(key)
+ return {...part,visible:r.scene.nodes.some(n=>n.id===key),node,...(mesh?{mesh:{vertices:mesh.position.length/3,triangles:mesh.index.length/3}}:{})}
 }
 function schema(properties={},required=[]){return {type:'object',properties,required,additionalProperties:false}}
 const src={type:'string',description:'Complete N3 source. First call n3_spec for syntax.'}
 const props={source:src,params:{type:'object',additionalProperties:{type:'number'},description:'Numeric parameter overrides in metres or bare counts.'}}
 const api=[
  ['n3_spec','N3 modeling language reference.',schema()],
- ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error.',schema(props,['source'])],
+ ['n3_check','Compile in memory, run all assertions and report measured bounds or a line-numbered error. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
  ['n3_inspect','Read the generated part IDs or the bounds, placement target and node for a single ID.',schema({...props,id:{type:'string'}},['source'])],
  ['n3_render','Render with materials, lights and shadows. Return measured exposure and a PNG. Optional look resets settings except camera and finishes.',schema({...props,angle:{type:'string',enum:angles},quality:qualitySpec,look:{type:'string',enum:Object.keys(looks)}},['source'])],
  ['n3_preview','Render a fast shaded preview. No files are written.',schema({...props,angle:{type:'string',enum:angles}},['source'])],
- ['n3_scene','Return the compiled scene for the Nexus viewer as JSON. No files are written.',schema(props,['source'])]
+ ['n3_scene','Return compiled scene JSON. Use GLB for interoperability with Boolean meshes. No files are written.',schema(props,['source'])]
 ].map(([name,description,inputSchema])=>({name,description,inputSchema}))
 function request(name,args){
  if(name==='n3_spec')return reference
  if(!api.some(a=>a.name===name))throw Error('Unknown tool')
  let r=compile(args.source,args.params)
  switch(name){
- case 'n3_check':return r.summary
+ case 'n3_check':return args.verbose?{...r.summary,results:r.checks}:r.summary
  case 'n3_inspect':return args.id?inspection(r,args.id):[...r.parts.keys()]
  case 'n3_scene':return r.scene
  case 'n3_render':return studio(appearance(r,args.look),args.angle,args.quality||'standard')
@@ -63,7 +65,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.3.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.4.0'},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
@@ -78,7 +80,10 @@ async function serve(){
 async function cli(){
  let [verb,input,...args]=process.argv.slice(2)
  if(verb==='spec')return console.log(reference)
- if(verb==='mcp')return serve()
+ if(verb==='mcp'){
+  await initializeBooleans()
+  return serve()
+ }
  if(!verb||verb==='--help')return console.log(usage)
  if(!input||!['check','build','inspect','render'].includes(verb))throw Error(usage)
  let quality='standard',look,flatMode=false,lights=false
@@ -98,6 +103,7 @@ async function cli(){
    set[m[1]]=Number(m[2])*(m[3]==='mm'?.001:m[3]==='cm'?.01:1)
   }
  }
+ await initializeBooleans()
  let r=appearance(compile(fs.readFileSync(input,'utf8'),set),look)
  let out={...r.summary}
  if(verbose){out.results=r.checks;out.presentation=r.stage}
@@ -119,5 +125,5 @@ async function cli(){
  console.log(JSON.stringify(out,null,2))
 }
 if(require.main===module)cli().catch(e=>{console.error(JSON.stringify(report(e),null,2));process.exitCode=1})
-export {compile,reference,view,request,glb,studio,finishGLB,flat}
+export {compile,reference,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

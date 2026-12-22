@@ -1,8 +1,8 @@
-# N3 0.3 appearance
+# N3 appearance
 
 See [Controls.md](Controls.md) for new material and AO settings.
 
-The studio render and exported asset in this release are built from worklight.n3. Use the included speaker.n3 to compare custom appearances against the earlier release.
+The studio renders and exported assets in this release are built from enclosure.n3. The included worklight.n3 and speaker.n3 offer additional material examples.
 
 ## Start with a look
 

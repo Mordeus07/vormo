@@ -1,4 +1,6 @@
-# N3 0.3 modeling controls
+# N3 modeling controls
+
+See [Booleans.md](Booleans.md) to check and probe the result of a solid operation.
 
 N3 turns appearance and mesh requirements into commands an agent can test. The portable inspection lamp is a complete example. It uses beveled corners, a capped handle, independent ambient occlusion and multiple PBR finishes.
 

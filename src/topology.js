@@ -1,6 +1,6 @@
 // Analyze one indexed or non-indexed triangle mesh. Weld coincident UV and normal seams
 // for topology analysis only. Never modify the original vertices or the export.
-export function topology(mesh) {
+export function topology(mesh,{allowInnerShells=false}={}) {
   const geometry = mesh.geometry
   const positions = geometry.attributes.position
   const index = geometry.index
@@ -86,7 +86,9 @@ export function topology(mesh) {
   })
   const canMeasure=!(boundaryEdges||nonManifoldEdges||windingConflicts||disconnected.size)
   const nonPositiveShells=canMeasure?[...byShell.values()].filter(v=>v<=1e-16).length:null
-  const watertight=Boolean(faces.length&&canMeasure&&!degenerateTriangles&&!duplicateTriangles&&!nonPositiveShells)
+  const signedVolume=[...byShell.values()].reduce((a,b)=>a+b,0)
+  const orientationOK=allowInnerShells?signedVolume>1e-16:nonPositiveShells===0
+  const watertight=Boolean(faces.length&&canMeasure&&!degenerateTriangles&&!duplicateTriangles&&orientationOK)
   return {
     watertight,triangles:total,weldedVertices:seenFans.size,weldToleranceM:epsilon,
     boundaryEdges,nonManifoldEdges,disconnectedVertexFans:disconnected.size,

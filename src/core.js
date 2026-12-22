@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from '../node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {GLTFExporter} from '../node_modules/three/examples/jsm/exporters/GLTFExporter.js'
-export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube']
+export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
 export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const num=(n,a=-1e4,b=1e4)=>Number.isFinite(n)&&n>=a&&n<=b
@@ -18,7 +18,7 @@ export function validate(s){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh'].includes(key),'unknown field '+key)
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
  if('detail'in n)ok(Object.hasOwn(detailLevels,n.detail),'detail must be low, standard or high')
  if('cap'in n)ok(n.kind==='tube'&&typeof n.cap==='boolean','cap applies to tubes')
@@ -26,6 +26,13 @@ export function validate(s){
  for(let key of ['pos','rot','scale','size'])if(key in n)ok(vec(n[key],3,['size','scale'].includes(key)?.00001:-10000),key+' needs three finite values, dimensions and scales must be positive')
  if('color'in n)ok(typeof n.color==='string'&&/^#[\da-f]{6}$/i.test(n.color),'use #rrggbb')
  for(let key of ['metal','rough','glow','radius'])if(key in n)ok(num(n[key],0,key==='glow'?10:key==='radius'?10000:1),'invalid '+key)
+ if(n.kind==='mesh'){
+  const data=n.mesh
+  ok(obj(data)&&Array.isArray(data.position)&&Array.isArray(data.normal)&&Array.isArray(data.uv)&&Array.isArray(data.index),'invalid derived mesh')
+  const count=data.position.length/3
+  ok(Number.isInteger(count)&&count>2&&count<=600000&&data.normal.length===3*count&&data.uv.length===2*count&&data.index.length>0&&data.index.length%3===0&&data.index.length<=600000,'invalid derived mesh dimensions')
+  ok(data.position.every(Number.isFinite)&&data.normal.every(Number.isFinite)&&data.uv.every(Number.isFinite)&&data.index.every(i=>Number.isInteger(i)&&i>=0&&i<count),'invalid mesh data')
+ }else ok(!('mesh'in n),'mesh data applies only to derived meshes')
  if('parent'in n)ok(typeof n.parent==='string','invalid parent')
  if('ground'in n)ok(typeof n.ground==='boolean','ground must be boolean')
  if('avoid'in n)ok(Array.isArray(n.avoid)&&n.avoid.length<=64,'avoid must be an array (max 64 IDs)')
@@ -47,6 +54,7 @@ export function validate(s){
 function triangleEstimate(n){
  const d=detailLevels[n.detail||'standard']
  switch(n.kind){
+ case 'mesh':return n.mesh.index.length/3
  case 'group':return 0
  case 'box':return n.radius?12*(2*(d.box||(n.radius>.065?3:1))+1)**2:12
  case 'sphere':return 2*d.sphere[0]*(d.sphere[1]-1)
@@ -97,6 +105,13 @@ function geometry(n){
  let [x,y,z]=n.size||defaults.size,r=n.radius||0,g
  const d=detailLevels[n.detail||'standard']
  switch(n.kind){
+ case 'mesh':{
+  const mesh=new T.BufferGeometry()
+  for(const [name,count] of [['position',3],['normal',3],['uv',2]])
+   mesh.setAttribute(name,new T.Float32BufferAttribute(n.mesh[name],count))
+  mesh.setIndex(n.mesh.index)
+  return mesh
+ }
  case 'box':return r?new RoundedBoxGeometry(x,y,z,d.box||(r>.065?3:1),r):new T.BoxGeometry(x,y,z)
  case 'sphere':return new T.SphereGeometry(1,...d.sphere).scale(x/2,y/2,z/2)
  case 'cylinder':return new T.CylinderGeometry(1,1,y,d.circle).scale(x/2,1,z/2)
@@ -119,7 +134,8 @@ export function build(s){
  let o
  if(n.kind==='group')o=new T.Group()
  else{
- const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow].join(),k=JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap])
+ const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow].join()
+ const k=n.kind==='mesh'?n.mesh:JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap])
  if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow}))
  if(!shapes.has(k))shapes.set(k,geometry(n))
  let g=shapes.get(k)
@@ -128,6 +144,7 @@ export function build(s){
  o=new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
  o.name=n.id;o.userData.id=n.id
+ if(n.kind==='mesh')o.userData.n3Boolean=true
  if(n.pos)o.position.fromArray(n.pos)
  if(n.rot)o.rotation.set(...n.rot.map(T.MathUtils.degToRad))
  if(n.scale)o.scale.fromArray(n.scale)
