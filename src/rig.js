@@ -2,6 +2,7 @@ import {
  AnimationClip, Bone, BufferAttribute, Group, Mesh, NumberKeyframeTrack, Quaternion, QuaternionKeyframeTrack,
  Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
+import {boneWeights} from './blob.js'
 import {bakeIK,makeIKChains,targetAt,tipPosition} from './ik.js'
 import {bakeEasedKeys} from './easing.js'
 import {RigError,ensureRig,jointProperty,jointValueAt} from './joints.js'
@@ -106,8 +107,11 @@ export function makeSkin(part,rig,mesh,blend,overrides){
   ensureRig(Math.abs(sum-1)<1e-6,'Skin weights must sum to one',{...where,sum})
   byVertex.set(vertex,values.map(([i,w])=>[i,w/sum]))
  }
- let a,b
- if(blend){
+ let a,b,automatic=null
+ if(blend?.auto!==undefined){
+  ensureRig(blend.auto>0,'Automatic weights need a positive blend width',{blendLine:blend.line})
+  automatic=boneWeights(rig.joints,Array.from({length:p.count},(_,i)=>v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld).toArray()),mesh.geometry.index?Array.from(mesh.geometry.index.array):Array.from({length:p.count},(_,i)=>i),blend.auto)
+ }else if(blend){
   a=indexOf(rig,blend.a);b=indexOf(rig,blend.b)
   ensureRig(a>=0&&b>=0&&a!==b,'Blend needs two distinct rig joints',{blendLine:blend.line})
   ensureRig(Object.hasOwn(axes,blend.axis)&&blend.end-blend.start>1e-7,'Blend needs an axis and increasing start/end stations',{blendLine:blend.line})
@@ -115,7 +119,7 @@ export function makeSkin(part,rig,mesh,blend,overrides){
  ensureRig(blend||byVertex.size===p.count,'Skin needs a blend or a weight row for every vertex')
  let mixedVertices=0,maxNormalizationError=0
  for(let i=0;i<p.count;i++){
-  let values=byVertex.get(i)
+  let values=byVertex.get(i)||automatic?.[i]
   if(!values){
    v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld)
    const t=Math.max(0,Math.min(1,(v.getComponent(axes[blend.axis])-blend.start)/(blend.end-blend.start)))

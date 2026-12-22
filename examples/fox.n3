@@ -1,0 +1,81 @@
+// A character from balls and limbs. blob melts them into one skin and the rig binds it by distance to the bones.
+model "Ember the fox"
+param size = 1
+look studio
+camera (38,12)
+ground #5b6a63
+shadows soft
+light key #ffe6c8 from (-4,5,5) power 3.2 size .5
+light rim #c4dcff from (4,3,-4) power 3.8 size .4
+
+mat fur #d9702f rough .78
+mat cream #f3e3cf rough .8
+mat dark #3a2a27 rough .7
+mat shine #15110f rough .12
+
+let hip = 27cm*size
+let foot = 2.6cm*size
+let front = 13cm*size
+let back = -13cm*size
+let side = 5cm*size
+
+blob body blend 4cm*size detail 9mm*size mat fur {
+ // Trunk, neck and head
+ limb (0,30cm*size,front) (0,29cm*size,back) radius 7cm*size to 6.4cm*size
+ limb (0,33cm*size,15cm*size) (0,44cm*size,22cm*size) radius 5cm*size to 4.4cm*size
+ ball (0,48cm*size,24cm*size) radius (6.8cm*size,6cm*size,6.6cm*size)
+ limb (0,46.6cm*size,29cm*size) (0,45.6cm*size,36cm*size) radius 3cm*size to 1.5cm*size
+ limb (3.6cm*size,52cm*size,23cm*size) (5.6cm*size,59cm*size,21.5cm*size) radius 2.6cm*size to .7cm*size blend 1.5cm*size mirror x
+ // Legs
+ limb (side,hip,front) (side,14cm*size,front-.5cm*size) radius 3.4cm*size to 2.2cm*size mirror x
+ limb (side,14cm*size,front-.5cm*size) (side,foot,front+1cm*size) radius 2.2cm*size to 1.9cm*size blend 1cm*size mirror x
+ limb (side,hip,back) (side,14cm*size,back-3cm*size) radius 4.4cm*size to 2.3cm*size mirror x
+ limb (side,14cm*size,back-3cm*size) (side,foot,back) radius 2.3cm*size to 1.9cm*size blend 1cm*size mirror x
+ // Tail
+ limb (0,31cm*size,-18cm*size) (0,33cm*size,-32cm*size) radius 2.4cm*size to 4.8cm*size
+ limb (0,33cm*size,-32cm*size) (0,41cm*size,-44cm*size) radius 4.8cm*size to 1.4cm*size
+}
+sphere nose (1.3cm*size) dark at (0,46.2cm*size,37.2cm*size)
+repeat i in 2 {
+ sphere eye (.95cm*size) shine at ((i*2-1)*3.4cm*size,49.6cm*size,29.3cm*size)
+}
+ellipsoid bib (8cm*size,11cm*size,5cm*size) cream at (0,34.5cm*size,19.6cm*size) turn (-28,0,0)
+
+rig bones {
+ joint spine at (0,30cm*size,0) axis (0,1,0) limits (-30,30) tip (0,31cm*size,12cm*size)
+ joint neck parent spine at (0,34cm*size,16cm*size) axis (1,0,0) limits (-40,40) tip (0,48cm*size,26cm*size)
+ joint tail parent spine at (0,31cm*size,-17cm*size) axis (0,1,0) limits (-60,60) tip (0,41cm*size,-44cm*size)
+ repeat i in 2 {
+  let x = (i*2-1)*side
+  joint shoulder parent spine at (x,hip,front) axis (1,0,0) limits (-50,50)
+  joint wrist parent shoulder at (x,14cm*size,front-.5cm*size) axis (1,0,0) limits (-10,80) tip (x,0,front+1cm*size)
+  joint thigh parent spine at (x,hip,back) axis (1,0,0) limits (-50,50)
+  joint hock parent thigh at (x,14cm*size,back-3cm*size) axis (1,0,0) limits (-60,20) tip (x,0,back)
+ }
+}
+skin body to bones {
+ auto blend 5cm*size
+}
+attach [nose,eye_*] to bones.neck
+attach bib to bones.spine
+
+// Diagonal legs swing together.
+clip trot on bones duration .8 {
+ repeat i in 2 {
+  let s = i*2-1
+  repeat k in 5 {
+   key shoulder[i] at k*.2 angle s*24*cos(k*90)
+   key wrist[i] at k*.2 angle 14+14*sin(k*90)*s
+   key thigh[i] at k*.2 angle -s*24*cos(k*90)
+   key hock[i] at k*.2 angle -14+14*sin(k*90)*s
+  }
+ }
+ repeat k in 5 {
+  key tail at k*.2 angle 22*sin(k*90)
+  key neck at k*.2 angle 4*cos(k*180)
+ }
+}
+check watertight body
+check weights body
+check intersections body in trot at .2
+check volume body in trot at 0 min .95

@@ -2,7 +2,9 @@ import {brush,renderMesh,requireMesh,ringCage,splitEdge,subdivide,topologySummar
 import {projectCage} from '../../retopo.js'
 import {build,empty} from '../../core.js'
 import {topology} from '../../topology.js'
-import {Diagnostic} from '../diagnostics.js'
+import {geometryKernel} from '../../boolean.js'
+import {BlobError,makeBlob} from '../../blob.js'
+import {Diagnostic,Skipped} from '../diagnostics.js'
 
 export const topLevel=['region','brushes']
 const brushCommands=['vertex','move','inflate','smooth']
@@ -86,6 +88,21 @@ const makers={
   const {inserted,...mesh}=splitEdge(s.c.editable.get(input.id),a,b)
   return {mesh,input,metadata:{insertedVertex:inserted}}
  },
+ blob(s){
+  let blend,detail,material
+  while(s.peek()){
+   const t=s.tok(),word=s.name()
+   if(word==='blend')blend=s.length()
+   else if(word==='detail')detail=s.length()
+   else if(word==='mat'){material=s.peek();s.find(s.c.materials,'material')}
+   else s.fail('BLOB','Unknown blob option '+word,'Use blend, detail and mat.',{},t)
+  }
+  if(blend!==undefined&&blend<0||detail!==undefined&&detail<=0)s.failHead('BLOB','Blend and detail must be positive','Use distances such as blend 2cm detail 5mm.')
+  const {pieces}=s.c.edit(s,{mode:'blob',pieces:[]})
+  if(!pieces.length||pieces.length>256)s.failHead('BLOB','A blob needs 1 to 256 pieces','Add ball and limb rows.')
+  const smallest=Math.min(...pieces.flatMap(piece=>piece.radius)),{metadata,...mesh}=makeBlob(geometryKernel(),pieces,{blend:blend??smallest/2,detail})
+  return {mesh,material,metadata}
+ },
  retopo(s){
   const input=readCage(s)
   s.take('guide')
@@ -103,7 +120,9 @@ function editableMesh(s,command){
  const id=s.c.newId(s)
  try{addEditable(s,id,makers[command](s),command)}
  catch(error){
-  if(error instanceof Diagnostic||!error.details&&error.constructor.name!=='SculptError')throw error
+  if(error instanceof Diagnostic||error instanceof Skipped)throw error
+  if(error instanceof BlobError)s.failHead('BLOB',error.message,'Adjust blend, detail or the pieces.',error.details)
+  if(!error.details)throw error
   s.failHead('SCULPT',error.message,'Inspect the input topology, region or guide.',error.details)
  }
 }
@@ -143,5 +162,30 @@ function sculptRow(s,command,editing){
   editing.edits.push({line:s.head.line,operation:command,region:region.id,editedVertices:result.editedVertices})
  }catch(error){s.failHead('SCULPT',error.message,'Adjust the region or the source cage.',error.details)}
 }
-export const rows={mesh:meshRow,sculpt:sculptRow}
+// ball (x,y,z) radius r, limb (from) (to) radius r to r2, each optionally carve and mirror x|y|z
+function blobRow(s,command,editing){
+ const carve=command==='carve',kind=carve?s.name():command,piece={kind,carve}
+ if(kind==='ball'){
+  piece.center=s.lengths(3)
+  s.take('radius')
+  piece.radius=s.peek()==='('&&s.tokens.slice(s.j).some((t,i,rest)=>t.v===','&&rest.slice(0,i).filter(x=>x.v==='(').length-rest.slice(0,i).filter(x=>x.v===')').length===1)?s.lengths(3):Array(3).fill(s.length())
+ }else if(kind==='limb'){
+  piece.from=s.lengths(3);piece.to=s.lengths(3)
+  s.take('radius')
+  const first=s.length()
+  piece.radius=[first,s.eat('to')?s.length():first]
+  const length=Math.hypot(...piece.to.map((x,k)=>x-piece.from[k]))
+  if(length<=Math.abs(piece.radius[0]-piece.radius[1])+1e-9)s.failHead('BLOB','The limb is shorter than the change of its radius','Use a ball, or move the ends apart.')
+ }else s.failHead('BLOB','Unknown blob piece '+kind,'Use ball, limb, carve ball or carve limb.',s.c.suggest(kind,['ball','limb','carve']))
+ if(piece.radius.some(r=>r<=0))s.failHead('BLOB','Radii must be positive','Use a distance such as 2cm.')
+ if(s.eat('blend'))piece.blend=s.length()
+ editing.pieces.push(piece)
+ if(s.eat('mirror')){
+  const axis=['x','y','z'].indexOf(s.name())
+  if(axis<0)s.failHead('BLOB','Unknown mirror axis','Use mirror x, mirror y or mirror z.')
+  const flip=p=>p&&p.map((x,k)=>k===axis?-x:x)
+  editing.pieces.push({...piece,...(kind==='ball'?{center:flip(piece.center)}:{from:flip(piece.from),to:flip(piece.to)})})
+ }
+}
+export const rows={mesh:meshRow,sculpt:sculptRow,blob:blobRow}
 export const commands={region,brushes,...Object.fromEntries(Object.keys(makers).map(name=>[name,editableMesh]))}

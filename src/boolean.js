@@ -12,6 +12,11 @@ export function initializeBooleans(){
   return loading
 }
 
+export function geometryKernel(){
+  if(!kernel)throw new BooleanError('Load the geometry kernel first with await initializeBooleans()')
+  return kernel
+}
+
 export class BooleanError extends Error{
   constructor(message,details={}){
     super(message)

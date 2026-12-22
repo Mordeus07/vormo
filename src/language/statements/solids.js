@@ -1,5 +1,6 @@
 import {build,empty} from '../../core.js'
-import {booleanMesh} from '../../boolean.js'
+import {booleanMesh,geometryKernel} from '../../boolean.js'
+import {edgeWords,roundEdges} from '../../fillet.js'
 import {topology} from '../../topology.js'
 import {Diagnostic} from '../diagnostics.js'
 
@@ -41,4 +42,40 @@ export function finishSolid(s,id,mesh,source,fields,inputs){
  for(const input of inputs)c.consumed.add(input.id)
  c.paint(id,{source:source.id})
 }
-export const commands={subtract:boolean,union:boolean,intersect:boolean}
+// fillet out part radius 3mm edges top convex near (x,y,z) radius 2cm
+function rounding(s,command){
+ const {c}=s,id=c.newId(s),input=s.ref(),chamfer=command==='chamfer'
+ s.take(chamfer?'size':'radius')
+ const amount=s.length(),words=[]
+ let near=null,segments=6
+ if(amount<=0)s.failHead('FILLET','The '+(chamfer?'size':'radius')+' must be positive','Use a distance such as 2mm.')
+ while(s.peek()){
+  const t=s.tok(),word=s.name()
+  if(word==='edges'){
+   while(edgeWords.includes(s.peek()))words.push(s.name())
+   if(!words.length&&s.peek()!=='near')s.fail('FILLET','Expected edges to select','Use '+edgeWords.join(', ')+' or near (x,y,z) radius r.',c.suggest(s.peek(),edgeWords))
+  }else if(word==='near'){
+   const center=s.lengths(3)
+   s.take('radius');near={center,radius:s.length()}
+  }else if(word==='steps'&&!chamfer){
+   segments=s.number()
+   if(!Number.isInteger(segments)||segments<2||segments>24)s.fail('FILLET','Invalid fillet steps','Use 2 to 24 steps per quarter turn.',{},t)
+  }else s.fail('FILLET','Unknown option '+word,'Use edges, near'+(chamfer?'':' or steps')+'.',{},t)
+ }
+ if(!words.length)words.push('all')
+ try{
+  const mesh=c.withModel([c.nodes.get(input.id)],model=>{
+   const {geometry,matrixWorld}=model.objects.get(input.id),moved=geometry.clone().applyMatrix4(matrixWorld),count=moved.attributes.position.count
+   const result={position:Array.from(moved.attributes.position.array),index:moved.index?Array.from(moved.index.array):Array.from({length:count},(_,i)=>i)}
+   moved.dispose()
+   return result
+  })
+  if(!c.report(input).watertight)s.failHead('FILLET','Edge rounding needs a closed solid','Run check watertight on the input.',{parts:[input.id]})
+  const {mesh:rounded,...details}=roundEdges(geometryKernel(),mesh,{words,near,amount,chamfer,segments})
+  finishSolid(s,id,rounded,input,{operation:command,input:input.id,[chamfer?'sizeM':'radiusM']:amount,...details},[input])
+ }catch(error){
+  if(error instanceof Diagnostic||!error.details)throw error
+  s.failHead('FILLET',error.message,'Use a smaller value, or select fewer edges with words such as top, vertical, convex or near.',{parts:[input.id],...error.details})
+ }
+}
+export const commands={subtract:boolean,union:boolean,intersect:boolean,fillet:rounding,chamfer:rounding}
