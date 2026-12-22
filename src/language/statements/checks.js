@@ -188,6 +188,29 @@ function thickness(s){
   s.record(minimumM>=minimum-tiny,'thickness '+part.id,{parts:[part.id],partLine:part.line,minimumM:snap(minimumM),typicalM:snap(typicalM),requiredM:minimum,point:point?.map(snap),samples},'The wall is thinnest behind this point. Thicken it there. A face that meets another at a sharp angle also ends in a thin edge.')
  })
 }
+// Faces that hang over empty space at a shallow angle need supports in a 3D printer.
+function overhang(s){
+ const {c}=s,part=s.ref({group:true})
+ s.take('atmost')
+ const limit=s.angle()
+ if(limit<0||limit>=90)s.failHead('CHECK','Invalid overhang angle','Use the angle from the vertical that your printer manages, such as 45deg.')
+ c.defer(s,()=>{
+  const list=part.group?c.visibleMembers(part):[part],floor=Math.min(...list.map(p=>p.bottom))
+  let areaM2=0,steepest=0,point
+  for(const {id} of list){
+   const {corners}=c.contacts.shape(id)
+   for(let i=0;i<corners.length;i+=9){
+    const u=[0,1,2].map(k=>corners[i+3+k]-corners[i+k]),v=[0,1,2].map(k=>corners[i+6+k]-corners[i+k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...n)
+    if(!length||n[1]>=0||Math.max(corners[i+1],corners[i+4],corners[i+7])<floor+tiny)continue
+    const angle=Math.asin(Math.min(1,-n[1]/length))*180/Math.PI
+    if(angle<=limit+.01)continue
+    areaM2+=length/2
+    if(angle>steepest+.01){steepest=angle;point=[0,1,2].map(k=>snap((corners[i+k]+corners[i+3+k]+corners[i+6+k])/3))}
+   }
+  }
+  s.record(areaM2<=1e-6,'overhang '+part.id,{parts:list.map(p=>p.id),partLine:part.line,areaM2,limitDeg:limit,...(point?{steepestDeg:snap(steepest),point}:{})},'Turn the part, add a chamfer below the face, or split the part.')
+ })
+}
 function ground(s){
  const part=s.ref({group:true})
  s.c.defer(s,()=>s.record(Math.abs(part.bottom)<=tiny,'ground '+part.id,{parts:part.group?part.members.map(p=>p.id):[part.id],gap:snap(part.bottom),partLines:[part.line],moveFirstBy:[0,snap(-part.bottom),0]},'Place with floor or translate Y by '+snap(-part.bottom)+' m.'))
@@ -254,7 +277,7 @@ function apart(s){
  })
 }
 const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,faces,deviation:compareShapes,silhouette:compareShapes,
- seam,void:probe,solid:probe,watertight,thickness,ground,inside,touch:contact,clear:contact,gap:contact,apart}
+ seam,void:probe,solid:probe,watertight,thickness,overhang,ground,inside,touch:contact,clear:contact,gap:contact,apart}
 function check(s){
  const t=s.tok(),verb=s.name()
  if(!Object.hasOwn(verbs,verb))s.fail('CHECK','Unknown check '+verb,'Choose '+Object.keys(verbs).join(', ')+'.',s.c.suggest(verb,Object.keys(verbs)),t)

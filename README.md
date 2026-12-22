@@ -57,6 +57,7 @@ vormo build table.vo3 --out=models
 | Characters and soft shapes | `blob`, `sculpt`, `retopo` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
 | Finish | patterns, PNG and JPG images with relief, `decal`, glass, automatic UV unwrapping |
+| Files for making | exact STEP, 3MF, STL, and DXF drawings of a cut |
 | Pictures | a fast preview, and `render --photo` with traced light |
 
 `vormo spec` prints the whole reference in about 11 KB. `vormo spec groups` prints one topic. The [guides](docs) go deeper.

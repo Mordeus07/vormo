@@ -1,4 +1,6 @@
 import {Euler,Matrix4,Quaternion,Vector3} from 'three'
+import {moveSkins} from '../cad/grid.js'
+import {moveSurface,primitiveSurfaces} from '../cad/surfaces.js'
 import {renderMesh} from '../sculpt.js'
 import {snap} from './statement.js'
 
@@ -70,7 +72,10 @@ function moveParts(c,parts,matrix,flip,axis){
  const turn=new Quaternion(),shift=new Vector3(),point=new Vector3()
  if(!flip)matrix.decompose(shift,turn,new Vector3())
  for(const v of parts){
-  const node=c.nodes.get(v.id)
+  const node=c.nodes.get(v.id),exact=c.exact.get(v.id)
+  if(c.grids.has(v.id))c.grids.set(v.id,moveSkins(c.grids.get(v.id),matrix,flip))
+  if(exact)c.exact.set(v.id,exact.map(surface=>moveSurface(surface,matrix)))
+  else if(flip&&node.kind!=='mesh'&&!symmetric.has(node.kind)){const surfaces=primitiveSurfaces(node,v.authored);if(surfaces)c.exact.set(v.id,surfaces.map(surface=>moveSurface(surface,matrix)))}
   c.probes.delete(v.id)
   delete node.ground
   if(node.kind==='mesh'){

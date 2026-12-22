@@ -21,6 +21,11 @@
 - `camera ... lens 85 aperture 4 focus part`, `sky (azimuth,elevation) haze 3` and `environment "file.hdr"`.
 - The GLB describes glass, liquids and varnish with the standard material extensions. The fast preview shows glass as glass.
 
+### Manufacturing
+- `vormo export --to=step,3mf,stl`. STEP files contain exact planes, cylinders, cones, spheres, rings and fillets, and smooth splines for sweeps, tubes and panels.
+- `vormo section --at=y=6mm` draws a cut as DXF and SVG with dimensions and hole diameters.
+- `check overhang part atmost 45deg` finds faces that a 3D printer has to support.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

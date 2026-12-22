@@ -47,7 +47,7 @@ export class Compiler{
   this.errors=makeErrorList();this.scene=empty('Vormo model')
   this.materials=new Map();this.defs=new Map();this.params=new Map();this.checks=[];this.warnings=[]
   // ids maps every generated ID to a part or a group. order lists parts as they were made.
-  this.groups=[];this.boundsOf=boundsOf
+  this.groups=[];this.boundsOf=boundsOf;this.exact=new Map();this.grids=new Map()
   this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
   this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
@@ -234,11 +234,11 @@ export class Compiler{
    summary=this.summarize(model)
    model.dispose()
   })
-  if(summary&&this.triangleBudget&&summary.triangles>this.triangleBudget.value)
+  if(summary&&!this.options.cad&&this.triangleBudget&&summary.triangles>this.triangleBudget.value)
    this.guard(()=>problem(this.triangleBudget.token,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:this.triangleBudget.value,triangles:summary.triangles}))
   if(summary&&this.options.audit!==false)audit(this,summary)
   this.contacts.dispose()
-  const result={scene,summary,checks:this.checks,parts:this.parts,nodes:this.nodes,stage:this.stage,editable:this.editable,warnings:this.warnings}
+  const result={scene,summary,checks:this.checks,parts:this.parts,nodes:this.nodes,stage:this.stage,editable:this.editable,warnings:this.warnings,compiler:this}
   if(!errors.size)return result
   const report=errors.report()
   if(this.warnings.length)report.warnings=this.warnings

@@ -110,7 +110,7 @@ function form(s,command){
  try{
   const result=command==='sweep'?makeSweep(input.points,path.points,{...options,round:input.round,straight:options.straight||path.straight}):command==='patch'?makePatch(input,options):makeLoft(input,options)
   const twoSided=!result.closedVolume
-  const node={kind:'mesh',id,mesh:result.mesh,...(c.materials.get(material)||{}),...(twoSided?{doubleSided:true}:{})}
+  const {source,...mesh}=result.mesh,node={kind:'mesh',id,mesh,...(c.materials.get(material)||{}),...(twoSided?{doubleSided:true}:{})}
   measured=build({...empty(),nodes:[node]})
   const report=topology(measured.objects.get(id)),{ringCount,verticesPerRing}=result.measurements
   const expected=command==='surface'||command==='patch'?2*(ringCount+verticesPerRing-2):2*verticesPerRing
@@ -120,6 +120,7 @@ function form(s,command){
   const v={id,line:s.head.line,kind:command,...c.boundsOf(measured.box(measured.root)),...result.measurements,
    ...(command==='sweep'?{profile:input.id}:{[command==='patch'?'curves':'sections']:input.map(a=>a.id)}),boundaries:Object.keys(result.edges)}
   c.addPart(s,node,v)
+  if(result.closedVolume)c.grids.set(id,result.mesh.source)
   c.meshReports.set(id,report);c.formBoundaries.set(id,{edges:result.edges,adjacent:result.adjacent})
   c.paint(id,{material})
  }catch(error){

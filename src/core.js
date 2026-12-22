@@ -5,7 +5,8 @@ import {animateModel} from './rig.js'
 import {projectUV,unwrap,wrapUV} from './uv.js'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
-export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
+// `cad` is used only while a model is converted to exact surfaces.
+export const detailLevels={cad:{circle:96,sphere:[64,32],torus:[32,96],tube:[96,24,8],box:8,bevel:12},low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const num=(n,a=-1e4,b=1e4)=>Number.isFinite(n)&&n>=a&&n<=b
 const vec=(p,d=3,min)=>Array.isArray(p)&&p.length===d&&p.every(v=>num(v,min))

@@ -39,7 +39,7 @@ export function finishSolid(s,id,mesh,source,fields,inputs){
  let {report,bounds}=audit()
  if(report.degenerateTriangles){
   // Cuts through a corner or along a seam can leave needle triangles. Rebuild the surface without them.
-  const scale=Math.hypot(bounds.width,bounds.height,bounds.depth),clean=removeNeedles(mesh.position,mesh.index,{shortest:scale*1e-6,thinnest:scale*2e-6})
+  const scale=Math.hypot(bounds.width,bounds.height,bounds.depth)*(c.options.cad?.05:1),clean=removeNeedles(mesh.position,mesh.index,{shortest:scale*1e-6,thinnest:scale*2e-6})
   node.mesh=finishNormals(clean.position,clean.index)
   ;({report,bounds}=audit())
  }
@@ -79,8 +79,11 @@ function rounding(s,command){
    return result
   })
   if(!c.report(input).watertight)s.failHead('FILLET','Edge rounding needs a closed solid','Run check watertight on the input.',{parts:[input.id]})
-  const {mesh:rounded,...details}=roundEdges(geometryKernel(),mesh,{words,near,amount,chamfer,segments})
+  // Exact surfaces need a fine arc to be recognized.
+  if(c.options.cad&&!chamfer)segments=Math.max(segments,12)
+  const {mesh:rounded,surfaces,...details}=roundEdges(geometryKernel(),mesh,{words,near,amount,chamfer,segments,fine:Boolean(c.options.cad)})
   finishSolid(s,id,rounded,input,{operation:command,input:input.id,[chamfer?'sizeM':'radiusM']:amount,...details},[input])
+  c.exact.set(id,surfaces)
  }catch(error){
   if(error instanceof Diagnostic||!error.details)throw error
   s.failHead('FILLET',error.message,'Use a smaller value, or select fewer edges with words such as top, vertical, convex or near.',{parts:[input.id],...error.details})

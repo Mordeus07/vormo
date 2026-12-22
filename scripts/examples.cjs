@@ -5,7 +5,7 @@ const pool=require('./pool.cjs')
 const root=path.resolve(__dirname,'..'),out=path.join(root,'dist/examples')
 const quick=process.argv.includes('--quick')
 const posed={popup:['deploy',2.1],reach:['trackEased',1.4],drawer:['pull',1.5],hinge:['openClose',1.3],limb:['flex',1.1],elbow:['flex',1.1],fox:['trot',0]}
-const still=['table','speaker','worklight','enclosure','panel','bust','truck','fender','bottle']
+const still=['table','speaker','worklight','enclosure','panel','bust','truck','fender','bottle','bracket']
 const variants=[['popup','tall','payload=84mm'],['drawer','wide','travel=168mm'],['elbow','thick','girth=1.15']]
 const job=(name,folder='',params=[])=>{
  const [clip,time]=posed[name]||[]

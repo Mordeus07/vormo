@@ -1,4 +1,5 @@
 import {BufferAttribute,BufferGeometry} from 'three'
+import {cone,cylinder,plane,sphere as ballSurface,torus} from './cad/surfaces.js'
 import {removeNeedles} from './cleanup.js'
 import {projectUV} from './uv.js'
 
@@ -89,15 +90,16 @@ export function roundEdges(kernel,mesh,options){
  if(kinds.size<2)return roundOnce(kernel,mesh,options)
  // Where inner and outer edges meet, the outer edge has to follow the finished inner curve.
  const inner=roundOnce(kernel,mesh,{...options,words:[...words,'concave']}),outer=roundOnce(kernel,inner.mesh,{...options,words:[...words,'convex']})
- return {...outer,edges:inner.edges+outer.convexEdges,concaveEdges:inner.concaveEdges,addedM3:inner.addedM3}
+ return {...outer,surfaces:[...inner.surfaces,...outer.surfaces],edges:inner.edges+outer.convexEdges,concaveEdges:inner.concaveEdges,addedM3:inner.addedM3}
 }
-function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
+// `fine` keeps every facet of round holes in place, which the CAD export needs to recognize them.
+function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6,fine=false}){
  const shape=sharpEdges(mesh),{points,faces,around,scale}=shape,chosen=select(shape,words,near)
  need(chosen.length,'No sharp edges match the selection',{sharpEdges:shape.edges.length})
  need(chosen.length<=1200,'Too many edges selected',{edges:chosen.length,limit:1200})
  const at=points.map(()=>[])
  chosen.forEach(edge=>{at[edge.a].push(edge);at[edge.b].push(edge)})
- const allocated=[],keep=solid=>{allocated.push(solid);return solid},slack=amount*2e-4
+ const allocated=[],keep=solid=>{allocated.push(solid);return solid},slack=amount*(fine?2e-5:2e-4),surfaces=[]
  // Follow each wall away from the middle of the edge. The rounding must end before the wall does,
  // and before the rounding of an edge on the far side begins.
  function checkRoom(){
@@ -175,6 +177,7 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
      return add(start,direction,t)
     })
    }
+   edge.tips=tips
    edge.endAt=joined=>vertex=>endAt(vertex,vertex===edge.a?-1:1,joined)
    const tip=setback*setback*Math.sin(angle)/2,area=chamfer?tip:setback*amount-amount*amount*(Math.PI-angle)/2,volume=area*size(sub(points[edge.b],points[edge.a]))
    if(convex)expectedCut+=volume
@@ -202,13 +205,13 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
     if(next===seed)break
     edge=next;from=edge.a===from?edge.b:edge.a
    }
-   const closed=links.has(from),rings=[],path=[],begin=from
+   const closed=links.has(from),rings=[],path=[],run=[],begin=from
    let flipped=false
    if(!closed)rings.push(edge.endAt(false)(from))
    for(;;){
     used.add(edge)
     const to=edge.a===from?edge.b:edge.a,link=links.get(to)
-    path.push({along:unit(sub(points[to],points[from])),points:[points[from],points[to]]})
+    run.push(edge);path.push({along:unit(sub(points[to],points[from])),points:[points[from],points[to]]})
     if(!link){const ring=edge.endAt(false)(to);rings.push(flipped?turned(ring):ring);break}
     // The stored ring follows the profile of link.edge. Bring it into the direction of this run.
     const own=edge!==link.edge&&link.flip?turned(link.ring):link.ring
@@ -223,6 +226,7 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
     const length=size(sub(end,start)),least=Math.min(...here.map((p,i)=>dot(sub(next[i],p),along)))
     need(least>-scale*1e-7,(chamfer?'Size':'Radius')+' is too large for a short or tightly curved edge',{largestM:Math.floor(amount*length/(length-least)*1e7)/1e7,edge:[start,end].map(p=>p.map(x=>Math.round(x*1e6)/1e6)),advice:'Round inner edges before outer ones'})
    }
+   surfaces.push(...runSurfaces(run,path,closed,amount,chamfer))
    ;(seed.convex?cutters:fillers).push(make(rings,chamfer?'chamfer':'fillet',closed))
   }
   if(!chamfer)at.forEach((edges,vertex)=>{
@@ -244,7 +248,7 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
    const square=[dot(a,b),dot(b,c),dot(c,a)].every(x=>Math.abs(x)<1e-5),right=volume>0?[a,b,c]:[b,a,c]
    const sphere=keep(kernel.Manifold.sphere(amount,4*(square?Math.max(2,segments):Math.max(4,segments*2))))
    const ball=square?keep(sphere.transform([...right[0],0,...right[1],0,...right[2],0,...center,1])):keep(sphere.translate(center)),block=keep(kernel.Manifold.hull(hull))
-   cutters.push(keep(block.subtract(ball)))
+   cutters.push(keep(block.subtract(ball)));surfaces.push(ballSurface(center,amount,walls[1],walls[0]))
   })
   let solid=keep(new kernel.Manifold(weldMesh(kernel,mesh)))
   need(solid.status()==='NoError','The part is not a valid solid',{kernelStatus:solid.status()})
@@ -262,12 +266,42 @@ function roundOnce(kernel,mesh,{words,near,amount,chamfer=false,segments=6}){
    (chamfer?'Size':'Radius')+' is too large for the selected edges',{expectedVolumeM3:expectedCut+expectedFill,actualVolumeM3:cut+filled,edges:chosen.length})
   if(large.length<list.length&&large.every(piece=>piece.volume()>0))solid=large.length>1?keep(kernel.Manifold.compose(large)):large[0]
   // Remove slivers left where neighboring tools meet.
-  solid=keep(keep(solid.asOriginal()).simplify(Math.max(slack*2,scale*1e-5)))
+  solid=keep(keep(solid.asOriginal()).simplify(fine?slack*2:Math.max(slack*2,scale*1e-5)))
   const output=solid.getMesh(),position=[]
   for(let i=0;i<output.vertProperties.length;i+=output.numProp)position.push(...output.vertProperties.slice(i,i+3))
-  const clean=removeNeedles(position,Array.from(output.triVerts),{shortest:scale*2e-6,thinnest:scale*2e-5})
-  return {mesh:finishNormals(clean.position,clean.index),edges:chosen.length,convexEdges:cutters.length?chosen.filter(e=>e.convex).length:0,concaveEdges:chosen.filter(e=>!e.convex).length,removedM3:cut,addedM3:filled,volumeM3:solid.volume()}
+  const clean=removeNeedles(position,Array.from(output.triVerts),fine?{shortest:slack*2,thinnest:slack*4}:{shortest:scale*2e-6,thinnest:scale*2e-5})
+  return {surfaces,mesh:finishNormals(clean.position,clean.index),edges:chosen.length,convexEdges:cutters.length?chosen.filter(e=>e.convex).length:0,concaveEdges:chosen.filter(e=>!e.convex).length,removedM3:cut,addedM3:filled,volumeM3:solid.volume()}
  }finally{for(const solid of allocated.reverse())solid.delete()}
+}
+// The exact surface that a rounded or bevelled edge stands for: a cylinder or plane along straight edges,
+// and a ring or cone along the edge of a round hole, whose circle is stored as many short edges.
+function runSurfaces(run,path,closed,amount,chamfer){
+ // A run can turn a corner between straight and round stretches. Look at each stretch by itself.
+ const sharp=path.map(({along},i)=>(i||closed)&&dot(along,path[(i+path.length-1)%path.length].along)<.8?i:-1).filter(i=>i>=0)
+ if(sharp.length&&!(sharp.length===1&&sharp[0]===0&&!closed)){
+  const first=closed?sharp[0]:0,turn=list=>[...list.slice(first),...list.slice(0,first)],edges=turn(run),steps=turn(path),cuts=closed?sharp.map(i=>i-first):[0,...sharp.filter(i=>i>0)]
+  return cuts.flatMap((from,k)=>runSurfaces(edges.slice(from,cuts[k+1]??edges.length),steps.slice(from,cuts[k+1]??steps.length),false,amount,chamfer))
+ }
+ const straight=()=>run.map(({along,inward,tips},i)=>{
+  const at=path[i].points[0]
+  if(chamfer)return plane(add(at,tips[0]),cross(along,sub(tips[1],tips[0])))
+  const middle=unit(add(...inward)),center=middle.map(x=>x*amount/Math.sqrt((1-dot(...inward))/2))
+  return cylinder(add(at,center),along,amount,sub(tips[0],center))
+ })
+ if(run.length<4)return straight()
+ // The two ends of an open arc may lie anywhere on the last facet, so the circle comes from the points between them.
+ const all=[path[0].points[0],...path.map(step=>step.points[1])],p=closed||all.length<6?all:all.slice(1,-1),n=p.length-(closed?1:0),a=p[0],b=p[Math.floor(n/3)],c=p[closed?Math.floor(2*n/3):n-1],u=sub(b,a),v=sub(c,a),w=cross(u,v),ww=dot(w,w)
+ if(ww<1e-30)return straight()
+ const middle=add(a,add(cross(w,u).map(x=>x*dot(v,v)),cross(v,w),dot(u,u)).map(x=>x/(2*ww))),z=unit(w),radius=size(sub(a,middle)),off=radius*1e-4+amount*1e-3
+ if(!p.every(q=>Math.abs(size(sub(q,middle))-radius)<off&&Math.abs(dot(sub(q,middle),z))<off))return straight()
+ const inner=closed||all.length<6?0:1,{inward,tips}=run[inner],half=path[inner].points[0].map((x,k)=>(x+path[inner].points[1][k])/2),out=unit(sub(half,middle)),place=t=>[radius+dot(t,out),dot(t,z)],first=unit(sub(a,middle)) // Angles start at a corner of the edge, where triangles end
+ if(chamfer){
+  const [[r1,h1],[r2,h2]]=tips.map(place)
+  if(Math.abs(h2-h1)<1e-9)return [plane(add(middle,z,h1),z)]
+  return [Math.abs(r2-r1)<1e-9?cylinder(add(middle,z,h1),z,r1,first):cone(add(middle,z,h1),z,r1,(r2-r1)/(h2-h1),first)]
+ }
+ const direction=unit(add(...inward)),[major,height]=place(direction.map(x=>x*amount/Math.sqrt((1-dot(...inward))/2)))
+ return [Math.abs(major)<1e-9?ballSurface(add(middle,z,height),amount,z,first):torus(add(middle,z,height),z,major,amount,first)]
 }
 function weldMesh(kernel,{position,index}){
  const mesh=new kernel.Mesh({numProp:3,vertProperties:Float32Array.from(position),triVerts:Uint32Array.from(index)})

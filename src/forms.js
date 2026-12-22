@@ -69,10 +69,11 @@ function interpolate(a,b,ma,mb,step,t){
 
 // Keep normals continuous along a strip, while splitting the solid caps and wall creases.
 function meshBuilder(){
- const position=[],uv=[],index=[],seams=[]
+ const position=[],uv=[],index=[],seams=[],source={skins:[],caps:[]}
  // breaks and rowBreaks list the columns and rows where the surface has a sharp edge.
  function strip(rings,{closed=false,ring=false,reverse=false,breaks=[],rowBreaks=[]}={}){
   const n=rings[0].length,m=n+Number(closed),rows=rings.length
+  source.skins.push({grid:rings,closed,ring,reverse})
   const u=[0],distanceAlong=[0]
   for(let i=1;i<m;i++)u.push(u.at(-1)+distance(rings[0][i-1],rings[0][i%n]))
   for(let s=1;s<rows;s++)distanceAlong.push(distanceAlong.at(-1)+distance(rings[s][0],rings[s-1][0]))
@@ -104,6 +105,7 @@ function meshBuilder(){
   })
  }
  function cap(ring,shape,reverse){
+  source.caps.push({ring,reverse})
   const first=position.length/3
   const metrics=[0,1].map(axis=>shape.map(p=>p[axis]))
   const lows=metrics.map(values=>Math.min(...values)),highs=metrics.map(values=>Math.max(...values))
@@ -150,7 +152,7 @@ function meshBuilder(){
     vec.fromBufferAttribute(attr,a).add(other.fromBufferAttribute(attr,b)).normalize()
     attr.setXYZ(a,vec.x,vec.y,vec.z);attr.setXYZ(b,vec.x,vec.y,vec.z)
    }
-   return {position,uv,index,normal:Array.from(attr.array)}
+   return {position,uv,index,normal:Array.from(attr.array),source}
   }finally{geometry.dispose()}
  }
  return {strip,cap,build}

@@ -1,0 +1,30 @@
+// Shaft bracket for a workshop: holes, fillets and the fit of the shaft are checked, and it exports to STEP.
+model "Shaft bracket"
+param shaft = 16mm
+param play = .1mm
+param plate = 80mm
+assert plate >= shaft*4
+
+mat body #8d99a6 metal .8 rough .42
+mat steel brushed
+box base (plate,12mm,50mm) body floor
+cylinder tower (shaft/2+7mm,30mm) on base offset (0,-1mm,0)
+cylinder bore (shaft/2+play,80mm) at (0,20mm,0)
+repeat i in 4 {
+ let x = ((i%2)*2-1)*(plate/2-9mm)
+ let z = (floor(i/2)*2-1)*16mm
+ cylinder screw (2.75mm,40mm) at (x,6mm,z)
+ cylinder head (5mm,6mm) at (x,12mm,z)
+}
+union solid_part [base,tower]
+subtract drilled solid_part [bore,screw_*,head_*]
+fillet bracket_soft drilled radius 1.5mm edges top convex
+chamfer bracket bracket_soft size .8mm edges bottom
+cylinder axle (shaft/2,70mm) steel at (0,30mm,0)
+allow floating [axle]
+
+check watertight bracket
+check thickness bracket min 3mm
+check gap axle bracket min .05mm max .15mm
+check void bracket from (0,-1mm,0) to (0,60mm,0) radius shaft/2
+assert bracket.width == plate

@@ -11,6 +11,7 @@ import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
 import {finishGLB} from './surface.js'
+import {cadFormats,exportCad,exportSection,parsePlane} from './cad/index.js'
 import {photo} from './photo/index.js'
 import {rig,looks} from './looks.js'
 import {RigError} from './rig.js'
@@ -25,11 +26,13 @@ function appearance(r,look){
 }
 globalThis.FileReader=class {readAsArrayBuffer(blob){blob.arrayBuffer().then(data=>{this.result=data;this.onloadend?.()})}}
 const angles=['perspective','side','front','top']
-const usage=`vormo check|inspect|topology|build|render source.vo3 [parameter=value] [options]
+const usage=`vormo check|inspect|topology|build|render|export|section source.vo3 [parameter=value] [options]
 vormo spec [topic]   print the language reference, or one topic of it
 vormo mcp            serve the tools to an MCP client over stdio
 
 Options
+ --to=step,3mf,stl     file types for export: STEP for CAD, 3MF and STL for 3D printing
+ --at=z=0              plane for section: a DXF and SVG drawing of the cut, in millimetres
  --out=folder          where build and render write, default beside the source
  --photo               trace light rays for a realistic picture   --samples=n  rays per pixel
  --quality=draft|standard|final   --view=perspective|front|side|top   --flat
@@ -200,14 +203,16 @@ async function cli(){
   return serve()
  }
  if(!verb||[verb,input,...args].includes('--help'))return console.log(usage)
- if(!input||!['check','build','inspect','render','topology'].includes(verb))throw Error(usage)
- let real=false,samples,quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
+ if(!input||!['check','build','inspect','render','topology','export','section'].includes(verb))throw Error(usage)
+ let cutAt='z=0',formats=['step'],real=false,samples,quality='standard',look,flatMode=false,lights=false,vertex,face,clip,time
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,camera,focus,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
   else if(arg.startsWith('--quality='))quality=arg.slice(10)
   else if(arg==='--photo')real=true
+  else if(arg.startsWith('--at='))cutAt=arg.slice(5)
+  else if(arg.startsWith('--to=')){formats=arg.slice(5).split(',');if(formats.some(name=>!cadFormats.includes(name)))throw Error('Choose --to='+cadFormats.join(', '))}
   else if(arg.startsWith('--samples=')){samples=Number(arg.slice(10));if(!Number.isInteger(samples)||samples<1||samples>100000)throw Error('Use --samples with a whole number, such as 200')}
   else if(arg.startsWith('--look='))look=arg.slice(7)
   else if(arg.startsWith('--clip='))clip=arg.slice(7)
@@ -235,6 +240,20 @@ async function cli(){
  const drawn=verb==='render'?drawable(run,mark):{result:run()},r=appearance(drawn.result,look)
  const out=drawn.report?{...drawn.report}:{...r.summary}
  if(verbose){out.results=r.checks;out.presentation=r.stage}
+ if(verb==='section'){
+  const plane=parsePlane(cutAt),{dxf,svg,report}=exportSection(compile(fs.readFileSync(input,'utf8'),set,{audit:false,cad:true,...fileAccess(input,root)}),plane),base=path.join(dest,path.parse(input).name+'.section')
+  fs.mkdirSync(dest,{recursive:true});fs.writeFileSync(base+'.dxf',dxf);fs.writeFileSync(base+'.svg',svg)
+  out.section=report;out.outputs=[base+'.dxf',base+'.svg']
+ }
+ if(verb==='export'){
+  // Exact surfaces are recognized on a finer version of the model.
+  const fine=formats.includes('step')?compile(fs.readFileSync(input,'utf8'),set,{audit:false,cad:true,...fileAccess(input,root)}):null,base=path.join(dest,path.parse(input).name)
+  fs.mkdirSync(dest,{recursive:true});out.outputs=[]
+  for(const format of formats){
+   const {data,report}=exportCad(format==='step'?fine:r,format),file=base+'.'+format
+   fs.writeFileSync(file,data);out.outputs.push(file);out[format]=report
+  }
+ }
  if(verb==='inspect')out.inspection=part?inspection(r,part):[...r.parts.keys()]
  if(verb==='topology')out.topology=readTopology(r,part,vertex,face)
  if(['build','render'].includes(verb)){ 
@@ -265,6 +284,7 @@ async function cli(){
 // Reports about a model go to standard output, also when it has errors. Problems with the command go to standard error.
 if(isMainThread&&require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
 export {decodeJPEG} from './jpeg.js'
+export {exportCad,exportSection,parsePlane} from './cad/index.js'
 export {photo,prepare,traceScene} from './photo/index.js'
 export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

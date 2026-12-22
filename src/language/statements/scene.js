@@ -93,7 +93,7 @@ function detail(s){
  const {c}=s
  if(c.density!==undefined||c.scene.nodes.length)s.failHead('DETAIL','Set model detail once, before shapes','Per-shape detail is allowed after dimensions.')
  const density=s.name()
- if(!Object.hasOwn(detailLevels,density))s.failHead('DETAIL','Unknown detail '+density,'Use low, standard or high.')
+ if(density==='cad'||!Object.hasOwn(detailLevels,density))s.failHead('DETAIL','Unknown detail '+density,'Use low, standard or high.')
  c.density=density
 }
 function budget(s){
