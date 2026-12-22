@@ -1,6 +1,6 @@
 # Rigging, inverse kinematics and animation curves
 
-Open **Playback.html** to play or scrub four exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+Open **Playback.html** to play or scrub five exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
 
 ## Build and verify
 
@@ -64,7 +64,7 @@ clip pull on mechanism duration 2 {
 check distance pull carriage at .5 equals travel/2 within .01mm
 ~~~
 
-A clip can mix distances for slides and angles for rotating joints. A distance check measures the authored joint offset at the requested time. Rail engagement, physical clearance and collision need their own checks.
+A clip can mix distances for slides and angles for rotating joints. A distance check measures the authored joint offset at the requested time. Use [check clearance](Clearance.md) for rail gaps and collisions.
 
 ## Reach for a moving target
 
@@ -133,5 +133,5 @@ target grip at .75 point (140mm,233mm,0) ease inOut
 
 An eased IK segment keeps its straight spatial path. N3 subdivides the clip where the exported interpolation would drift too far from the authored target, taking timing and joint rotation into account. The marker travels on the same sampled schedule. For directly keyed joints, the baked sampling targets .02 degrees of angular error or .02 mm of displacement error before GLB quantization. In the offline viewer, switch the inspection arm between **Linear** and **Eased** to compare the same path at the same playhead time.
 
-Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Review rendered poses for collisions and deformation quality.
+Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Use [check clearance](Clearance.md) to find collisions during a clip. Review rendered poses for deformation quality.
 

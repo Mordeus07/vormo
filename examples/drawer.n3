@@ -79,3 +79,5 @@ check angle pull latch at .15 equals 17.5 within .001
 check angle pull latch at 1.5 equals 35 within .001
 check angle pull latch at 3 equals 0 within .001
 
+check clearance pull [tray,trayBack,trayLeft,trayRight,lining] [guide_*,frame_*,bottom,top] min 2mm
+check clearance pull [faceplate] [guide_*,frame_*,bottom,top] min .9mm

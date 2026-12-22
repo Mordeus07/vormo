@@ -1,4 +1,6 @@
-# N3 0.10
+# N3 0.11
+
+See [Clearance.md](Clearance.md) for collision and clearance checks across an animation clip.
 
 See [Animation.md](Animation.md) for joint rigs, sliding joints, inverse kinematics, eased keys, skin weights and offline GLB playback.
 
@@ -24,6 +26,8 @@ node n3.cjs inspect speaker.n3 --part=bass_bolt_2
 node n3.cjs build speaker.n3 width=36cm height=62cm screws=12 --out=larger
 node n3.cjs render speaker.n3 --look=neon --out=neon
 node n3.cjs build table.n3 width=2m depth=90cm --out=wide
+node n3.cjs build popup.n3 --clip=deploy --time=2.1
+node n3.cjs check popup.n3 closeAt=3.2
 node n3.cjs build reach.n3 --clip=trackEased --time=1.4
 node n3.cjs build drawer.n3 --clip=pull --time=1.5
 node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
@@ -32,6 +36,8 @@ node n3.cjs spec
 node test.cjs
 node test-motion.cjs
 node verify-motion.cjs
+node test-clearance.cjs
+node verify-clearance.cjs
 ~~~
 
 Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. The earlier Nexus viewer can open compatible .nexus.json files. Scenes using the new per-part detail or cap fields are best opened as GLB in a compatible viewer. Browser edits do not propagate back to source.
@@ -97,6 +103,8 @@ Use **assert** with ==, !=, <, >, <= or >=. The equality tolerance is 0.00001, e
 | check touch a b | Bounds meet without a gap or penetration beyond tolerance |
 | check clear a b | No positive-volume overlap beyond tolerance. Touching is allowed |
 | check inside a b | First bounds fit entirely within the second |
+
+For parts that move, `check clearance clip [a] [b] min 2mm` measures the triangles through a whole clip. See [Clearance.md](Clearance.md).
 
 These are axis-aligned bounding-box checks. Contact at an edge or corner qualifies. Curved, hollow or rotated objects can have touching or overlapping bounds without any surface contact. The checks do not solve arbitrary constraints, simulate physics or prove mechanical fit.
 

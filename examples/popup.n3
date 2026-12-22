@@ -1,0 +1,92 @@
+model "Beacon pop-up scanner"
+param payload = 58mm
+param closeAt = 4
+look studio
+camera (31,21)
+ground #46525c
+shadows soft
+ambient .5
+light key #ffe8cd from (-4,5,5) power 3.2 size .55
+light rim #b4d3ff from (4,3,-4) power 3.7 size .4
+
+mat shell matte #2c4448 rough .46 metal .18
+mat liner matte #17252b rough .66
+mat lidPaint matte #d9693c rough .39
+mat steel matte #9fb0b6 rough .31 metal .68
+mat white matte #dfe3de rough .42
+mat lens matte #56dccb rough .3 glow .55
+mat brass matte #d2a254 rough .4 metal .3
+
+// The walls grow with the scanner so that it always stows below the lid.
+let deck = 34mm
+let rimTop = deck+payload+6mm
+let travel = payload+10mm
+let wall = rimTop-8mm
+
+box floorPlate (196mm,8mm,150mm) shell at (0,4mm,0) bevel 3mm
+box front (196mm,wall,9mm) shell at (0,8mm+wall/2,70.5mm) bevel 3mm
+box rear (196mm,wall,9mm) shell at (0,8mm+wall/2,-70.5mm) bevel 3mm
+repeat side in 2 {
+ let sign = side*2-1
+ box cheek (9mm,wall,132mm) shell at (sign*93.5mm,8mm+wall/2,0) bevel 3mm
+ box rail (5mm,wall-10mm,16mm) steel at (sign*86.5mm,8mm+wall/2,0) bevel 1.2mm
+}
+box stripe (120mm,4mm,2mm) lidPaint at (0,24mm,75.5mm) bevel .8mm
+box status (12mm,4mm,2mm) lens at (76mm,24mm,75.5mm) bevel .8mm
+
+box platform (160mm,7mm,112mm) steel at (0,deck-3.5mm,0) bevel 2mm
+box mast (56mm,12mm,56mm) liner on platform bevel 4mm
+cylinder turret (24mm,payload-24mm) white on mast
+cylinder band (24.6mm,5mm) lidPaint at (0,deck+17mm,0)
+cylinder cap (19mm,12mm) liner on turret
+cylinder eye (9mm,5mm) lens at (0,deck+payload/2+2mm,24mm) turn (90,0,0)
+repeat i in 2 {
+ box battery (34mm,14mm,60mm) brass at ((i*2-1)*56mm,deck+7mm,0) bevel 4mm
+}
+
+box lid (196mm,10mm,152mm) lidPaint at (0,rimTop+6mm,1mm) bevel 4mm
+box lidInset (150mm,2mm,104mm) shell at (0,rimTop+11.5mm,1mm) bevel .8mm
+box handle (48mm,6mm,8mm) steel at (0,rimTop+6mm,80mm) bevel 2.4mm
+cylinder hingePin (4mm,150mm) steel at (0,rimTop+6mm,-82mm) turn (0,0,90)
+
+rig scannerRig {
+ joint hinge at (0,rimTop+6mm,-82mm) axis (-1,0,0) limits (0,115)
+ slide lift at (0,deck,0) axis (0,1,0) limits (0,travel)
+ joint spin parent lift at (0,deck,0) axis (0,1,0) limits (-180,180)
+}
+attach lid to scannerRig.hinge
+attach lidInset to scannerRig.hinge
+attach handle to scannerRig.hinge
+attach platform to scannerRig.lift
+attach battery_0 to scannerRig.lift
+attach battery_1 to scannerRig.lift
+attach mast to scannerRig.lift
+attach turret to scannerRig.spin
+attach band to scannerRig.spin
+attach cap to scannerRig.spin
+attach eye to scannerRig.spin
+
+// The lid and the scanner share the opening. closeAt decides whether they meet on the way down.
+clip deploy on scannerRig duration 5 {
+ key hinge at 0 angle 0
+ key hinge at 1 angle 108 ease inOut
+ key hinge at closeAt angle 108
+ key hinge at closeAt+.9 angle 0 ease inOut
+ key lift at 0 distance 0
+ key lift at .5 distance 0
+ key lift at 1.5 distance travel ease inOut
+ key lift at 3.4 distance travel
+ key lift at 4.4 distance 0 ease inOut
+ key spin at 0 angle 0
+ key spin at 1.7 angle 0
+ key spin at 2.1 angle 60 ease inOut
+ key spin at 2.9 angle -60 ease inOut
+ key spin at 3.3 angle 0 ease inOut
+}
+check clearance deploy [cap,turret,band,eye,mast,battery_*] [lid,lidInset] min 3mm
+check clearance deploy [platform,battery_*] [front,rear,cheek_*,rail_*] min 3mm
+check clearance deploy [lid,lidInset,handle] [front,rear,cheek_*,rail_*] min .5mm
+check clearance deploy [eye] [battery_*,front] min 2mm from 1.7 to 3.3
+check distance deploy lift at 2 equals travel within .01mm
+check angle deploy spin at 2.5 equals 0 within .001
+assert eye.bottom+travel > rimTop

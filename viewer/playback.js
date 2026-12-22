@@ -6,6 +6,7 @@ const byId=id=>document.getElementById(id)
 const take=byId('take')
 const viewport=byId('viewport'),status=byId('status'),timeline=byId('timeline'),time=byId('time'),play=byId('play')
 const specs={
+ popup:{title:'Beacon pop-up scanner',fit:.43,targetY:.128,camera:[.66,.5,1.15],openAt:2.1},
  reach:{title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4,clip:'trackEased'},
  drawer:{title:'Cobalt instrument drawer',fit:.378,targetY:.058,camera:[.65,.72,1.26],openAt:1.5},
  hinge:{title:'Field instrument enclosure',fit:.289,targetY:.084,camera:[.7,.55,1.2],openAt:1.3},

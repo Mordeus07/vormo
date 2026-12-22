@@ -11,6 +11,8 @@ N3 is an AI-oriented language for authoring, checking and rendering 3D assets. E
 | 5 — N3 0.8 | Drawers, sliding doors and telescoping mechanisms | Linear joint tracks | Play the same drawer clip with 145 mm and 168 mm of travel. Check the nested latch, end stops and stationary housing in the exported animations. |
 | 6 — N3 0.9 | Arms and other planar mechanisms that follow a target | Two-joint inverse kinematics | Author a moving target, bake the solved motion and measure the tool-tip error in the exported GLB. |
 | 7 — N3 0.10 | Mechanisms and characters with controlled timing | Animation curve easing | Export linear and eased clips for the same IK target path. Measure acceleration, deceleration and tracking error from GLB playback. |
+| 8 — N3 0.11 | Mechanisms whose moving parts share space | Clearance and collision checks across a clip | Prove the gaps of a pop-up scanner at two sizes for the whole clip, reject a lid that closes too early, and compare the reported gaps with an independent measurement of the exported GLBs. |
+| 9 — next | Characters that bend cleanly | Corrective deformation | Correct the inner elbow of the character arm at full flex. Keep the rest shape, export the correction in the GLB and measure the improvement in an independent player. |
 
 ## Boolean solids
 
@@ -26,7 +28,7 @@ N3 0.6 introduces explicit closed triangle and quad cages, stable IDs within eac
 
 ## Rigging, skinning and animation
 
-N3 0.7 adds single-axis joint hierarchies, rigid attachments, normalized skin weights, linear keyframe clips and posed renders. The enclosure and character arm play in an independent GLB importer. N3 0.8 adds linear joint tracks with travel limits and distance checks. The same clip can rotate one joint and slide another. The drawer is rebuilt at two travel lengths and both exports are sampled in a separate runtime. N3 0.9 solves planar two-joint reaches, bakes joint rotation tracks and exports an optional animated target marker. N3 0.10 adds easing for rotation, sliding distance and IK target keys. An independent runtime checks the timing and tool-tip tracking for both versions of the reach. Next are corrective deformation and collision and clearance checks across a clip.
+N3 0.7 adds single-axis joint hierarchies, rigid attachments, normalized skin weights, linear keyframe clips and posed renders. The enclosure and character arm play in an independent GLB importer. N3 0.8 adds linear joint tracks with travel limits and distance checks. The same clip can rotate one joint and slide another. The drawer is rebuilt at two travel lengths and both exports are sampled in a separate runtime. N3 0.9 solves planar two-joint reaches, bakes joint rotation tracks and exports an optional animated target marker. N3 0.10 adds easing for rotation, sliding distance and IK target keys. An independent runtime checks the timing and tool-tip tracking for both versions of the reach. N3 0.11 adds clearance checks for rigid, skinned and marker parts. They cover the time between keys and samples. Corrective deformation is next. Self-contact within one skinned part and clips that play at the same time are not checked yet.
 
 ## Agent workflow across milestones
 

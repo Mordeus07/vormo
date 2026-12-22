@@ -50,3 +50,4 @@ check angle flex elbow at 1.1 equals 100 within .001
 check angle flex shoulder at 1.1 equals -14 within .001
 check angle flex elbow at 2.2 equals 0 within .001
 
+check clearance flex [arm] [mount] min 25mm
