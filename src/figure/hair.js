@@ -47,8 +47,8 @@ export function growHair({roots,style,length=1,curl=0,count,segments,surface,sca
    if(style.tie&&!tied){const to=add(style.tie,p,-1),far=Math.hypot(...to);if(far<Math.max(1.2,step*1.05)){tied=true;d=unit([(own-.5)*.7,-.15,-1])}else d=unit(add(d,unit(to),1.6))}
    else d=unit(add(d,[0,-1,0],weight*(style.flow?1.25:.3)))
    p=add(p,d,step)
-   const {distance,slope}=surface(p),room=(style.lift*(.35+.95*own)*ease(0,Math.min(.25,1.5/total),t)+below(p))*(tied?.6:1)
-   if(distance<room){p=add(p,slope,room-distance);const into=dot(d,slope);if(into<0)d=unit(add(d,slope,-into))}
+   const at=surface(p),{distance}=at,room=(style.lift*(.35+.95*own)*ease(0,Math.min(.25,1.5/total),t)+below(p))*(tied?.6:1)
+   if(distance<room){const {slope}=at;p=add(p,slope,room-distance);const into=dot(d,slope);if(into<0)d=unit(add(d,slope,-into))}
    if(longest>9)p=aside(p)
    if(style.level!==undefined&&p[1]<style.level-own*1.5){for(;i<=segments;i++)points.push(p.slice());break}
    points.push(p.slice())
@@ -68,8 +68,10 @@ export function growHair({roots,style,length=1,curl=0,count,segments,surface,sca
    if(wave){const d=unit(add(points[i],points[i-1],-1)),a=unit(cross(d,[.3,1,.2])),b=cross(d,a),turns=t*total/(1.6+wave*2.2)*guide.turn*2*Math.PI+phase,size=wave*1.15*ease(0,.3,t);points[i]=add(add(points[i],a,Math.cos(turns)*size),b,Math.sin(turns)*size)}
    points[i]=add(points[i],[wild*.12*t*Math.min(4,total)*.3,0,frizz*.12*t*Math.min(4,total)*.3])
    if(longest>9)points[i]=aside(points[i])
-   for(let tries=0;tries<8;tries++){const {distance,slope}=surface(points[i]),room=below(points[i])*.8+.05;if(distance>=room-.01)break;points[i]=add(points[i],slope,room-distance)}
+   for(let tries=0;tries<8;tries++){const at=surface(points[i]),room=below(points[i])*.8+.05;if(at.distance>=room-.01)break;points[i]=add(points[i],at.slope,room-at.distance)}
   }
+  // Leave out hairs that an ear bent away from the head, and those that would cross the throat.
+  if(longest>9&&!wave&&!style.tie&&points.some(q=>q[1]>-7&&surface(q).distance>3||q[1]<-9&&q[2]>-.5&&Math.abs(q[0])<3.8))continue
   strands.push({points,normal:n,shade:own,width:style.width*(.75+.6*random())})
  }
  return strands

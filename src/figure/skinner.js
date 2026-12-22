@@ -13,7 +13,7 @@ export function makeSkinner(kernel,{shapes,joints,toWorld,widthOf,cell=2.2,step=
  const trim=(solid,p,n)=>keep(solid.trimByPlane(n,dot(p,n))),thinner=(solid,tolerance)=>keep(solid.simplify(tolerance))
  // Smooth normals come from the exact surface. Cut faces are flat and keep their own vertices.
  function finish(solid,on=field,pick){
-  const {v,f}=arrays(solid),grad=new Map(),empty=()=>({position:[],normal:[],index:[],rest:[]}),out=empty(),names=new Map(),apart=pick?empty():null,other=new Map(),close=step*30
+  const {v,f}=arrays(solid),grad=new Map(),empty=()=>({position:[],normal:[],index:[],rest:[]}),out=empty(),names=new Map(),apart=pick?empty():null,other=new Map(),close=on.close??step*30
   const smooth=i=>{if(!grad.has(i))grad.set(i,Math.abs(on.distance(...v[i]))<close?on.slope(v[i]):null);return grad.get(i)}
   for(const t of f){
    const [a,b,c]=t.map(i=>v[i]),n=unit(cross(add(b,a,-1),add(c,a,-1))),own=t.every(i=>smooth(i)&&dot(smooth(i),n)>.35),target=!own&&pick?.([a,b,c].reduce((s,p)=>add(s,p,1/3),[0,0,0]))?[apart,other]:[out,names]

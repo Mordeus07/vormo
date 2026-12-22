@@ -1,0 +1,16 @@
+// Juice runs into a glass. The clip keeps its volume, and every drop stays inside.
+model "Pour"
+param amount = 220ml
+look studio
+camera (24,10) lens 85
+mat glass glass #eef6f4
+mat juice water #e0701c depth 3cm
+mat board oak
+box tray (24cm,2cm,16cm) board round 4mm floor
+group service on tray {
+ cylinder outer (4cm,12cm) glass
+ cylinder inner (3.7cm,12cm) at (0,8mm,0)
+ subtract cup outer [inner]
+}
+liquid stream pour amount at (1cm,27cm,0) radius 6mm speed (-.12,-1,0) seconds 1.7 over service points 7000 clip serve duration 2.4 mat juice
+check watertight service_cup

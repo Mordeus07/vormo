@@ -78,6 +78,6 @@ ground none
 camera from (-120m,46m,150m) to (30m,12m,-20m) lens 35
 ~~~
 
-`camera from ... to ...` stands inside the scene. `air` is the distance at which mist hides most of the view. `ground none` removes the studio floor. These three apply to `render --photo`.
+`camera from ... to ...` stands inside the scene. `air` is the distance at which mist hides most of the view. `ground none` removes the studio floor. The mist and the missing floor need `render --photo`. The fast preview shows the same part of the scene without perspective.
 
 The GLB uses the extension EXT_mesh_gpu_instancing for copies. three.js, Babylon.js and Godot read it. A program without it shows each source once. `vormo build --lod` also writes `name.lod1.glb` and `name.lod2.glb` with fewer triangles for distant views.

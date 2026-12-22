@@ -44,17 +44,27 @@ export function makeField(shapes,cell=1.6,step=2e-3){
  function distance(x,y,z){
   const i=Math.floor(x/cell),j=Math.floor(y/cell),k=Math.floor(z/cell),key=(i+512)*1048576+(j+512)*1024+k+512
   let some=blocks.get(key)
-  if(!some){
-   const cx=(i+.5)*cell,cy=(j+.5)*cell,cz=(k+.5)*cell,d=sum(list,cx,cy,cz)
-   some=list.filter(s=>{const low=hypot(cx-s.center[0],cy-s.center[1],cz-s.center[2])-s.reach-half;return s.carve?low<=s.k-d+half:low<=d+half+s.k})
-   blocks.set(key,some)
-  }
+  if(!some){some=block(i,j,k);blocks.set(key,some)}
   return sum(some,x,y,z)
+ }
+ function block(i,j,k){
+  const cx=(i+.5)*cell,cy=(j+.5)*cell,cz=(k+.5)*cell,d=sum(list,cx,cy,cz),some=list.filter(s=>{const low=hypot(cx-s.center[0],cy-s.center[1],cz-s.center[2])-s.reach-half;return s.carve?low<=s.k-d+half:low<=d+half+s.k})
+  // Blocks that the surface surely does not cross need no more than one value.
+  some.away=Math.abs(d)>half*1.6+.5?d:0
+  return some
+ }
+ // Enough to find the surface: exact near it, and only the right sign elsewhere.
+ function rough(x,y,z){
+  const i=Math.floor(x/cell),j=Math.floor(y/cell),k=Math.floor(z/cell),key=(i+512)*1048576+(j+512)*1024+k+512
+  let some=blocks.get(key)
+  if(!some){some=block(i,j,k);blocks.set(key,some)}
+  return some.away||sum(some,x,y,z)
  }
  const e=step
  function slope(p){
-  const [x,y,z]=p,g=[distance(x+e,y,z)-distance(x-e,y,z),distance(x,y+e,z)-distance(x,y-e,z),distance(x,y,z+e)-distance(x,y,z-e)],n=hypot(...g)
-  return n?[g[0]/n,g[1]/n,g[2]/n]:[0,1,0]
+  // Four samples at the corners of a tetrahedron give the direction with less work than six along the axes.
+  const [x,y,z]=p,a=distance(x+e,y-e,z-e),b=distance(x-e,y-e,z+e),c=distance(x-e,y+e,z-e),d=distance(x+e,y+e,z+e),gx=a-b-c+d,gy=c+d-a-b,gz=b+d-a-c,n=hypot(gx,gy,gz)
+  return n?[gx/n,gy/n,gz/n]:[0,1,0]
  }
  // Share of each bone at a point, from how close the shapes of that bone are.
  function influence(x,y,z,width){
@@ -68,7 +78,7 @@ export function makeField(shapes,cell=1.6,step=2e-3){
   }
   return near
  }
- return {distance,slope,influence,list}
+ return {distance,slope,influence,list,rough}
 }
 // Only the shapes that can touch a box, for a faster field there.
 export const shapesNear=(shapes,lo,hi,margin)=>shapes.filter(shape=>{
@@ -77,7 +87,7 @@ export const shapesNear=(shapes,lo,hi,margin)=>shapes.filter(shape=>{
 })
 // Triangles of the surface inside a box. Walls close the mesh where the box cuts the body.
 export function meshField(kernel,field,lo,hi,edge){
- const solid=kernel.Manifold.levelSet(p=>-field.distance(p[0],p[1],p[2]),{min:lo,max:hi},edge,0)
+ const solid=kernel.Manifold.levelSet(field.rough?p=>-field.rough(p[0],p[1],p[2]):p=>-field.distance(p[0],p[1],p[2]),{min:lo,max:hi},edge,0)
  if(solid.isEmpty())throw Error('Empty body region')
  return solid
 }

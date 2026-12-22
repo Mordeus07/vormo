@@ -20,13 +20,32 @@ check feet hello within 3mm
 | `age` | 2 to 95. Children get a larger head and a narrow, straight body, older people deeper folds. |
 | `head`, `eyes` | Size, 1 is lifelike. `head 1.6 eyes 1.3` gives a cartoon character. |
 | `jaw`, `nose`, `lips`, `cheeks` | 0 to 1, usually .5 |
-| `skin`, `hair`, `iris`, `lipstick`, `shirt`, `trousers`, `shoes` | Colors. `beard 0..1` darkens the chin. |
+| `skin`, `hair`, `iris`, `lipstick`, `shirt`, `trousers`, `shoes` | Colors. `beard 0..1` darkens the chin, and from .3 on grows hair on it. `nails` paints the nails. |
 | `sleeves`, `legs` | Length of the clothes: `sleeves .45` ends above the elbow, `legs .4` gives shorts |
 | `haircut`, `length`, `curl`, `skirt`, `skirt_color` | See [hair, fur and cloth](Soft.md) |
 | `barefoot`, `detail low` or `standard` or `high` | |
 | `at (x,y,z)`, `facing 30` | Where the figure stands and which way it looks. Without them it stands at the origin and looks to +Z. |
 
 `animal rex dog height 60cm` builds a dog, wolf, fox, cat, horse, cow or deer. The height is that of the shoulder. Colors: `color`, `under`, `spots`, `stripes`, `mask`, `sock`, `mane` and `eye`, each with a color or `none`.
+
+### Lifelike people
+
+`detail standard`, which is the default, adds what a close picture needs:
+
+- Skin with pores, uneven color, moles, folds and moist lips, as color, relief and gloss pictures of 1024 pixels. `detail high` uses 2048.
+- Wrinkles on the forehead, around the eyes, beside the mouth and on the neck. They follow `age` and start at about 35.
+- Eyebrows, lashes and beard from single hairs that move with the face, a pink inner corner of the eye, and nails.
+- Folds in the shirt and the trousers.
+
+`detail low` leaves all of this out. Choose it for games, crowds and small figures. It also compiles in a third of the time.
+
+~~~powershell
+vormo render family.vo3 --photo --clip=chat --time=1.7
+~~~
+
+`render --photo` lets light travel below the skin. A camera such as `camera from (12cm,1.62m,1.62m) to (12cm,1.52m,0) lens 70 aperture 5.6 focus nina_head` makes a portrait. See [family.vo3](../examples/family.vo3).
+
+These people look like good characters from an animated film or a game. At a close look they are not photographs of real people.
 
 ## Acting
 
@@ -43,7 +62,7 @@ check feet hello within 3mm
 | `say "Hello" from .5 pace 1` | Mouth shapes from the letters, Latin or Cyrillic |
 | `face smile .8 from 0 to 2` | smile, frown, pucker, wide, press, brow_up, brow_down, blink_left, blink_right |
 
-The figure also breathes and blinks. `stare` stops the blinking.
+The figure also breathes, blinks, glances around and, while it stands, shifts its weight. `idle` alone gives a clip of someone standing. `stare` keeps the eyes still and open.
 
 The feet are planned first and the legs follow by inverse kinematics. `check feet CLIP within 3mm` measures, from the finished pose, how far a standing foot slides, also between keys.
 

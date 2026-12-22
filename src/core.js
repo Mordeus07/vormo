@@ -22,7 +22,7 @@ export function validate(s){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided','uv','copies'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap','mesh','doubleSided','uv','copies','hidden','volume'].includes(key),'unknown field '+key)
  if('copies'in n)ok(obj(n.copies)&&Number.isInteger(n.copies.count)&&n.copies.count>0&&typeof n.copies.data==='string'&&n.kind!=='group'&&n.parent===undefined,'copies need a count and their placements')
  if('uv'in n)ok(obj(n.uv)&&(num(n.uv.tile,1e-5)||n.uv.fit===true||num(n.uv.atlas,0,64)),'uv needs tile, fit or atlas')
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
@@ -166,6 +166,8 @@ function copied(n,geometry,material,shapes){
  for(let i=0;i<count;i++)mesh.setMatrixAt(i,matrix.compose(p.fromArray(values,10*i),q.fromArray(values,10*i+3),k.fromArray(values,10*i+7)))
  return mesh
 }
+// Leave only what is seen, before a picture is drawn.
+export function dropHidden(root){const gone=[];root.traverse(o=>{if(!o.visible)gone.push(o)});for(const o of gone)o.removeFromParent()}
 export function build(s){
  validate(s)
  let root=new T.Group(),objects=new Map(),mats=new Map(),shapes=new Map(),count=0,drawn=0
@@ -184,7 +186,7 @@ export function build(s){
  }
  let g=shapes.get(k)
  const triangles=(g.index||g.attributes.position).count/3
- count+=triangles;drawn+=triangles*(n.copies?.count||1)
+ count+=triangles;if(!n.hidden)drawn+=triangles*(n.copies?.count||1)
  check(count<=1500000,'Too many triangles')
  o=n.copies?copied(n,g,mats.get(key),shapes):new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
@@ -196,6 +198,9 @@ export function build(s){
  if(n.rot)o.rotation.set(...n.rot.map(T.MathUtils.degToRad))
  if(n.scale)o.scale.fromArray(n.scale)
  }
+ // Frames of a simulated clip exist from the start, but only one of them has a size at a time.
+ if(n.hidden){o.scale.setScalar(0);o.visible=false}
+ if(n.volume)o.userData.vormoVolume=n.volume
  objects.set(n.id,o)
  }
  for(let n of s.nodes)(n.parent?objects.get(n.parent):root).add(objects.get(n.id))
@@ -204,6 +209,7 @@ export function build(s){
  function box(o){
  if(bounds.has(o))return bounds.get(o)
  let a=new T.Box3()
+ if(!o.visible)return a
  if(o.isInstancedMesh){
  o.geometry.computeBoundingBox()
  const v=new T.Vector3(),matrix=new T.Matrix4(),{min,max}=o.geometry.boundingBox

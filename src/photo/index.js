@@ -1,13 +1,14 @@
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
 import os from 'node:os'
 import * as T from 'three'
-import {build} from '../core.js'
+import {build,dropHidden} from '../core.js'
 import {animateModel,ensureRig} from '../rig.js'
 import {hasMaps,materialMaps} from '../maps.js'
 import {physical} from '../looks.js'
 import {png} from '../pixels.js'
 import {film} from '../studio.js'
 import {texture} from '../surface.js'
+import {readVolume} from '../volume.js'
 import {topology} from '../topology.js'
 import {buildTree} from './bvh.js'
 import {denoise} from './denoise.js'
@@ -72,6 +73,7 @@ export function prepare(result,{angle='perspective',width,height,samples,camera,
    ensureRig(scene.motion?.clips.length,'This scene has no clips')
    runtime=animateModel(model,scene.motion);runtime.pose(pose.clip,pose.time);runtime.bakeSkinned()
   }
+  dropHidden(model.root)
   const box=new T.Box3().setFromObject(model.root,true),middle=box.getCenter(vec()),unit=2/Math.max(1e-9,box.getSize(vec()).length())
   const meshes=[],images=[],known=new Map(),materials=[],names=[]
   const addImage=pixels=>{
@@ -82,7 +84,7 @@ export function prepare(result,{angle='perspective',width,height,samples,camera,
    return known.get(pixels)
   }
   // Meshes with copies are stored once, after the others.
-  model.root.traverse(object=>{if(object.isMesh)meshes.push(object)})
+  const clouds=[];model.root.traverse(object=>{if(object.isMesh&&!object.userData.vormoVolume)meshes.push(object);else if(object.userData.vormoVolume&&!object.userData.vormoVolume.skip)clouds.push(object)})
   meshes.sort((a,b)=>Boolean(a.isInstancedMesh)-Boolean(b.isInstancedMesh))
   let count=0
   for(const {geometry} of meshes)count+=(geometry.index||geometry.attributes.position).count/3
@@ -108,6 +110,10 @@ export function prepare(result,{angle='perspective',width,height,samples,camera,
   const tree=forest(tri,parts),sorted=(Type,source,size)=>{const out=shared(Type,new Type(source.length));tree.order.forEach((from,to)=>{for(let k=0;k<size;k++)out[size*to+k]=source[size*from+k]});return out}
   const data={copies:placeCopies(parts,tree.roots,middle,unit),tri:sorted(Float32Array,tri,9),nor:sorted(Float32Array,nor,9),uv:sorted(Float32Array,uv,6),mat:sorted(Uint16Array,mat,1),bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),
    materials,textures:images,table:reflectionTable(),width,height,samples,limit,maxDepth,salt}
+  data.volumes=clouds.map(object=>{
+   const volume=readVolume(object.userData.vormoVolume,middle.toArray(),unit),box=new T.Box3().setFromObject(object)
+   return {...volume,name:object.name,corners:[box.min,box.max].map(p=>p.clone().sub(middle).multiplyScalar(unit).toArray()),density:shared(Float32Array,volume.density),heat:volume.heat&&volume.glow?shared(Float32Array,volume.heat):null}
+  })
   data.air=stage.sky?.air?stage.sky.air*unit:0
   Object.assign(data,lighting(stage,(box.min.y-middle.y)*unit,scene))
   data.emitters=findEmitters(data)
@@ -148,6 +154,8 @@ function placeCopies(parts,roots,middle,unit){
  return {bounds:shared(Float32Array,tree.bounds),links:shared(Int32Array,tree.links),roots:sorted(Int32Array,own,1),matrices:sorted(Float32Array,matrices,12),inverse:sorted(Float32Array,inverse,12),alone:parts[0].from}
 }
 function findEmitters({tri,mat,materials,copies}){
+ // A scene of smoke alone has no triangles.
+ if(!materials.length)return null
  const list=[],sums=[0]
  for(let t=0;t<(copies?copies.alone:mat.length);t++){
   const {glow,color}=materials[mat[t]]
@@ -195,15 +203,16 @@ function lighting(stage,floorY,scene){
  return {lights,env,backdrop,floor:stage.floor===false?null:{y:floorY-1e-4,x:0,z:0,inner:2.2,outer:7,material}}
 }
 // Place a camera so that the wanted triangles fill the frame.
-function aim(stage,angle,{tri,mat,width,height,copies},names,focus,{middle,unit,floor}){
+function aim(stage,angle,{tri,mat,width,height,copies,volumes},names,focus,{middle,unit,floor}){
  const views={front:[0,0,1],side:[1,0,0],top:[0,1,0]},eye=stage.eye&&!views[angle]&&!focus?stage.eye.map(p=>vec(...p).sub(middle).multiplyScalar(unit)):null
  const back=eye?eye[0].clone().sub(eye[1]).normalize():vec(...(views[angle]||direction(...stage.camera))).normalize()
  const right=(Math.abs(back.y)>.99999?vec(1,0,0):vec().crossVectors(vec(0,1,0),back)).normalize(),up=vec().crossVectors(back,right)
  const lens=stage.lens||85,halfWidth=18/lens,halfHeight=halfWidth*height/width,mx=halfWidth*.78,my=halfHeight*.8
  const wanted=focus?new Set(focus.map(id=>names.indexOf(id))):null,points=[]
- const alone=copies?copies.alone:mat.length,step=Math.max(1,Math.floor(alone/200000))
+ const alone=copies?copies.alone:tri.length>=9?mat.length:0,step=Math.max(1,Math.floor(alone/200000))
  if(copies&&!wanted)for(let i=0;i<copies.links.length;i+=2)if(copies.links[i+1])for(let k=0;k<8;k++){const b=copies.bounds,p=vec(b[3*i+(k&1?0:3)],b[3*i+(k&2?1:4)],b[3*i+(k&4?2:5)]);points.push([p.dot(right),p.dot(up),p.dot(back)])}
  for(let t=0;t<alone;t+=step)if(!wanted||wanted.has(mat[t]))for(let k=0;k<3;k++){const p=vec().fromArray(tri,9*t+3*k);points.push([p.dot(right),p.dot(up),p.dot(back)])}
+ for(const {name,corners} of volumes)if(!focus||focus.includes(name))for(let k=0;k<8;k++){const p=vec(corners[k&1][0],corners[k>>1&1][1],corners[k>>2][2]);points.push([p.dot(right),p.dot(up),p.dot(back)])}
  // Each side of the frame gives a plane that all points must stay behind.
  let x=0,y=0,z=1
  const reach=(axis,slope)=>{let high=-Infinity,low=-Infinity;for(const p of points){const a=p[axis]/slope+p[2],b=-p[axis]/slope+p[2];if(a>high)high=a;if(b>low)low=b}return {distance:(high+low)/2,center:(high-low)/2*slope}}

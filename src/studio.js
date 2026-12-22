@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {build} from './core.js'
+import {build,dropHidden} from './core.js'
+import {drawVolumes,readVolume} from './volume.js'
 import {animateModel,ensureRig} from './rig.js'
 import {png} from './pixels.js'
 import {texture} from './surface.js'
@@ -55,11 +56,16 @@ function meshData(scene,pose){
    runtime.pose(pose.clip,pose.time)
    runtime.bakeSkinned()
   }
+  dropHidden(m.root)
   const b=pose&&!scene.nodes.some(n=>n.copies)?new T.Box3().setFromObject(m.root,true):m.box(m.root),c=b.getCenter(vec()),scale=2/b.getSize(vec()).length()
   if(!Number.isFinite(scale))throw Error('No measurable geometry')
-  const list=[],surfaces=[]
+  const list=[],surfaces=[],volumes=[]
   m.root.traverse(o=>{
    if(!o.isMesh)return
+   if(o.userData.vormoVolume){
+    if(!o.userData.vormoVolume.skip){const box=new T.Box3().setFromObject(o),pos=[];for(let k=0;k<8;k++)pos.push((k&1?box.min.x:box.max.x)-c.x,(k&2?box.min.y:box.max.y)-c.y,(k&4?box.min.z:box.max.z)-c.z);volumes.push({name:o.name,pos:pos.map(q=>q*scale),screen:new Float32Array(24),...readVolume(o.userData.vormoVolume,c.toArray(),scale)})}
+    return
+   }
    const p=o.geometry.attributes.position,n=o.geometry.attributes.normal,u=o.geometry.attributes.uv
    const index=o.geometry.index?.array||null,N=p.count
    let pos=new Float32Array(3*N),normal=new Float32Array(3*N)
@@ -79,7 +85,7 @@ function meshData(scene,pose){
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
    list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.vormoDoubleSided,screen:new Float32Array(3*N),copies})
   })
-  return {list,surfaces,floor:(b.min.y-c.y)*scale}
+  return {list,surfaces,volumes,floor:(b.min.y-c.y)*scale,center:c.clone(),unit:scale}
  }finally{runtime?.dispose();m.dispose()}
 }
 // An orthographic camera and the shadow cameras use the exact same vertex transforms.
@@ -189,13 +195,14 @@ function camera(cam,angle){
  let [a,b]=cam.map(x=>x*pi/180)
  return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
 }
-function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null){
+function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null,eye=null,volumes=[]){
  const length=w*h,g={w,h,cam}
  for(let s of ['depth','nx','ny','nz','tx','ty','tz','hand','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
- const whole=project(list,cam),{left,right,top,bottom}=focus?project(list.filter(item=>focus.includes(item.name)),cam):whole
- const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
- const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
+ const whole=project([...list,...volumes],cam),{left,right,top,bottom}=focus?project([...list,...volumes].filter(item=>focus.includes(item.name)),cam):whole
+ let k=Math.min(w*.78/(right-left),h*.79/(top-bottom)),ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
+ // A camera inside the scene: the preview has no perspective, but shows what that camera sees around its target.
+ if(eye){const [from,to]=eye.points;k=w/(from.distanceTo(to)*36/eye.lens);ox=w*.5-k*to.dot(cam.x);oy=h*.5+k*to.dot(cam.y)}
  g.k=k
  raster(drawn||list,w,h,ox,oy,k,g.depth,g,surfaces,cam)
  g.ox=ox;g.oy=oy
@@ -447,8 +454,8 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
  if(!['perspective','top','front','side'].includes(angle))throw Error('Unknown angle '+angle)
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
- const {list,surfaces,floor}=meshData(r.scene,pose)
- const cam=basis(camera(stage.camera,angle)),solid=list.filter(item=>!(surfaces[item.id].clear>0)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces,solid.length<list.length?solid:null)
+ const {list,surfaces,volumes,floor,center,unit}=meshData(r.scene,pose)
+ const cam=basis(camera(stage.camera,angle)),solid=list.filter(item=>!(surfaces[item.id].clear>0)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces,solid.length<list.length?solid:null,stage.eye&&angle==='perspective'&&!overrides.focus&&!overrides.camera?{points:stage.eye.map(p=>vec(...p).sub(center).multiplyScalar(unit)),lens:stage.lens||85}:null,volumes)
  const clearParts=list.filter(item=>surfaces[item.id].clear>0)
  for(const item of list)if(surfaces[item.id].maps)surfaces[item.id].footprint=textureDensity(item)/g.k
  const ao=stage.ao??(stage.shadows==='off'?0:1)
@@ -463,7 +470,13 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
   return lamp
  })
  const {pixels,histogram}=shade(g,surfaces,stage,lights)
- if(clearParts.length)glaze(clearParts,surfaces,g,cam,stage,lights,pixels)
+ // Clear parts one after another, the nearest last, so that tea shows inside a glass.
+ if(clearParts.length){
+  project(clearParts,cam);const nearest=item=>{let most=-Infinity;if(!item.copies)for(let i=2;i<item.screen.length;i+=3)if(item.screen[i]>most)most=item.screen[i];return most}
+  const sorted=clearParts.map(item=>[nearest(item),item]).sort((a,b)=>a[0]-b[0]).map(([,item])=>item),layers=sorted.length>10?[sorted.slice(0,-9),...sorted.slice(-9).map(item=>[item])]:sorted.map(item=>[item])
+  for(const layer of layers)glaze(layer,surfaces,g,cam,stage,lights,pixels)
+ }
+ if(volumes.length)drawVolumes(volumes,g,cam,stage,lights,pixels,film)
  const metrics=report(g,pixels,stage,lights,histogram)
  metrics.resolution=[width,height]
  if(pose)metrics.pose=pose

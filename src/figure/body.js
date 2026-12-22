@@ -11,9 +11,9 @@ export function bodyPoints({female=0,weight=.4,child=0}={}){
   // --- Hand: `along` the fingers, `across` toward the thumb, `inward` out of the palm.
   const along=d,across=[0,0,1],inward=[-s*Math.cos(arm),-Math.sin(arm),0],at=(l,c,n=0)=>add(add(add(wrist,along,l),across,c),inward,n)
   points['hand_'+name]={along,across,inward,at}
-  const fingers={index:[9.3,2.95,[4.4,2.6,2.2]],middle:[9.7,.95,[4.9,3,2.3]],ring:[9.2,-1.05,[4.5,2.8,2.3]],little:[8.2,-2.85,[3.5,2,2]]}
+  const fingers={index:[9.3,3.12,[4.4,2.6,2.2]],middle:[9.7,1.02,[4.9,3,2.3]],ring:[9.2,-1.08,[4.5,2.8,2.3]],little:[8.2,-3.05,[3.5,2,2]]}
   for(const [finger,[l,c,lengths]] of Object.entries(fingers)){
-   let p=at(l,c,.1),bend=.1,fan=(c-0)*.022
+   let p=at(l,c,.1),bend=.1,fan=c*.042
    lengths.forEach((length,k)=>{points[finger+(k+1)+'_'+name]=p;const v=add(add(along.map(x=>x*Math.cos(bend)),inward,Math.sin(bend)),across,fan);p=add(p,v,length);bend+=.14})
    points[finger+'_tip_'+name]=p
   }
@@ -53,7 +53,7 @@ export function bodyShapes(points,{female=0,weight=.4,muscle=.4,child=0}={}){
   ell(at(1,0),[2.4,2.1,2.7],1.6,hand)
   for(const [finger,c,r] of [['index',2.3,1.12],['middle',.8,1.12],['ring',-.7,1.06],['little',-2,.98]]){
    bar(at(1.6,c*.8),p(finger+'1'),1.32,r,1.15,hand)
-   let radius=r*.93
+   let radius=r*.86
    for(const k of [1,2,3]){const a=p(finger+k),b=k<3?p(finger+(k+1)):p(finger+'_tip');bar(a,b,radius,radius*.9,.3,finger+k+'_'+name);radius*=.92}
   }
   ell(at(4.6,2.1,1.05),[1.9,2.6,1.7],1.6,hand);ell(at(5.2,-1.9,.8),[1.7,2.9,1.5],1.6,hand)

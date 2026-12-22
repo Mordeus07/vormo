@@ -1,3 +1,5 @@
+import {unpack} from '../smoke.js'
+import {vdb} from '../vdb.js'
 import {crc32,deflateRawSync} from 'node:zlib'
 import {Vector3} from 'three'
 import {build,empty} from '../core.js'
@@ -10,13 +12,14 @@ import {writeStep} from './step.js'
 import {partSurfaces} from './surfaces.js'
 
 export {parsePlane} from './section.js'
-export const cadFormats=['step','3mf','stl']
+export const cadFormats=['step','3mf','stl','vdb']
 // World triangles of every visible part.
 function solidsOf(result){
- const model=build({...empty(),nodes:result.scene.nodes.map(({uv,...node})=>node)}),list=[],p=new Vector3()
+ const model=build({...empty(),nodes:result.scene.nodes.filter(node=>!node.hidden).map(({uv,...node})=>node)}),list=[],p=new Vector3()
  try{
   if(result.scene.nodes.some(node=>node.copies))throw new CadError('Copies from place and scatter cannot be exported for manufacturing',{hint:'Export a single source part, or build the parts with repeat.'})
   for(const node of result.scene.nodes){
+   if(node.hidden||node.volume)continue
    const part=result.parts.get(node.id)
    if(part.kind==='decal')continue
    const mesh=model.objects.get(node.id),at=mesh.geometry.attributes.position,position=new Float64Array(at.count*3)
@@ -104,6 +107,18 @@ export function exportSection(result,plane){
  const cut=section(closedSolids(result),plane)
  if(!cut.bounds)throw new CadError('The plane does not cut the model',{hint:'Choose a position inside the bounds that check reports.'})
  return {dxf:sectionDxf(cut),svg:sectionSvg(cut,result.scene.name+'  '+plane.axis+' = '+Math.round(plane.at*1e6)/1e3),report:describeSection(cut)}
+}
+// One file for each grid of smoke, and one for each frame of a clip.
+export function exportVolumes(result){
+ const files=[],{nodes}=result.scene,own=nodes.filter(node=>node.volume&&!node.volume.skip),moving=new Set(own.filter(node=>node.hidden).map(node=>node.id.replace(/_\d+$/,'')))
+ for(const {id,volume} of own){
+  const grids=[{name:'density',values:unpack(volume.density).map(q=>q*volume.sigma)},...(volume.heat?[{name:'temperature',values:unpack(volume.heat)}]:[])]
+  // Frames are numbered the way other programs expect a sequence.
+  const frame=/^(.+)_(\d+)$/.exec(id),name=frame&&moving.has(frame[1])?frame[1]+'_'+frame[2].padStart(4,'0'):moving.has(id)?id+'_0000':id
+  files.push({name,data:vdb(grids,volume),cells:volume.size,cellM:volume.cell,peakDensity:volume.density.peak*volume.sigma})
+ }
+ if(!files.length)throw new CadError('There is no smoke, fire or cloud to export',{hint:'VDB files hold volumes. Use step, 3mf or stl for solid parts.'})
+ return files
 }
 export function exportCad(result,format,time){
  if(format==='step')return exportStep(result,time)

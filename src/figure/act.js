@@ -137,6 +137,14 @@ export function speech(text,pace=1){
  return {length:at+.12,value}
 }
 
+// Eyes rest on one place, then jump to the next within a few hundredths of a second.
+function glance(time){
+ const pick=(k,n)=>{const x=Math.sin(k*127.1+n*311.7)*43758.5453;return x-Math.floor(x)},spot=k=>k<1?[0,0]:[(pick(k,1)-.5)*11,(pick(k,2)-.45)*6]
+ let k=0,at=.9
+ while(at<=time){k++;at+=.55+1.7*pick(k,3)}
+ const start=at-(k?.55+1.7*pick(k,3):.9),t=k?ease(start,start+.045,time):1,[a,b]=spot(k-1),[c,d]=spot(k)
+ return [lerp(a,c,t),lerp(b,d,t)]
+}
 // --- A whole clip --------------------------------------------------------------------
 const inside=(time,{from,to},soft=.25)=>ease(from,from+Math.min(soft,(to-from)/2),time)*(1-ease(to-Math.min(soft,(to-from)/2),to,time))
 export function performClip({id,rig,figure,duration,actions,line}){
@@ -157,9 +165,11 @@ export function performClip({id,rig,figure,duration,actions,line}){
     else if(t<flight){air=9.81/2*t*(flight-t);arms=1.2*(1-ease(flight*.4,flight,t));crouch=0}
     else{crouch=.15*ease(flight,flight+.11,t)*(1-ease(flight+.14,flight+.5,t))}
    }
-   const root=pose.values.get('root'),drop=crouch*figure.size,lean=crouch*130
-   pose.set('root',[root[0],air-drop,-drop*.12])
-   pose.set('pelvis',turn(lean).toArray());pose.set('spine',turn(lean*.35+.5*breath).toArray());pose.set('chest',turn(lean*.2+.8*breath).toArray());pose.set('neck',turn(-lean*.5).toArray());pose.set('head',turn(-lean*.45,3.5*Math.sin(time*.7),0).toArray())
+   // Someone who stands shifts the weight from one leg to the other.
+   const shift=two&&!jump?Math.sin(time*2*Math.PI/6.8)*ease(0,1,time):0;crouch+=.004*Math.abs(shift)
+   const drop=crouch*figure.size,lean=crouch*130
+   pose.set('root',[shift*.0115*figure.size,air-drop,-drop*.12])
+   pose.set('pelvis',turn(lean,shift*1.2,shift*1.7).toArray());pose.set('spine',turn(lean*.35+.5*breath,0,-shift*2).toArray());pose.set('chest',turn(lean*.2+.8*breath,-shift*.8,-shift*.6).toArray());pose.set('neck',turn(-lean*.5).toArray());pose.set('head',turn(-lean*.45+.7*Math.sin(time*1.13+.4)-.27,3.5*Math.sin(time*.7),shift*1.1+.6*Math.sin(time*.83)).toArray())
    for(const leg of figure.legs){
     const lift=air>0?clamp(air/figure.size*3):0,rotation=turn(38*lift),pivot=vec(leg.ball||leg.ground),target=pose.point(leg.foot).clone().sub(pivot).applyQuaternion(rotation).add(pivot);target.y+=air*.93
     reach(pose,leg,target,rotation)
@@ -168,6 +178,8 @@ export function performClip({id,rig,figure,duration,actions,line}){
    if(two)for(const [name,s] of [['left',1],['right',-1]]){pose.add('shoulder_'+name,turn(-arms*62+.6*breath,0,s*1.2));pose.set('elbow_'+name,14+Math.abs(arms)*22)}
    for(let k=1;k<=4;k++)pose.set('tail'+k,turn(0,(6+k*2)*Math.sin(time*2.4-k*.5)).toArray())
   }
+  // A real smile also narrows the eyes.
+  let squint=0,seeing=0
   for(const action of actions){
    const on=action.to===undefined?0:inside(time,action)
    if(action.kind==='wave'&&on>0){
@@ -181,12 +193,14 @@ export function performClip({id,rig,figure,duration,actions,line}){
     const missing=reach(pose,{upper:ids[0],lower:ids[1],foot:ids[2]},toward.clone().addScaledVector(aim,-hold.length()*1.75),quat().setFromUnitVectors(hold.clone().normalize(),aim))
     if(on>.99&&missing>.02*figure.size)throw Object.assign(Error('The hand cannot reach the point'),{details:{actionLine:action.line,time:Math.round(time*100)/100,missM:missing}})
     const after=ids.map(id=>pose.values.get(id));ids.forEach((id,i)=>pose.set(id,Array.isArray(before[i])?quat().fromArray(before[i]).slerp(quat().fromArray(after[i]),on).toArray():lerp(before[i],after[i],on)))
-   }else if(action.kind==='face'&&on>0)pose.dial(action.shape,action.amount*on)
+   }else if(action.kind==='face'&&on>0){pose.dial(action.shape,action.amount*on);if(action.shape==='smile')squint=Math.max(squint,.16*action.amount*on)}
    else if(action.kind==='nod'){const t=time-action.from;if(t>0&&t<1)pose.add('head',turn(11*Math.sin(t*2*Math.PI*2)*ease(0,.15,t)*(1-ease(.75,1,t))))}
    else if(action.kind==='look'&&on>0){
     const eye=pose.at('head',rig.joints.find(joint=>joint.id==='eye_left')?.point||rig.joints.find(joint=>joint.id==='head').point),{q}=pose.frame('neck'),local=vec(action.point).sub(eye).applyQuaternion(q.clone().invert()),yaw=clamp(Math.atan2(local.x,local.z)/radians,-75,75),pitch=clamp(-Math.atan2(local.y,Math.hypot(local.x,local.z))/radians,-45,45)
     pose.set('head',quat().fromArray(pose.values.get('head')||[0,0,0,1]).slerp(turn(pitch*.7,yaw*.72),on).toArray())
-    for(const name of ['left','right'])pose.set('eye_'+name,turn(clamp(pitch*.35*on,-25,25),clamp(yaw*.3*on,-30,30)).toArray())
+    // The eyes arrive first and the head follows.
+    const early=inside(time+.12,{from:action.from,to:action.to+.12},.14);seeing=early
+    for(const name of ['left','right'])pose.set('eye_'+name,turn(clamp(pitch*(early-.65*on),-25,25),clamp(yaw*(early-.7*on),-32,32)).toArray())
    }
   }
   for(const {from,speech} of spoken){
@@ -194,8 +208,10 @@ export function performClip({id,rig,figure,duration,actions,line}){
    if(jaw||wide||pucker||press){pose.bend('jaw',jaw);pose.dial('wide',wide*.7);pose.dial('pucker',pucker*.85);pose.dial('press',press);pose.add('head',turn(1.4*Math.sin((time-from)*5.1),1.6*Math.sin((time-from)*2.3)));pose.dial('brow_up',.25*Math.max(0,Math.sin((time-from)*2.9)))}
   }
   if(!actions.some(action=>action.kind==='stare')){
+   if(two&&rig.joints.some(joint=>joint.id==='eye_left')){const [yaw,pitch]=glance(time).map(x=>x*(1-.8*seeing));for(const name of ['left','right'])pose.add('eye_'+name,turn(pitch,yaw))}
+   if(squint){pose.dial('blink_left',squint);pose.dial('blink_right',squint)}
    // Blinks come at uneven intervals.
-   for(let k=0,at=1.3;at<duration;k++,at+=2.3+1.9*((k*7919)%13)/13){const shut=Math.max(0,1-Math.abs(time-at)/.085);if(shut){pose.dial('blink_left',Math.min(1,shut*1.5));pose.dial('blink_right',Math.min(1,shut*1.5))}}
+   for(let k=0,at=1.3;at<duration;k++,at+=2.3+1.9*((k*7919)%13)/13){const shut=Math.max(0,1-Math.abs(time-at)/.085);if(shut){const value=Math.min(1,Math.max(squint,shut*1.5));pose.dial('blink_left',value);pose.dial('blink_right',value)}}
   }
   for(const [joint,value] of pose.values){if(!samples.has(joint))samples.set(joint,[]);samples.get(joint)[f]=value}
  }

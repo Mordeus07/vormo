@@ -216,12 +216,13 @@ export class Statement{
  typed(kind){
   const t=this.tok(),q=this.expression()
   if(!this.dry&&!accepts[kind](q))this.fail('UNITS','Expected '+expected[kind]+', got '+describe(q),
-   kind==='length'?'Use mm, cm or m. Bare numbers are metres.':kind==='angle'?'Use degrees, written 45 or 45deg.':kind==='number'?'Divide by a value with the same unit to get a ratio or a count.':'Compare two values with ==, !=, <, >, <= or >=.',{},t)
+   kind==='length'?'Use mm, cm or m. Bare numbers are metres.':kind==='angle'?'Use degrees, written 45 or 45deg.':kind==='volume'?'Use ml, cl or l, such as 250ml.':kind==='number'?'Divide by a value with the same unit to get a ratio or a count.':'Compare two values with ==, !=, <, >, <= or >=.',{},t)
   if(kind==='length'&&isBare(q)&&Math.abs(q.v)>=1)this.c.bareSizes=true
   return q.v
  }
  length(){return this.typed('length')}
  angle(){return this.typed('angle')}
+ volume(){return this.typed('volume')}
  number(){return this.typed('number')}
  any(){return this.typed('any')}
  condition(){return this.typed('condition')}

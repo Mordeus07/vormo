@@ -1,3 +1,5 @@
+import {flame} from '../smoke.js'
+import {crossing,makeLook} from '../volume.js'
 import {makeSampler} from './sampling.js'
 
 const pi=Math.PI,near=1e-5
@@ -48,7 +50,7 @@ function dielectric(cos,eta){
 }
 
 export function makeTracer(scene){
- const {tri,nor,uv,mat,bounds,links,materials,textures,lights,env,emitters,floor,backdrop,table,copies,air=0,limit=Infinity,maxDepth=12}=scene
+ const {tri,nor,uv,mat,bounds,links,materials,textures,lights,env,emitters,floor,backdrop,table,copies,volumes=[],air=0,limit=Infinity,maxDepth=12}=scene
  const sampler=makeSampler(),{pair}=sampler,stack=new Int32Array(128),hasTriangles=links.length>0&&bounds[0]<=bounds[3]
  let hitCopy=-1,hitT=0,hitTri=-1,hitU=0,hitV=0
 
@@ -239,6 +241,41 @@ export function makeTracer(scene){
  }
  const tableAverage=r=>{const x=clamp(r)*(cells-1),i=Math.min(cells-2,Math.floor(x));return table.average[i]*(1-x+i)+table.average[i+1]*(x-i)}
 
+ // --- Smoke and fire ---------------------------------------------------------------
+ const gases=volumes.map(volume=>{
+  const look=makeLook(volume),{size:[nx,ny,nz],heat,cell,glow}=volume;let sums=null,total=0
+  // Flames are picked by their brightness when they light other things.
+  if(heat){sums=new Float64Array(heat.length+1);for(let i=0;i<heat.length;i++){total+=lum(...flame(heat[i]))*glow*cell**3;sums[i+1]=total}}
+  return {...volume,look,sums,total,step:cell*.75,nx,ny,nz}
+ })
+ // How much light passes through all smoke on the way.
+ function through(ox,oy,oz,dx,dy,dz,far){
+  let sum=0
+  for(const gas of gases){const way=crossing(gas,ox,oy,oz,dx,dy,dz,far);if(!way)continue;const s=gas.step*1.6;for(let t=way[0]+s*dice();t<way[1];t+=s)sum+=gas.look(gas.density,ox+dx*t,oy+dy*t,oz+dz*t)*gas.sigma*s;if(sum>9)return 0}
+  return Math.exp(-sum)
+ }
+ // The first place where smoke turns the light. The glow of flames on the way is added when they are seen directly.
+ let hitGas=null
+ function enter(ox,oy,oz,dx,dy,dz,far,shown,depth,tr,tg,tb){
+  hitGas=null;let best=far
+  for(const gas of gases){
+   const way=crossing(gas,ox,oy,oz,dx,dy,dz,best);if(!way)continue
+   let left=-Math.log(1-dice());const s=gas.step
+   for(let t=way[0]+s*(dice()-1);t<way[1];t+=s){
+    if(t<0)continue
+    const x=ox+dx*t,y=oy+dy*t,z=oz+dz*t,thick=gas.look(gas.density,x,y,z)*gas.sigma*s
+    if(shown&&gas.heat){const [r,g,b]=flame(gas.look(gas.heat,x,y,z)),k=gas.glow*s;if(r>1e-4)add(depth,tr*r*k,tg*g*k,tb*b*k)}
+    if(thick>=left){best=t+s*left/thick;hitGas=gas;break}
+    left-=thick
+   }
+  }
+  return best
+ }
+ let state=1
+ const dice=()=>{state=Math.imul(state^state>>>15,state|1);state^=state+Math.imul(state^state>>>7,state|61);return ((state^state>>>14)>>>0)/4294967296}
+ const phase=(cos,g)=>(1-g*g)/(4*pi*(1+g*g-2*g*cos)**1.5)
+ let inGas=0
+
  // --- One path --------------------------------------------------------------------
  let R=0,G=0,B=0
  const out={r:0,g:0,b:0,ar:1,ag:1,ab:1,nx:0,ny:0,nz:0,hit:0},du=new Float64Array(4),media=new Int32Array(8)
@@ -268,13 +305,19 @@ export function makeTracer(scene){
  // Light that reaches the current surface straight from a lamp or the sky.
  function gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,flat){
   const reach=(lx,ly,lz,far,p,er,eg,eb)=>{
+   if(inGas){
+    // Inside smoke there is no surface, and light may come from every side.
+    fr=fg=fb=density=phase(vx*lx+vy*ly+vz*lz,inGas)
+    if(blocked(px,py,pz,lx,ly,lz,far))return
+    const w=p/(p*p+density*density)*through(px,py,pz,lx,ly,lz,far);add(depth,tr*density*er*w,tg*density*eg*w,tb*density*eb*w);return
+   }
    const side=lx*gx+ly*gy+lz*gz
    if(side<=0)return
    const z=lx*nx+ly*ny+lz*nz
    if(flat){fr=fg=fb=Math.max(0,z)/pi;density=fr}
    else evaluate(vx,vy,vz,lx*tx+ly*ty+lz*tz,lx*bx+ly*by+lz*bz,z)
    if(!density||blocked(px+gx*near,py+gy*near,pz+gz*near,lx,ly,lz,far))return
-   const w=p/(p*p+density*density)
+   const w=p/(p*p+density*density)*(gases.length?through(px,py,pz,lx,ly,lz,far):1)
    add(depth,tr*fr*er*w,tg*fg*eg*w,tb*fb*eb*w)
   }
   if(discTotal>0){
@@ -299,6 +342,18 @@ export function makeTracer(scene){
    if(p>0)reach(lx/d,ly/d,lz/d,d*(1-1e-4)-near,p,color[0]*glow,color[1]*glow,color[2]*glow)
   }
  }
+ // Light of the flames themselves. A ray that bounced does not count them again.
+ function warm(depth,px,py,pz,vx,vy,vz,tr,tg,tb,flat){
+  for(const gas of gases){
+   if(!gas.total)continue
+   const {nx:a,ny:b,lo,cell}=gas,o=search(gas.sums,0,gas.heat.length,dice()*gas.total),lx=lo[0]+(o%a+dice())*cell-px,ly=lo[1]+(Math.floor(o/a)%b+dice())*cell-py,lz=lo[2]+(Math.floor(o/(a*b))+dice())*cell-pz,d=Math.max(cell*.7,Math.hypot(lx,ly,lz)),x=lx/d,y=ly/d,z=lz/d,own=flame(gas.heat[o]),part=gas.glow*cell**3/((gas.sums[o+1]-gas.sums[o])/gas.total)/(d*d)
+   let r,g,b2
+   if(inGas)r=g=b2=phase(vx*x+vy*y+vz*z,inGas)
+   else{if(x*gx+y*gy+z*gz<=0)continue;const c=x*nx+y*ny+z*nz;if(c<=0)continue;if(flat)r=g=b2=c/pi;else{evaluate(vx,vy,vz,x*tx+y*ty+z*tz,x*bx+y*by+z*bz,c);r=fr;g=fg;b2=fb}}
+   const s=inGas?0:near;if(!(r+g+b2>0)||blocked(px+gx*s,py+gy*s,pz+gz*s,x,y,z,d-near*2))continue
+   const k=part*through(px,py,pz,x,y,z,d*.999);add(Math.max(1,depth),tr*r*own[0]*k,tg*g*own[1]*k,tb*b2*own[2]*k)
+  }
+ }
  // Density of picking a point on a glowing triangle, as seen from the shaded point.
  function glowDensity(t,dx,dy,dz,d){
   if(!emitters)return 0
@@ -308,17 +363,30 @@ export function makeTracer(scene){
   return cos>1e-6?lum(...color)*glow/emitters.total*d*d/cos:0
  }
  const random=()=>{sampler.next();return pair[0]}
- // Long walks use a plain generator, which is faster and does not repeat patterns.
- let state=1
- const dice=()=>{state=Math.imul(state^state>>>15,state|1);state^=state+Math.imul(state^state>>>7,state|61);return ((state^state>>>14)>>>0)/4294967296}
 
  function trace(ox,oy,oz,dx,dy,dz){
   R=G=B=0
-  let tr=1,tg=1,tb=1,sharp=true,direct=true,bsdf=0,inside=0,seen=false,glassy=0
+  let drift=0,tr=1,tg=1,tb=1,sharp=true,direct=true,bsdf=0,inside=0,seen=false,glassy=0
   out.ar=out.ag=out.ab=1;out.nx=out.ny=out.nz=0;out.hit=0
   for(let depth=0,step=0;step<maxDepth+24;step++){
    const found=cast(ox,oy,oz,dx,dy,dz,1e9,false),ground=floor&&dy<0?(floor.y-oy)/dy:Infinity
    const onFloor=ground>1e-6&&ground<hitT
+   if(gases.length){
+    const end=onFloor?ground:found?hitT:1e9,t=enter(ox,oy,oz,dx,dy,dz,end,sharp,depth,tr,tg,tb)
+    if(hitGas){
+     const {color,forward}=hitGas,px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t
+     if(!seen){seen=true;out.nx=-dx;out.ny=-dy;out.nz=-dz;out.hit=1;out.ar*=color[0];out.ag*=color[1];out.ab*=color[2]}
+     tr*=color[0]*.985;tg*=color[1]*.985;tb*=color[2]*.985;direct=false
+     inGas=forward;gather(depth,px,py,pz,dx,dy,dz,tr,tg,tb,true);warm(depth,px,py,pz,dx,dy,dz,tr,tg,tb,true);inGas=0
+     // Smoke turns light mostly a little, as Henyey and Greenstein described.
+     const g=forward,q=(1-g*g)/(1-g+2*g*dice()),c=clamp((1+g*g-q*q)/(2*g),-1,1),a=Math.sqrt(1-c*c),f=2*pi*dice(),m=Math.abs(dx)>.7?[0,1,0]:[1,0,0],ux=dy*m[2]-dz*m[1],uy=dz*m[0]-dx*m[2],uz=dx*m[1]-dy*m[0],n=1/Math.hypot(ux,uy,uz),ax=ux*n,ay=uy*n,az=uz*n,wx=dy*az-dz*ay,wy=dz*ax-dx*az,wz=dx*ay-dy*ax,k1=a*Math.cos(f),k2=a*Math.sin(f)
+     const nxt=[dx*c+ax*k1+wx*k2,dy*c+ay*k1+wy*k2,dz*c+az*k1+wz*k2],l=1/Math.hypot(...nxt);dx=nxt[0]*l;dy=nxt[1]*l;dz=nxt[2]*l;ox=px;oy=py;oz=pz;bsdf=phase(c,g);sharp=false;depth++
+     if(++drift>90)break
+     if(drift%3)step--
+     if(depth>3){const p=Math.min(.97,Math.max(tr,tg,tb));if(!(p>0)||dice()>=p)break;tr/=p;tg/=p;tb/=p}
+     continue
+    }
+   }
    if(!found&&!onFloor){background(depth,dx,dy,dz,bsdf,sharp,tr,tg,tb,direct);break}
    const t=onFloor?ground:hitT,px=ox+dx*t,py=oy+dy*t,pz=oz+dz*t
    let material,u=0,v=0,bend=null
@@ -420,7 +488,7 @@ export function makeTracer(scene){
     const under=(1-seeSpec)*(1-seeCoat)/(1-pSpec-pCoat)
     if(!wander(material,px,py,pz))break
     tr*=walk[3]*under;tg*=walk[4]*under;tb*=walk[5]*under
-    gather(depth,walk[0],walk[1],walk[2],0,0,1,tr,tg,tb,true)
+    gather(depth,walk[0],walk[1],walk[2],0,0,1,tr,tg,tb,true);if(gases.length)warm(depth,walk[0],walk[1],walk[2],0,0,1,tr,tg,tb,true)
     sampler.next()
     const r=Math.sqrt(pair[0]),phi=2*pi*pair[1],a=r*Math.cos(phi),b=r*Math.sin(phi),z=Math.sqrt(Math.max(0,1-r*r))
     frame()
@@ -431,11 +499,11 @@ export function makeTracer(scene){
      // Only the shiny layers are left here.
      const p=pSpec+pCoat;tr/=p;tg/=p;tb/=p
      const keep=[cr,cg,cb,seeSpec];cr=cg=cb=0;pCoat/=p;pSpec=1-pCoat
-     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
+     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false);if(gases.length)warm(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
      if(!bounce(vx,vy,vz))break
      ;[cr,cg,cb]=keep
     }else{
-     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
+     gather(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false);if(gases.length)warm(depth,px,py,pz,vx,vy,vz,tr,tg,tb,false)
      if(!bounce(vx,vy,vz))break
     }
     tr*=fr/density;tg*=fg/density;tb*=fb/density;bsdf=density

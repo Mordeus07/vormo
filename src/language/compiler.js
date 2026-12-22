@@ -16,7 +16,7 @@ import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','fur','cloth','subtract','union','intersect','fillet','chamfer',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','fur','cloth','liquid','smoke','cloud','subtract','union','intersect','fillet','chamfer',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -309,11 +309,12 @@ export class Compiler{
    else if(settings.tile)node.uv={tile:settings.tile,...(settings.wrap&&this.follows(node)?{wrap:true}:{})}
   }
   if(this.configured.size||this.styles.size||this.materialSettings.size||Object.keys(surfaceSettings).length)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
-  if(this.images.size)scene.images=Object.fromEntries([...this.images].map(([name,data])=>[name,data.toString('base64')]))
+  // Pictures that Vormo paints itself are made when a render or an export asks for them, and not for a check.
+  if(this.images.size){scene.images={};for(const [name,data] of this.images){let text=typeof data==='function'?null:data.toString('base64');Object.defineProperty(scene.images,name,{enumerable:true,configurable:true,get:()=>text??=data().toString('base64')})}}
  }
  summarize(model){
   const {rigs,clips,attachments,skinBinds,scene}=this
-  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(this.params),parts:scene.nodes.length,triangles:model.summary.triangles,bounds:model.summary.bounds,checks:this.checks.length}
+  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(this.params),parts:scene.nodes.filter(node=>!node.hidden).length,triangles:model.summary.triangles,bounds:model.summary.bounds,checks:this.checks.length}
   if(this.copySets.length)Object.assign(summary,{copies:Object.fromEntries(this.copySets.map(set=>[set.id,set.count])),drawnTriangles:model.summary.drawn})
   if(!scene.motion)return summary
   const total=read=>[...rigs.values()].reduce((sum,rig)=>sum+read(rig),0)

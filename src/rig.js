@@ -1,5 +1,5 @@
 import {
- AnimationClip, Bone, BufferAttribute, Group, Mesh, NumberKeyframeTrack, Quaternion, QuaternionKeyframeTrack,
+ AnimationClip, Bone, BufferAttribute, Group, InterpolateDiscrete, Mesh, NumberKeyframeTrack, Quaternion, QuaternionKeyframeTrack,
  Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
 import {boneWeights} from './blob.js'
@@ -264,6 +264,12 @@ export function animateModel(model,motion){
    const {times,values}=bakeWeights(skin.correctives,clip,motion.rigs.find(rig=>rig.id===clip.rig))
    if(times)tracks.push(new NumberKeyframeTrack(model.objects.get(skin.part).name+'.morphTargetInfluences',times,values))
   }
+  // Frames of a simulation take turns: one has its full size while the others have none.
+  for(const {part,from,to} of clip.shows||[]){
+   const times=[],values=[],key=(time,size)=>{times.push(time);values.push(size,size,size)}
+   if(from>0)key(0,0);key(from,1);if(to<clip.duration)key(to,0)
+   tracks.push(new VectorKeyframeTrack(model.objects.get(part).name+'.scale',times,values,InterpolateDiscrete))
+  }
   return new AnimationClip(clip.id,clip.duration,tracks)
  })
  function pose(clipName,time){
@@ -275,6 +281,7 @@ export function animateModel(model,motion){
    node.quaternion.fromArray(rotation);node.position.copy(restPosition).add(new Vector3(...shift))
   }
   for(const {node,restPosition} of markers.values())node.position.copy(restPosition)
+  for(const other of motion.clips)for(const {part,from,to} of other.shows||[]){const object=model.objects.get(part),on=other===clip?time>=from&&(time<to||to>=clip.duration):from===0;object.visible=on;object.scale.setScalar(on?1:0)}
   for(const reach of clip.reaches||[]){
    const chain=rigs.get(clip.rig).chains.find(value=>value.id===reach.chain)
    if(chain.marker)markers.get(chain.marker).node.position.fromArray(targetAt(reach,time))

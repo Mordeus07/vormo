@@ -12,7 +12,7 @@ import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
 import {finishGLB} from './surface.js'
-import {cadFormats,exportCad,exportSection,parsePlane} from './cad/index.js'
+import {cadFormats,exportCad,exportSection,exportVolumes,parsePlane} from './cad/index.js'
 import {photo} from './photo/index.js'
 import {rig,looks} from './looks.js'
 import {RigError} from './rig.js'
@@ -32,7 +32,7 @@ vormo spec [topic]   print the language reference, or one topic of it
 vormo mcp            serve the tools to an MCP client over stdio
 
 Options
- --to=step,3mf,stl     file types for export: STEP for CAD, 3MF and STL for 3D printing
+ --to=step,3mf,stl,vdb file types for export: STEP for CAD, 3MF and STL for 3D printing, VDB for smoke
  --at=z=0              plane for section: a DXF and SVG drawing of the cut, in millimetres
  --out=folder          where build and render write, default beside the source
  --photo               trace light rays for a realistic picture   --samples=n  rays per pixel
@@ -252,6 +252,7 @@ async function cli(){
   const fine=formats.includes('step')?compile(fs.readFileSync(input,'utf8'),set,{audit:false,cad:true,...fileAccess(input,root)}):null,base=path.join(dest,path.parse(input).name)
   fs.mkdirSync(dest,{recursive:true});out.outputs=[]
   for(const format of formats){
+   if(format==='vdb'){out.vdb=exportVolumes(r).map(({name,data,...report})=>{const file=base+'.'+name+'.vdb';fs.writeFileSync(file,data);out.outputs.push(file);return {name,bytes:data.length,...report}});continue}
    const {data,report}=exportCad(format==='step'?fine:r,format),file=base+'.'+format
    fs.writeFileSync(file,data);out.outputs.push(file);out[format]=report
   }
@@ -292,7 +293,7 @@ if(isMainThread&&require.main===module)cli().catch(e=>{(e instanceof CompileErro
 export * as poseTools from './pose.js'
 export {geometryKernel as kernel} from './boolean.js'
 export {decodeJPEG} from './jpeg.js'
-export {exportCad,exportSection,parsePlane} from './cad/index.js'
+export {exportCad,exportSection,exportVolumes,parsePlane} from './cad/index.js'
 export {photo,prepare,traceScene} from './photo/index.js'
 export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

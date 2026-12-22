@@ -3,7 +3,7 @@ import {capsule,ellipsoid} from './field.js'
 // The head in centimetres. The origin lies between the eyes on the middle line of the skull, Y is up and Z to the front.
 // The full height from chin to crown is 23, as in an adult of average size.
 const lerp=(a,b,t)=>a+(b-a)*t
-export const eyeRadius=1.34
+export const eyeRadius=1.45
 export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips=.5,cheeks=.5}={}){
  const m=1-female,out=[],fat=weight-.4,old=Math.max(0,Math.min(1,(age-35)/45)),child=Math.max(0,Math.min(1,(16-age)/12))
  const both=shape=>{for(const s of [1,-1])out.push(shape(s))},x=(s,v)=>[s*v[0],v[1],v[2]]
@@ -11,14 +11,14 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  // --- Skull
  out.push(ball([0,3.1,-1.3],[7.35,8.3,9.1],1))
  out.push(ball([0,3.5,2.6],[lerp(6.3,6.1,female),5.7,lerp(6.05,6.25,female)],2))
- out.push(ball([0,-3.4,2.3],[lerp(5.75,5.45,female)+fat*.6,7,6.1],2.4))
+ out.push(ball([0,-3.4,2.3],[lerp(5.7,5.15,female)+fat*.6,7,6.1],2.4))
  // --- Jaw and chin
- const wide=(jaw-.5)*1.2+m*.45-female*.25+fat*.5
- both(s=>bar(x(s,[4.2+wide,-6.3,.9]),x(s,[1.5+wide*.35,-10,6.7]),1.75+fat*.6,1.35+fat*.4,2))
- out.push(ball([0,-10.05-m*.25,7.15],[1.75+m*.35+(jaw-.5)*.5,1.35+m*.15,1.45],1.4))
+ const wide=(jaw-.5)*1.4+m*.4-female*.75+fat*.6
+ both(s=>bar(x(s,[4.1+wide,-6+female*.35,.9]),x(s,[1.35+wide*.35,-10,6.7]),1.7+fat*.6,1.3+fat*.4-female*.12,2))
+ out.push(ball([0,-10.05-m*.25,7.15],[1.45+m*.6+(jaw-.5)*.5,1.3+m*.2,1.4],1.4))
  if(fat>0)out.push(ball([0,-9.9,3.6],[3.2+fat*2,1.6+fat*1.5,3.4],2.2))
  // --- Cheeks
- both(s=>ball(x(s,[4.1,-2.45,5.25]),[1.95,1.35,1.9],2.8,{turn:[0,s*28,s*-12]}))
+ both(s=>ball(x(s,[4.15,-2.4+female*.15,5.3+female*.12]),[1.95,1.35+female*.1,1.95],2.8,{turn:[0,s*28,s*-12]}))
  both(s=>ball(x(s,[2.9,-2.5,6.35]),[1.9,1.5,1.6],1.6))
  both(s=>ball(x(s,[3.5+(cheeks-.5)*.4,-5.5,5.3]),[2.1+fat*.8+child*.5,2.6,2.35+fat*.6+child*.4-old*.35+(cheeks-.5)*.7],2))
  // --- Brows, stronger in men
@@ -34,22 +34,24 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  if(old)both(s=>ball(x(s,[3.1,-1.35,7.6]),[1.1,.42,.6],.5))
  // --- Nose
  const big=1+(nose-.5)*.5+m*.06-child*.18
- out.push(bar([0,1.05,8.35],[0,-3.2*big+.2*(1-big),9.75+.55*big],.55+m*.06,.72*big,.95))
+ out.push(bar([0,1.05,8.35],[0,-3.15*big+.2*(1-big),9.72+.55*big],.6+m*.08-female*.04,.72*big,.95))
  out.push(ball([0,-2.9,8.4],[1.25*big,2.3,1.35],.9))
  out.push(ball([0,-3.7,9.65+.65*big],[.92*big,.78*big,.86*big],.55))
- both(s=>ball(x(s,[1.08*big,-4.1,9]),[.62*big,.66,1],.5,{turn:[0,s*-14,s*12]}))
+ both(s=>ball(x(s,[1.16*big,-4.1,8.95]),[.66*big,.68,1.02],.5,{turn:[0,s*-14,s*12]}))
  out.push(bar([0,-4.55,8.9],[0,-4.3,9.75+.35*big],.36,.34,.35))
- both(s=>ball(x(s,[.6*big,-4.78,9.55]),[.34*big,.42,.52],.14,{carve:true,turn:[24,s*18,0]}))
+ both(s=>ball(x(s,[.66*big,-4.86,9.5]),[.36*big,.44,.6],.3,{carve:true,turn:[24,s*18,0]}))
  // --- Lips with a cupid's bow
- const full=.75+lips*.5+female*.12-old*.25
+ const full=.72+lips*.5+female*.1-old*.22
  out.push(ball([0,-5.75,9.25],[.24,.8,.3],.45,{carve:true}))
- both(s=>bar(x(s,[2.5,-7,7.85]),x(s,[.62,-6.56,8.93]),.12,.34*full,.5,{lip:true}))
- out.push(bar([-.6,-6.6,8.95],[.6,-6.6,8.95],.31*full,.31*full,.35,{lip:true}))
- both(s=>bar(x(s,[2.4,-7.1,7.85]),x(s,[.75,-7.62,8.72]),.12,.42*full,.55,{lip:true}))
- out.push(bar([-.75,-7.63,8.74],[.75,-7.63,8.74],.42*full,.42*full,.4,{lip:true}))
+ both(s=>bar(x(s,[2.75,-7.02,7.55]),x(s,[1.5,-6.8,8.5]),.13,.24*full,.4,{lip:true}))
+ both(s=>bar(x(s,[1.5,-6.8,8.5]),x(s,[.5,-6.62,8.86]),.24*full,.3*full,.4,{lip:true}))
+ out.push(bar([-.5,-6.66,8.86],[.5,-6.66,8.86],.27*full,.27*full,.35,{lip:true}))
+ both(s=>bar(x(s,[2.65,-7.1,7.55]),x(s,[1.4,-7.42,8.42]),.13,.3*full,.45,{lip:true}))
+ both(s=>bar(x(s,[1.4,-7.42,8.42]),x(s,[.45,-7.52,8.68]),.3*full,.39*full,.45,{lip:true}))
+ out.push(bar([-.45,-7.52,8.68],[.45,-7.52,8.68],.39*full,.39*full,.4,{lip:true}))
  out.push(ball([0,-8.75,9.15],[1.7,.3,.4],.9,{carve:true}))
  // --- Folds from nose to mouth, deeper with age
- if(old)both(s=>bar(x(s,[1.75,-4.6,8.75]),x(s,[2.95,-7.1,7.9]),.12+.1*old,.1+.1*old,.35,{carve:true}))
+ if(old)both(s=>bar(x(s,[2.05,-4.5,8.95]),x(s,[3.3,-7.6,7.95]),.16,.12,.55+.55*old,{carve:true}))
  // --- Ears: a thin shell with a rolled rim, a bowl, an inner ridge and a lobe
  both(s=>ball(x(s,[7.3,-1.05,-.95]),[.4,2.7,1.55],.5,{turn:[-14,s*25,s*-10]}))
  const rim=[[7.35,-.35,.35],[7.6,.75,.1],[7.95,1.45,-.75],[8.2,1.2,-1.75],[8.25,.1,-2.3],[8.05,-1.2,-2.2],[7.7,-2.4,-1.7]]
@@ -62,27 +64,32 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  return out
 }
 export function neckShapes({female=0,weight=.4,muscle=.4}={}){
- const m=1-female,r=4.55+m*.65+weight*.9+muscle*.4,out=[],bar=(a,b,r1,r2,k,more)=>out.push(capsule(a,b,r1,r2,k,{bone:'neck',...more}))
+ const m=1-female,r=3.95+m*1.25+weight*.9+muscle*.4,out=[],bar=(a,b,r1,r2,k,more)=>out.push(capsule(a,b,r1,r2,k,{bone:'neck',...more}))
  bar([0,-7,-2.2],[0,-17.5,-3.2],r,r+.5,2.2)
  for(const s of [1,-1]){
-  bar([s*5.6,-4.6,-2.3],[s*1.3,-17.2,2.4],1.05+muscle*.4,.75,1.3)
-  bar([s*2.6,-7.5,-5.2],[s*6,-18,-5],1.9+muscle*.8,2.3+muscle,2.6)
+  bar([s*5.4,-4.6,-2.3],[s*1.5,-17.6,1.9],.8+m*.25+muscle*.4,.55+m*.2,1.9)
+  bar([s*(2.2+m*.4),-7.5,-5.2],[s*(5+m),-18,-5],1.45+m*.45+muscle*.8,1.8+m*.5+muscle,2.6)
  }
  if(m>.4)out.push(ellipsoid([0,-12.6,3.1-.3],[.85,1.25,.8*m],1.1,{bone:'neck'}))
  return out
 }
 // Lines of the eye opening in the plane in front of the eye: x runs from the nose to the temple.
 export function lidLines(eyes=1,{female=0,open=1}={}){
- const inner=-1.26*eyes,outer=1.3*eyes,upper=(.45+.05*female)*eyes*open,lower=-.4*eyes*open
+ const inner=-1.38*eyes,outer=1.42*eyes,upper=(.45+.08*female)*eyes*open,lower=-.44*eyes*open
  const arc=(t,height,lean)=>height*Math.pow(Math.max(0,1-Math.pow(Math.abs(2*t-1),2.3)),.8)*(1+lean*(2*t-1))
- const base=t=>lerp(-.14,.1,t)*eyes
+ const base=t=>lerp(-.16,.12,t)*eyes
  return {inner,outer,upper:x=>{const t=(x-inner)/(outer-inner);return base(t)+arc(t,upper,-.1)},lower:x=>{const t=(x-inner)/(outer-inner);return base(t)+arc(t,lower,.12)}}
 }
 export const eyeCenter=side=>[side*3.15,0,6.85]
 
 // Height of the line between the lips at a distance from the middle.
-export const lipLine=x=>-7.08+.07*Math.cos(Math.min(1,Math.abs(x)/.9)*Math.PI)-.05*Math.min(1,Math.abs(x)/2.3)
-export const mouthWidth=2.12
+export const lipLine=x=>-7.08+.07*Math.cos(Math.min(1,Math.abs(x)/.9)*Math.PI)+.07*Math.min(1,Math.abs(x)/2.3)**2
+export const mouthWidth=2.4
+// How far the red of the lips reaches above and below that line.
+export function lipHeights(x,full=1){
+ const far=Math.abs(x),t=Math.min(1,far/(mouthWidth+.06)),round=(1-t*t)
+ return {upper:full*(.6*round**.72*(1-.2*Math.exp(-((x/.3)**2)))+.09*Math.exp(-(((far-.55)/.38)**2))*round),lower:full*.8*round**.85}
+}
 export const jawPivot=[0,-2.2,-.2]
 const ease=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
 // How much a point of the head follows the jaw.
@@ -102,7 +109,7 @@ export function faceShapes({eyes=1,female=0}={}){
   if(dz<0||r>er*1.9||dx<lids.inner*1.15||dx>lids.outer*1.15)return null
   const x=Math.max(lids.inner,Math.min(lids.outer,dx)),top=Math.atan2(lids.upper(x),Math.sqrt(Math.max(.01,er*er-x*x))),low=Math.atan2(lids.lower(x),Math.sqrt(Math.max(.01,er*er-x*x))),angle=Math.atan2(dy,dz),turn=(low-top)*amount
   if(angle<(top+low)/2)return amount>.3?[0,(top-low)*er*.06*ease(low-.5,low,angle),0]:null
-  const share=1-ease(top+.08,top+1.05,angle),a=angle+turn*share,flat=Math.hypot(dy,dz),out=Math.max(flat,flat+.05*share)
+  const share=(1-ease(top+.08,top+.95,angle))*ease(er*1.7,er*1.2,r)*ease(lids.inner*1.15,lids.inner*.98,dx)*ease(lids.outer*1.15,lids.outer*.98,dx),a=angle+turn*share,flat=Math.hypot(dy,dz),out=Math.max(flat,flat+.05*share)
   return [0,cy+out*Math.sin(a)-p[1],cz+out*Math.cos(a)-p[2]]
  }
  const pull=(list)=>p=>{const out=[0,0,0];for(const [c,r,v,mirror=true] of list)for(const s of mirror?[1,-1]:[1]){const w=near(p,[s*c[0],c[1],c[2]],r);if(w>.002){out[0]+=s*v[0]*w;out[1]+=v[1]*w;out[2]+=v[2]*w}}return out}

@@ -44,6 +44,19 @@
 - `fur` grows fur or grass on any part and follows the skeleton of an animal.
 - `cloth` lets a sheet fall onto solids or hang in the wind, as a closed part or as a clip that repeats.
 
+### Lifelike people
+- Skin of `person` has pores, wrinkles that follow `age`, uneven color and moist lips. Lashes, eyebrows and beard are single hairs that move with the face. Nails, lid folds and folds in the clothes.
+- New proportions of women's and men's faces and necks, and separate fingers.
+- People shift their weight, glance around, breathe and narrow their eyes when they smile. The eyes lead when the head turns. A walk rises and falls as little as a real one.
+- Vormo paints skin pictures only for a render or an export, so `check` stays quick.
+- The fast preview follows `camera from ... to ...`.
+
+### Liquids, smoke and fire
+- `liquid ... in cup volume 200ml` fills a vessel of any shape to the exact height. New units `ml`, `cl` and `l`.
+- `liquid ... pour`, `box` and `ball` simulate pouring and splashing as a clip that keeps its volume.
+- `smoke` with `fire`, and `cloud`. Both renderers draw real volumes, and flames light their surroundings.
+- `vormo export --to=vdb` writes OpenVDB files. The GLB shows liquid frame by frame and smoke as transparent skins.
+
 ### Project
 
 - The Apache License 2.0, a security policy and issue forms.

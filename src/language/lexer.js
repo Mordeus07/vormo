@@ -1,7 +1,7 @@
 import {problem} from './diagnostics.js'
 
 const blockCommands=new Set(['repeat','def','group','if','mesh','brushes','rig','skin','clip','correct','blob','terrain','place','act'])
-const pattern=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|m|deg)?(?![a-zA-Z0-9_])|[a-zA-Z][a-zA-Z0-9_]*|==|!=|<=|>=|[+\-*/%=<>(){},.\[\]?:]/y
+const pattern=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|ml|cl|m|l|deg)?(?![a-zA-Z0-9_])|[a-zA-Z][a-zA-Z0-9_]*|==|!=|<=|>=|[+\-*/%=<>(){},.\[\]?:]/y
 
 // Turn source text into nested rows of tokens. `errors` receives problems that affect one line only.
 export function lex(text,errors,file){
@@ -22,7 +22,7 @@ export function lex(text,errors,file){
    if(!hit){
     const number=/^[\d.]+[a-zA-Z]\w*/.exec(line.slice(pos)),where={line:i+1,col:pos+1,file}
     if(!bad)attempt(()=>number?
-     problem(where,'TOKEN','Unknown unit in '+number[0],'Use mm, cm, m or deg directly after a number.'):
+     problem(where,'TOKEN','Unknown unit in '+number[0],'Use mm, cm, m, deg, ml, cl or l directly after a number.'):
      problem(where,'TOKEN','Unexpected character '+JSON.stringify(line[pos]),'Use simple names, #rrggbb colors and // comments.'))
     bad=true;pos+=number?number[0].length:1
     continue

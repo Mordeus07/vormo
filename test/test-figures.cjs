@@ -60,7 +60,8 @@ function characters(){
  const pair=compile('person tall height 1.95m weight .8 muscle .7 detail low\nperson toon height 1.1m head 1.9 eyes 1.4 female 1 detail low sleeves 1\n',{},quiet),width=id=>pair.parts.get(id+'_head').width/pair.summary.bounds.max[1]
  const share=id=>pair.parts.get(id+'_head').height/(pair.parts.get(id+'_head').top)
  assert.ok(share('toon')>share('tall')*1.35);assert.ok(width('toon')>0);near(pair.parts.get('toon_head').top,1.1,.01)
- assert.ok(!pair.parts.has('toon_arm_left')&&pair.parts.has('tall_arm_left'))
+ // The wrist shows between a long sleeve and the hand.
+ for(const name of ['toon','tall'])assert.ok(pair.parts.get(name+'_arm_left').bottom<=pair.parts.get(name+'_hand_left').top+.004)
  // A child has a larger head and a straight body, whatever else is asked for.
  const ages=compile('person kid height 1.2m age 7 female 1 detail low\nperson adult height 1.7m age 30 female 1 detail low\n',{},quiet),chest=id=>ages.parts.get(id+'_shirt').depth/ages.parts.get(id+'_head').top
  assert.ok(share('toon')>0&&ages.parts.get('kid_head').height/ages.parts.get('kid_head').top>1.15*ages.parts.get('adult_head').height/ages.parts.get('adult_head').top);assert.ok(chest('kid')<chest('adult')*.92,'Child '+chest('kid')+' adult '+chest('adult'))

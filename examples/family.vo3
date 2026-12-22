@@ -1,0 +1,18 @@
+// Two people with pores, wrinkles, lashes and nails. Render it with --photo --clip=chat --time=1.7
+model "Family"
+look studio
+camera from (12cm,1.62m,1.62m) to (12cm,1.52m,0) lens 70 aperture 5.6 focus nina_head
+
+person nina at (-6cm,0,0) facing 12 height 1.68m age 27 female 1 weight .35 haircut long hair #3b2415 skin #dba98c iris #6a5a3a lips .6 shirt #3f5f73 trousers #2c3140 sleeves .95
+person omar at (38cm,0,-8cm) facing -14 height 1.8m age 68 weight .5 haircut short hair #a9a6a0 beard .55 skin #b98260 iris #4a6272 shirt #7a6a52 trousers #34343a sleeves .95
+
+act chat on nina duration 4 {
+ idle
+ face smile .8 from .5 to 3.8
+}
+act listen on omar duration 4 {
+ idle
+ face smile .45 from .3 to 3.8
+}
+check feet chat within 1mm
+check feet listen within 1mm

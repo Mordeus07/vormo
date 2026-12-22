@@ -10,7 +10,7 @@ act stroll on eva duration 1.6 {
 check clothes stroll within 1cm
 ~~~
 
-`haircut` is `bald`, `buzz`, `short`, `quiff`, `bob`, `long`, `ponytail`, `curly` or `afro`. `length .7` cuts it shorter and `curl .5` adds waves. Every hair grows from the scalp, follows the head and hangs down, so it also fits a head of another shape. `detail low` uses 2,600 wide strands for games, `standard` 9,500 and `high` 22,000.
+`haircut` is `bald`, `buzz`, `short`, `quiff`, `bob`, `long`, `ponytail`, `curly` or `afro`. `length .7` cuts it shorter and `curl .5` adds waves. Every hair grows from the scalp, follows the head and hangs down, so it also fits a head of another shape. `detail low` uses 2,600 wide strands for games, `standard` 9,500 and `high` 14,000 thinner ones.
 
 `skirt .62` sews a skirt that reaches just below the knee. 1 reaches the ankle. `skirt_color` gives it a color of its own, otherwise it takes that of the shirt.
 

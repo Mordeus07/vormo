@@ -15,6 +15,9 @@ export function describe(q){
 export function parseNumber(text){
  const v=parseFloat(text)
  if(text.endsWith('deg'))return angleOf(v)
+ if(text.endsWith('ml'))return quantity(v*1e-6,3)
+ if(text.endsWith('cl'))return quantity(v*1e-5,3)
+ if(text.endsWith('l'))return quantity(v*1e-3,3)
  if(text.endsWith('mm'))return lengthOf(v*.001)
  if(text.endsWith('cm'))return lengthOf(v*.01)
  return text.endsWith('m')?lengthOf(v):quantity(v)
@@ -22,11 +25,12 @@ export function parseNumber(text){
 export const accepts={
  length:q=>!q.bool&&(q.l===1||isBare(q)),
  angle:q=>!q.bool&&q.l===0,
+ volume:q=>!q.bool&&q.l===3,
  number:isBare,
  any:q=>!q.bool,
  condition:q=>Boolean(q.bool)
 }
-export const expected={length:'a length',angle:'an angle',number:'a plain number',any:'a number',condition:'a condition such as width > 1m'}
+export const expected={length:'a length',angle:'an angle',volume:'a volume',number:'a plain number',any:'a number',condition:'a condition such as width > 1m'}
 
 // Values that are added or compared must share units. A bare number adopts the other unit.
 export function shared(a,b){

@@ -116,6 +116,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
    if(!mats.has(id)){
     const m=structuredClone(json.materials[p.material])
     if(style)m.name=style
+    if(pbr.haze){const body=m.pbrMetallicRoughness;m.alphaMode='BLEND';m.doubleSided=true;body.baseColorFactor=[...(body.baseColorFactor||[1,1,1,1]).slice(0,3),pbr.haze]}
     if(textureKey(style,pbr)&&p.attributes.TEXCOORD_0!==undefined){
      m.pbrMetallicRoughness.baseColorTexture=mapFor(style,pbr,'color')
      m.pbrMetallicRoughness.metallicRoughnessTexture=mapFor(style,pbr,'roughness')
@@ -137,7 +138,10 @@ export function finishGLB(raw,scene,rig,withLights=false){
      m.extensions={...m.extensions,[anisoExtension]:{anisotropyStrength:anisotropy,anisotropyRotation:(pbr.grain_angle||0)*Math.PI/180}}
     }
     const optics={...physical[style],...pbr},extend=(name,value)=>{used.add(name);m.extensions={...m.extensions,[name]:value}}
-    if(optics.clear>0){
+    // Most programs hide one clear thing behind another. A colored drink in a glass is therefore written as solid color.
+    const color=m.pbrMetallicRoughness.baseColorFactor||[1,1,1],drink=pbr.liquid&&Math.max(...color.slice(0,3))-Math.min(...color.slice(0,3))>.25
+    if(drink)m.pbrMetallicRoughness.roughnessFactor=.08
+    else if(optics.clear>0){
      extend('KHR_materials_transmission',{transmissionFactor:optics.clear})
      extend('KHR_materials_ior',{ior:optics.ior??1.5})
      const tint=m.pbrMetallicRoughness.baseColorFactor||[1,1,1,1]

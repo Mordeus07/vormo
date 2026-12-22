@@ -1,0 +1,28 @@
+// Flames, smoke and a glass of tea. Render with --photo --clip=burn --time=1
+model "Campfire"
+look studio
+exposure -1.6
+ground #4a4742
+camera (24,9) lens 60
+mat bark walnut
+mat stone concrete #7d7a74
+mat steel brushed #9aa0a6
+mat glass glass #eef6f4
+mat tea water #b5541a depth 5cm
+
+repeat i in 9 {
+ sphere rock (4cm+(i%3)*8mm) stone floor offset (17cm*cos(i*40),0,17cm*sin(i*40))
+}
+repeat i in 5 {
+ cylinder log (2.2cm,22cm) bark turn (-34*sin(i*72),0,34*cos(i*72)) floor offset (5.5cm*cos(i*72),0,5.5cm*sin(i*72))
+}
+smoke fire at (0,11cm,0) radius 7cm height 95cm width 46cm fire 1 density .8 wind (.08,0,0) seconds 3 clip burn duration 2
+
+// Tea that stands exactly as high as 180 ml reach.
+cylinder outer (3.6cm,9cm) glass floor offset (33cm,0,14cm)
+cylinder inner (3.3cm,9cm) at (33cm,5.3cm,14cm)
+subtract cup outer [inner]
+liquid drink in cup volume 180ml mat tea
+
+allow overlap [log_*]
+check watertight drink

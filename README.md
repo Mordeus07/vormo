@@ -12,6 +12,10 @@ Vormo is a small text language that lets AI agents build 3D models and check the
 | [popup.vo3](examples/popup.vo3): a mechanism whose gaps are proven for the whole clip | [speaker.vo3](examples/speaker.vo3): a parametric assembly of 56 parts |
 | ![Olive oil bottle](docs/images/bottle.jpg) | ![Front fender](docs/images/fender.jpg) |
 | [bottle.vo3](examples/bottle.vo3): hollow glass, oil and a printed label, drawn with `render --photo` | [fender.vo3](examples/fender.vo3): one wrapped skin whose wall is measured everywhere |
+| ![Two people](docs/images/people.jpg) | ![Dress, fur and cloth](docs/images/breeze.jpg) |
+| [family.vo3](examples/family.vo3): two people with wrinkles, lashes and hair, from 20 lines | [breeze.vo3](examples/breeze.vo3): a swinging dress, fur, a tablecloth and a flag |
+| ![Campfire](docs/images/campfire.jpg) | ![Juice runs into a glass](docs/images/pour.jpg) |
+| [campfire.vo3](examples/campfire.vo3): fire and smoke that light the scene, 180 ml of tea | [pour.vo3](examples/pour.vo3): a simulated liquid that keeps its volume |
 
 ![Town in a valley](docs/images/city.jpg)
 
@@ -58,13 +62,14 @@ vormo build table.vo3 --out=models
 | Furniture, products and props | shapes, relative placement, `repeat`, `if`, `def`, `group` |
 | Housings and machine parts | `subtract`, `union`, `intersect`, `fillet`, `chamfer`, `include "std/fasteners"` |
 | Curved panels and trim | `sweep`, `loft`, `surface`, `patch` |
-| People and animals | `person`, `animal`, `act` |
+| People and animals | `person`, `animal`, `act`, `check feet` |
 | Hair, fur and cloth | `haircut`, `skirt`, `fur`, `cloth` |
+| Liquids, smoke and fire | `liquid`, `smoke`, `cloud` |
 | Soft shapes | `blob`, `sculpt`, `retopo` |
 | Landscapes and cities | `terrain`, `road`, `place`, `scatter`, `include "std/city"` |
 | Movement | `rig`, `skin { auto }`, `clip`, inverse kinematics, `check clearance` |
 | Finish | patterns, PNG and JPG images with relief, `decal`, glass, automatic UV unwrapping |
-| Files for making | exact STEP, 3MF, STL, and DXF drawings of a cut |
+| Files for making | exact STEP, 3MF, STL, VDB, and DXF drawings of a cut |
 | Pictures | a fast preview, and `render --photo` with traced light |
 
 `vormo spec` prints the core of the language in about 7 KB and lists the other topics. `vormo spec world` prints one of them, `vormo spec all` everything. The [guides](docs) go deeper.

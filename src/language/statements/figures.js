@@ -15,7 +15,7 @@ function once(key,make){
  return kept.get(key)
 }
 export const topLevel=['person','animal','act']
-const lengths=['height'],plain=['female','weight','muscle','age','head','eyes','jaw','nose','lips','cheeks','sleeves','legs','beard','curl','length','skirt'],colors={skin:'skin',hair:'hair',iris:'iris',lipstick:'lipColor',shirt:'shirt',trousers:'trousers',shoes:'shoeColor',skirt_color:'skirtColor'}
+const lengths=['height'],plain=['female','weight','muscle','age','head','eyes','jaw','nose','lips','cheeks','sleeves','legs','beard','curl','length','skirt'],colors={skin:'skin',hair:'hair',iris:'iris',lipstick:'lipColor',shirt:'shirt',trousers:'trousers',shoes:'shoeColor',skirt_color:'skirtColor',nails:'nails'}
 const ranges={height:[.3,3],female:[0,1],weight:[0,1],muscle:[0,1],age:[2,95],head:[.7,2.6],eyes:[.7,1.8],sleeves:[.1,1],legs:[.2,1],length:[.2,2],skirt:[.15,1]}
 // person hero height 1.75m female 1 age 25 skin #c98f6b shirt #2a5d8f
 function person(s){
@@ -150,14 +150,17 @@ function moveClip(clip,place){
  const f=new Quaternion(...q),back=f.clone().invert()
  return {...clip,contacts:clip.contacts.map(contact=>({...contact,point:move(contact.point)})),tracks:clip.tracks.map(track=>({...track,keys:track.keys.map(key=>key.turn?{...key,turn:f.clone().multiply(new Quaternion(...key.turn)).multiply(back).toArray()}:key.offset?{...key,offset:spin(key.offset)}:key)}))}
 }
+const painted=new WeakMap()
+const pictureOf=picture=>()=>{if(!painted.has(picture)){const {width,height,rgb}=typeof picture==='function'?picture():picture;painted.set(picture,png(width,height,rgb))}return painted.get(picture)}
 export function addFigurePart(s,id,rig,{id:name,mesh,rest,shaped=rest,look,joint,skin,shapes=[]}){
  const {c}=s,key=id+'_'+name,node={kind:'mesh',id:key,mesh,color:look.picture?'#ffffff':look.color,metal:0,rough:look.rough,...(look.double?{doubleSided:true}:{})}
  c.count(s,mesh.index.length/3,'Use detail low.')
  const box=c.withModel([node],model=>c.boundsOf(model.box(model.root)))
  const part={id:key,line:s.head.line,kind:'figure',figure:id,...box}
  c.ids.set(key,part);c.parts.set(key,part);c.nodes.set(key,node);c.order.push(part);c.scene.nodes.push(node)
- const settings={...(look.coat?{coat:look.coat}:{}),...(look.scatter?{scatter:.0028}:{})}
- if(look.picture){const image='figure:'+key;c.images.set(image,png(look.picture.width,look.picture.height,look.picture.rgb));settings.image=image;settings.fit=true}
+ const settings={...(look.coat?{coat:look.coat}:{}),...(look.scatter?{scatter:.002}:{})}
+ if(look.picture){const image='figure:'+key;c.images.set(image,pictureOf(look.picture));settings.image=image;settings.fit=true}
+ for(const [from,to] of [['relief','normal'],['gloss','roughness']])if(look[from]){const image='figure:'+key+':'+to;c.images.set(image,pictureOf(look[from]));settings[to]=image;if(from==='gloss')node.rough=1}
  if(Object.keys(settings).length)c.surfaceSettings[key]=settings
  if(look.scatter)c.painted[key]='skin'
  if(joint){c.attachments.set(key,{part:key,rig:id,joint,line:s.head.line});return}
