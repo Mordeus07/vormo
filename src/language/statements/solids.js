@@ -1,6 +1,7 @@
 import {build,empty} from '../../core.js'
 import {booleanMesh,geometryKernel} from '../../boolean.js'
-import {edgeWords,roundEdges} from '../../fillet.js'
+import {removeNeedles} from '../../cleanup.js'
+import {edgeWords,finishNormals,roundEdges} from '../../fillet.js'
 import {topology} from '../../topology.js'
 import {Diagnostic} from '../diagnostics.js'
 
@@ -34,7 +35,14 @@ function boolean(s,command){
 // Audit a solid from the Manifold kernel and add it as a part that replaces its inputs.
 export function finishSolid(s,id,mesh,source,fields,inputs){
  const {c}=s,node={kind:'mesh',id,mesh,...c.finishOf(source.id)}
- const {report,bounds}=c.withModel([node],model=>({report:topology(model.objects.get(id),{allowInnerShells:true}),bounds:c.boundsOf(model.box(model.root))}))
+ const audit=()=>c.withModel([node],model=>({report:topology(model.objects.get(id),{allowInnerShells:true}),bounds:c.boundsOf(model.box(model.root))}))
+ let {report,bounds}=audit()
+ if(report.degenerateTriangles){
+  // Cuts through a corner or along a seam can leave needle triangles. Rebuild the surface without them.
+  const scale=Math.hypot(bounds.width,bounds.height,bounds.depth),clean=removeNeedles(mesh.position,mesh.index,{shortest:scale*1e-6,thinnest:scale*2e-6})
+  node.mesh=finishNormals(clean.position,clean.index)
+  ;({report,bounds}=audit())
+ }
  if(!report.watertight)s.failHead('BOOLEAN_TOPOLOGY','The generated triangles failed the watertight check','Move near-coincident surfaces apart or simplify the operands.',{topology:report})
  c.count(s,report.triangles,'Reduce tessellation or Boolean steps.')
  c.addPart(s,node,{id,line:s.head.line,kind:'boolean',...fields,...bounds})

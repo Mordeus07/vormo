@@ -117,7 +117,7 @@ export class Compiler{
   return false
  }
  suggest(name,known){
-  const near=known.map(key=>[distance(name,key),key]).filter(([d])=>d>0&&d<=Math.max(1,Math.floor(name.length/3))).sort((a,b)=>a[0]-b[0]).slice(0,3).map(([,key])=>key)
+  const near=known.map(key=>[distance(name,key),key]).filter(([d])=>d>0&&d<=Math.max(1,Math.floor(name.length/2.5))).sort((a,b)=>a[0]-b[0]).slice(0,3).map(([,key])=>key)
   return near.length?{didYouMean:near}:{}
  }
  // A block whose rows edit one object. The object is dropped if any row failed.

@@ -32,6 +32,8 @@ function define(s){
 }
 function groupPlacement(s){
  return readPlacement(s,(option,token,place)=>{
+  // One material for every part, such as a library part that brings no color of its own.
+  if(option==='mat'){place.material=s.peek();s.find(s.c.materials,'material');return true}
   if(option!=='mirror')return false
   place.mirror=s.name()
   if(!['x','y','z'].includes(place.mirror))s.fail('CLAUSE','Unknown mirror axis '+place.mirror,'Use mirror x, mirror y or mirror z.',{},token)
@@ -50,6 +52,13 @@ function runGroup(s,name,rows,env){
  c.run(rows,{env,local:new Set(),prefix:scope.prefix+name+'_',suffix:scope.suffix,depth:scope.depth+1,editing:null})
  group.members=c.order.slice(start.parts)
  c.ids.set(id,group);c.groups.push(group)
+ if(place.material)for(const part of c.visibleMembers(group)){
+  const node=c.nodes.get(part.id)
+  for(const key of ['color','metal','rough','glow'])delete node[key]
+  Object.assign(node,c.materials.get(place.material))
+  delete c.painted[part.id];delete c.surfaceSettings[part.id]
+  c.paint(part.id,{material:place.material})
+ }
  // A definition can contain only calculations and checks.
  if(!group.members.length&&!place.kind&&!place.turn&&!place.mirror)return
  if(group.members.length||!c.errors.size)placeGroup(c,s,group,place,start)

@@ -1,18 +1,79 @@
+import version from 'n3-version'
 import {lookSpec} from '../looks.js'
+import library from 'n3-library'
 
-export const reference = `N3 v0.12. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+const signatures=Object.entries(library).map(([name,text])=>name+': '+[...text.matchAll(/^def (.*) \{$/gm)].map(match=>match[1]).join(', ')).join('. ')
+
+// The language reference in sections. An agent can read all of it or one topic.
+const topics={
+ basics:`One statement per line. // starts a comment. X points right, Y up, Z to the front. Declare a name before using it.
 model "Name"
-param length = 80cm
+param length = 80cm            // can be overridden: n3 check a.n3 length=95cm
 let half = length / 2
-mat shell #ff8031 metal 0.3 rough 0.4 glow 0
-box base (length, 4cm, 30cm) shell round 1cm floor
-cylinder stem (4cm, half) shell on base
+mat shell #ff8031 metal .3 rough .4 glow 0
+box base (length,4cm,30cm) shell round 1cm floor
+cylinder stem (4cm,half) shell on base
 check touch stem base
-assert stem.bottom == base.top
-Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
-Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
-Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\nBoolean: subtract out base [cavity,vent_*,screw_*], union out [a,b], intersect out [a,b]. Prefix* expands earlier generated part IDs in declaration order. Operands are consumed for export but remain available by ID. Use closed oriented solids. A subtract cutter must remove measurable volume. First operand provides the material.\nChecks: check void out from (x,y,z) to (x,y,z) radius r (optional radius samples center plus 8 rays); check solid out at (x,y,z); check watertight out. Void and solid probe actual triangles. Sampled clearance does not certify an entire volume.\nForms: profile outline [(x,y),...] is a CCW closed cross-section. section name at z [(x,y),...] declares a named XY station. sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel; capped by default, use uncapped to leave ends open. loft solid [a,b,c] smooth steps 10 mat steel creates a capped solid from equal CCW sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses sections strictly increasing in X; omit thickness for a two-sided surface. Thickness is along -Y. Loft and surface accept range (startZ,endZ) to trim at station planes. check intersections part tests the generated triangles. check seam a end b start within .1mm angle 15deg compares corresponding boundary vertices and optionally the sampled tangent angle. Surface boundaries are start, end, left and right.
-Sculpting: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { opens an explicit editable cage, with vertex (x,y,z) and face [vertexIDs] rows, zero-based IDs, three or four vertices per face, outward winding. subdivide fine base steps 2 uses Catmull–Clark. split edited fine edge (v0,v1) splits the selected edge. region cheek at (x,y,z) radius (rx,ry,rz) mirror x defines a brush volume. sculpt edited fine { uses move cheek by (dx,dy,dz), inflate cheek by d, smooth cheek strength s steps n, or vertex ID at (x,y,z) rows. Close blocks with } on its own line. brushes name { stores reusable edits; sculpt result base using name applies them to another cage. retopo game edited guide base budget 1400 maxmove 20mm fits a guide to a sculpt; maxmove is optional. Cooked inputs are consumed for export and still available by ID. check faces game atmost 1400. check deviation game edited within 4mm measures sampled bidirectional surface distance. check silhouette game edited min .97 compares four orthographic masks. Use node n3.cjs topology source.n3 --part=game to get editable face loops and stable local IDs.
-Motion: rig name { declares joint id [parent id] at (worldX,worldY,worldZ) axis (x,y,z) limits (min,max). Use slide id with the same fields for a linear joint with distance limits in metres. attach part to rig.joint preserves its rest transform. skin part to rig { accepts blend jointA jointB along y from a to b and optional vertex ID weights [(joint,weight),...]. Blend uses rest-world X, Y or Z and smooth interpolation. Up to four influences per vertex. clip name on rig duration seconds { accepts key joint at seconds angle degrees for a rotating joint or key slideId at seconds distance length for a sliding joint. Keys must start at 0 per joint and increase in time. check weights part checks normalization. check angle clip joint at seconds equals degrees within toleranceDeg. Use check distance for a sliding joint. Build exports glTF node animation and skinning. Render with --clip=name --time=seconds.\nIK: inside a rig, declare ik grip root shoulder mid elbow tip (x,y,z) bend positive [within .1mm] [marker cursor]. The root and its immediate rotation child must share a plane and axis. In a clip, write target grip at seconds point (x,y,z). Use two or more target keys starting at zero. Target segments interpolate in a straight line, respecting link reach and baked joint limits. check reach clip grip at seconds within .1mm measures tip tracking. Marker parts follow the same target in the GLB. Append ease linear|in|out|inOut to the ending key or target of a segment to change its timing. Use linear (default) on the first key. Curves export as sampled rotation or translation channels.\nCorrective shapes: correct name on part drive joint from 0 to 100 ease in { reshapes a skin as a joint turns. It has no effect at from and before it, and full effect at to. Rows describe the surface with the driver at its to value and other joints at rest: preserve volume [strength 0..1] restores the volume lost at a rotating joint, and move|inflate|smooth region use the sculpt syntax with regions placed on the rest shape. The GLB stores them as morph targets with animated weights. check volume part in clip at seconds min .98 and check area part in clip at seconds min .2 compare the posed skin with its rest shape. check intersections part in clip at seconds finds a skin passing through itself.\nClearance over time: check clearance clip [partA,prefix_*] [partB] min 2mm [from seconds to seconds] bounds the smallest surface distance between every listed pair for the whole clip or time range, including between keys. It uses the actual triangles, rigid attachments, IK markers and skin weights. A failure lists the parts, closest points, joint values, clearance and violation time ranges. The passing result reports the closest approach and provenM, the proven lower bound.\n`+lookSpec
-
-export const specification=()=>reference
+Units: mm, cm, m and deg directly after a number. A bare number is metres where a length is expected and degrees where an angle is expected. Lengths and angles do not mix: w/2 is a length, w/10cm a plain number. Write 200mm, not 200.
+Math: + - * / %, pi, sqrt, abs, sin, cos, tan, asin, acos, atan, atan2(y,x), hypot(a,b), min(a,b), max(a,b), floor, ceil, round. Trigonometry uses degrees. Choose with condition ? a : b.
+Measurements of an earlier part or group: id.width/height/depth, id.x/y/z (center), id.left/right/bottom/top/back/front.`,
+ shapes:`box (X,Y,Z), sphere (radius), ellipsoid (X,Y,Z), cylinder (radius,height) along Y, ring (majorRadius,tubeRadius) in the XY plane, lathe [(radius,y),...] around Y, extrude (depth) [(x,y),...] along Z, tube (radius) [(x,y,z),...] along a smooth path.
+Order: shape, ID, dimensions, optional material, then clauses.
+Placement, choose one: floor | at (x,y,z) | on, under, left, right, front, behind or center TARGET. Without one the center is the origin. Face placements center the other two axes on the target. TARGET is a part or a group.
+gap d separates the faces. offset (x,y,z) moves in world axes afterwards. turn (x,y,z) rotates in degrees before the part is measured and placed.
+round r rounds a box or extrusion (bevel means the same). cap closes the ends of a tube. detail low|standard|high sets sampling, for one shape or once for the model before any shape. budget triangles N sets a ceiling.`,
+ logic:`repeat i in 4 { ... }          // i counts from 0. Close with } on its own line
+if width > 1m and legs == 4 { ... } else if width > 60cm { ... } else { ... }
+let count = width > 1m ? 6 : 4
+Compare with ==, !=, <, <=, >, >= and combine with and, or, not. A let inside an if stays visible after it.
+IDs made in a repeat end in _0, _1 and so on. Refer to one as post[2] or post[i-1], and to all as post_* in lists.
+repeat, if and let also work inside rig, clip, skin, mesh, blob, sculpt and correct blocks. Joint names get the same suffix.
+include "parts/leg.n3" adds the definitions of another file. Paths are relative to the file that contains the line. include "std/fasteners" loads a built-in library. ${signatures}.`,
+ groups:`def leg(h) { ... } defines a block with parameters. use a = leg(70cm) builds it with IDs that start with a_.
+group arm { ... } makes a named group in place. Both take placement after the header, and the whole block moves as one rigid unit:
+use a = leg(70cm) turn (0,45,0) at (30cm,0,0)
+use b = leg(70cm) mirror x at (-30cm,0,0) mat steel
+group lamp turn (0,30,0) on table {
+at puts the origin of the block at that point. turn and mirror x|y|z act around that origin. The other placements use the measured bounds. mat gives every part one material. A group works as a target, in lists, in attach and in touch, clear, gap, inside and ground checks. Use groups for anything that repeats, turns or mirrors instead of calculating each part.`,
+ checks:`check touch A B: surfaces meet and do not cut into each other. check clear A B: they do not cut into each other. check gap A B min 2mm [max 5mm]. check apart [post_*,shelf]: no pair in the list collides. check ground A. check inside A B compares bounding boxes. All but inside measure the real triangles with 0.01 mm tolerance. assert a.top == b.bottom tests any condition.
+check watertight A. check void A from (x,y,z) to (x,y,z) radius r: the path is open. check solid A at (x,y,z). check intersections A: the surface does not cross itself.
+Geometry checks run on the finished model, so later groups and attachments count.
+Every compilation reports all independent errors at once. It also reviews the model without being asked. FLOATING: a part that nothing holds, with moveBy. HIDDEN: a part inside another solid. COPIES_OVERLAP: repeated parts that collide. COPLANAR: two colors on one visible plane. SCALE: sizes that look like millimetres written as metres. Fix warnings, or accept them with allow floating [part] or allow overlap [a,b]. overlaps lists parts that share much volume. That is normal for embedded details.`,
+ solids:`subtract out base [cavity,vent_*], union out [a,b], intersect out [a,b]. Operands must be closed and are replaced by the result. The first gives the material.
+fillet out part radius 3mm [edges WORDS] [near (x,y,z) radius r] [steps n] rounds sharp edges of a finished solid. chamfer out part size 2mm ... cuts them flat. WORDS narrow the choice together: all, top, bottom, left, right, front, back, vertical, horizontal, convex (outer edges), concave (inner corners). Example: fillet soft body radius 4mm edges top convex. An error states the largest radius that fits.`,
+ forms:`profile outline [(x,y),...] is a counterclockwise closed cross-section. section name at z [(x,y),...] is one at a station.
+sweep rail outline along [(x,y,z),...] steps 32 up (0,1,0) twist 25 mat steel, capped unless uncapped. loft solid [a,b,c] smooth steps 10 mat steel joins equal counterclockwise sections ordered in +Z. surface skin [a,b,c] smooth steps 10 across 3 thickness 2mm mat coat uses open sections with increasing X. Thickness goes toward -Y. Loft and surface accept range (startZ,endZ).
+check seam a end b start within .1mm angle 15deg compares boundaries named start, end, left and right.`,
+ organic:`blob body blend 3cm [detail 8mm] mat fur { melts pieces into one closed skin. Rows:
+ ball (x,y,z) radius 5cm, or radius (rx,ry,rz)
+ limb (from) (to) radius 3cm to 2cm
+ carve ball ... or carve limb ... removes material
+Each row can end with blend 1cm for a tighter joint and mirror x|y|z for a mirrored twin. Smaller detail costs more triangles. This is the quickest way to make characters, animals, handles and soft shapes.
+A blob is an editable cage. region cheek at (x,y,z) radius (rx,ry,rz) mirror x selects vertices. sculpt edited body { takes move cheek by (x,y,z), inflate cheek by d, smooth cheek strength s steps n, and vertex ID at (x,y,z).
+Other cages: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { with vertex (x,y,z) and face [ids] rows. subdivide fine base steps 2. split edited fine edge (v0,v1). brushes name { stores edits for sculpt out part using name. retopo game sculpted guide base budget 1400 maxmove 20mm.
+check faces game atmost 1400. check deviation game sculpted within 4mm. check silhouette game sculpted min .97. n3 topology file.n3 --part=game prints vertex and face IDs.`,
+ textures:`mat wood image "oak.png" tile 40cm repeats an 8-bit PNG at its real size on every side of a part. mat sign image "logo.png" fit stretches it over each side. A color after mat name tints the image. Paths are relative to the source, inside its folder.
+unwrap part [margin 6] gives a part texture coordinates that never overlap, for painting or baking. With fit the image then follows that layout. unwrap also accepts a list or a group.`,
+ motion:`rig arm {
+ joint shoulder at (x,y,z) axis (0,0,1) limits (-90,90)
+ joint elbow parent shoulder at (x,y,z) axis (0,0,1) limits (0,140) tip (x,y,z)
+ slide lift at (x,y,z) axis (0,1,0) limits (0,20cm)
+}
+Points and axes are in world space at rest. Zero must lie inside the limits. attach part to arm.elbow follows a joint rigidly. attach [a,b_*] to arm.elbow and groups also work.
+skin body to arm { auto blend 4cm } binds a flexible part to the nearest bones. tip marks the end of a last bone. Instead of auto, use blend shoulder elbow along y from a to b. vertex ID weights [(joint,w),...] overrides one vertex.
+clip wave on arm duration 2 { key elbow at 0 angle 0, then key elbow at 1 angle 60 ease inOut on its own line. Slides use distance. Keys start at 0 for each joint and increase. ease linear|in|out|inOut shapes the segment that ends at the key.
+IK: in the rig, ik grip root shoulder mid elbow tip (x,y,z) bend positive [within .1mm] [marker part]. In the clip, target grip at seconds point (x,y,z). check reach wave grip at 1 within .1mm.
+check clearance wave [hand,arm_*] [table] min 2mm [from 0 to 1.5] proves a gap for the whole time, also between keys. check angle wave elbow at .5 equals 30 within .1. check distance for slides. check weights body.
+correct bend on body drive elbow from 0 to 100 ease in { reshapes skin as a joint turns, with rows preserve volume [strength 0..1] and move|inflate|smooth region. check volume body in wave at 1 min .98. check area body in wave at 1 min .2. check intersections body in wave at 1.`,
+ appearance:lookSpec,
+ commands:`n3 check file.n3 [name=value] prints measurements, warnings and errors as JSON. n3 render file.n3 --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. n3 build file.n3 --out=dir writes GLB, PNG and scene JSON. n3 inspect file.n3 --part=id. n3 topology file.n3 --part=id. n3 spec topic.
+Work in short rounds: write the main volumes, check, render, look at the image, fix every error and warning, then add detail. Test a second set of parameters before finishing.`
+}
+export const topicNames=Object.keys(topics)
+const title=name=>'## '+name+'\n'+topics[name]
+export const reference='N3 '+version+' language reference. Topics: '+topicNames.join(', ')+'.\n\n'+topicNames.map(title).join('\n\n')
+export function specification(topic){
+ if(topic===undefined)return reference
+ if(!Object.hasOwn(topics,topic))throw Error('Unknown topic '+topic+'. Choose '+topicNames.join(', '))
+ return title(topic)
+}

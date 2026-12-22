@@ -1,0 +1,30 @@
+// Wheels and gears. The axle runs along X through the origin.
+
+// Spoked wheel with a tire.
+def wheel(radius,width,spokes) {
+ let tire = min(.18*radius,width/2)
+ ring tread (radius-tire,tire) turn (0,90,0)
+ cylinder rim_outer (radius-1.6*tire,width*.62) turn (0,0,90)
+ cylinder rim_inner (radius-2.2*tire,width) turn (0,0,90)
+ subtract rim rim_outer [rim_inner]
+ cylinder hub (.17*radius,width*.8) turn (0,0,90)
+ repeat i in spokes {
+  let a = i*360/spokes
+  let reach = radius-2*tire
+  box spoke (width*.3,reach,.1*radius) turn (a,0,0) at (0,reach/2*cos(a),reach/2*sin(a))
+ }
+}
+// Spur gear for display. size is the outer radius.
+def gear(size,width,teeth,bore) {
+ let root = size*(1-2.4/teeth)
+ let half = size*pi/teeth/2
+ cylinder disc (root,width) turn (0,0,90)
+ cylinder axle (bore,width*2) turn (0,0,90)
+ repeat i in teeth {
+  group t turn (i*360/teeth,0,0) {
+   extrude tooth (width) [(-half*1.2,root-.1*size),(half*1.2,root-.1*size),(half*.6,size),(-half*.6,size)] turn (0,90,0) at (0,(root-.1*size+size)/2,0)
+  }
+ }
+ union blank [disc,t_*]
+ subtract body blank [axle]
+}

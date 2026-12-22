@@ -1,0 +1,25 @@
+// Metric fasteners. Each origin lies on the surface the head or nut rests on, with the axis along Y.
+// Sizes follow the nominal thread diameter d. Threads are not modelled.
+
+// Hexagonal bolt. The shank points down.
+def hex_bolt(d,length) {
+ extrude head (.65*d) [(d,0),(.5*d,.866*d),(-.5*d,.866*d),(-d,0),(-.5*d,-.866*d),(.5*d,-.866*d)] turn (90,0,0) at (0,.325*d,0)
+ cylinder shank (d/2,length) at (0,-length/2,0)
+}
+def hex_nut(d) {
+ extrude blank (.8*d) [(d,0),(.5*d,.866*d),(-.5*d,.866*d),(-d,0),(-.5*d,-.866*d),(.5*d,-.866*d)] turn (90,0,0) at (0,.4*d,0)
+ cylinder bore (d/2,d) at (0,.4*d,0)
+ subtract nut blank [bore]
+}
+def washer(d) {
+ cylinder disc (1.1*d,.16*d) at (0,.08*d,0)
+ cylinder hole (.55*d,d) at (0,.08*d,0)
+ subtract ring_body disc [hole]
+}
+// Socket head cap screw with a hexagonal recess.
+def cap_screw(d,length) {
+ cylinder raw (.75*d,d) at (0,d/2,0)
+ extrude recess (.6*d) [(.48*d,0),(.24*d,.416*d),(-.24*d,.416*d),(-.48*d,0),(-.24*d,-.416*d),(.24*d,-.416*d)] turn (90,0,0) at (0,.8*d,0)
+ subtract head raw [recess]
+ cylinder shank (d/2,length) at (0,-length/2,0)
+}

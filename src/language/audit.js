@@ -32,9 +32,9 @@ export function audit(c,summary){
   }
   if(!relation.penetrating||relation.volumeM3===undefined)continue
   const share=relation.volumeM3/Math.min(relation.firstVolumeM3,relation.secondVolumeM3)
-  // Copies made by one repeat are never meant to run into each other.
+  // Copies made by one repeat should not run into each other. Spokes and petals may share a small center.
   const family=id=>id.replace(/_\d+(?=_|$)/g,'_#')
-  if(a.id!==b.id&&family(a.id)===family(b.id)&&share>.005)
+  if(a.id!==b.id&&family(a.id)===family(b.id)&&share>=.15)
    warn('COPIES_OVERLAP','Repeated parts '+a.id+' and '+b.id+' overlap by '+Math.round(share*100)+'% of their volume','Increase the spacing or make each copy smaller.',{parts:[a.id,b.id],share:Math.round(share*1000)/1000})
   else if(share>=.25)overlaps.push({parts:[a.id,b.id],share:Math.round(share*1000)/1000})
   coplanar(a,b)

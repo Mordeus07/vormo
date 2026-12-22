@@ -20,7 +20,7 @@ export function makeErrorList(){
   get size(){return list.length},
   skip(){skipped++},
   add(report){
-   const key=[report.file,report.line,report.code,report.message].join('|'),known=seen.get(key)
+   const key=[report.file,report.line,report.code,report.message.replace(/_\d+\b/g,'_#')].join('|'),known=seen.get(key)
    // The same line can fail in every pass of a repeat. Report it once.
    if(known){known.occurrences=(known.occurrences||1)+1;return}
    seen.set(key,report);list.push(report)

@@ -235,5 +235,5 @@ async function cli(){
  if(drawn.report)process.exitCode=1
 }
 if(require.main===module)cli().catch(e=>{console.error(JSON.stringify(report(e),null,2));process.exitCode=1})
-export {compile,reference,view,request,glb,studio,finishGLB,flat,initializeBooleans}
+export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

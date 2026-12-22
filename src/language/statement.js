@@ -104,6 +104,10 @@ export class Statement{
  ref({group=false,index=true}={}){
   const t=this.tok(),name=this.name(),value=this.lookup(name,t,index?this.index():'')
   if(!value.id)this.fail('TYPE',name+' is not a part','Use an existing part here.',{},t)
+  if(value.group&&!value.lo){
+   if(this.c.errors.size)throw new Skipped()
+   this.fail('TYPE',name+' has no parts','Add a shape to its block.',{},t)
+  }
   if(value.group&&!group)this.fail('TYPE',name+' is a group','Name one of its parts, such as '+(value.members[0]?.id||name+'_part')+'.',{},t)
   return value
  }
