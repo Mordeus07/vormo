@@ -1,0 +1,51 @@
+// A portable inspection lamp. Positive Z faces the work area.
+model "Portable inspection lamp"
+look studio
+camera (27,17)
+ground #828992
+shadows soft
+ao .9
+param width = 32cm
+param height = 23cm
+param depth = 10cm
+budget triangles 24000
+assert width >= 28cm
+assert height >= 20cm
+assert depth >= 8cm
+
+mat body lacquer #c85820 rough .38 scratches .22 bump .55 texture 512
+mat frame brushed #344658 anisotropy .65 grain_angle 20 scratches .2
+mat trim brushed #aab6c3 gloss .72 anisotropy .62 scratches .15
+mat dark rubber #1a2029
+mat diffuser ceramic #fff5d2 glow .32
+mat status ceramic #9dffcf glow 1.2
+
+box base (width+4cm,2.4cm,depth+7cm) frame floor bevel 3mm
+box pad (width*.72,1.6cm,depth*.58) dark on base bevel 3mm
+box case (width,height,depth) body on pad bevel 11mm
+box bezel (width-2.1cm,height-2.2cm,15mm) frame front case bevel 5mm
+box insert (width-6.6cm,height-6.4cm,8mm) dark front bezel bevel 3mm
+
+repeat i in 8 {
+  let spacing = (insert.width-11mm)/8
+  box strip (spacing*.81,insert.height-16mm,3mm) diffuser front insert offset ((i-3.5)*spacing,0,0) bevel 1mm
+}
+repeat i in 4 {
+  let x = (2*(i%2)-1)*(bezel.width/2-9mm)
+  let y = (2*floor(i/2)-1)*(bezel.height/2-9mm)
+  cylinder screw (3mm,2.5mm) trim front bezel turn (90,0,0) offset (x,y,0)
+  box slot (3mm,.7mm,.4mm) dark front screw turn (0,0,i*42)
+}
+
+let handle_width = width*.65
+tube handle (9mm) [(-handle_width/2,0,0),(-handle_width/2,3cm,0),(-handle_width*.35,5cm,0),(0,5.7cm,0),(handle_width*.35,5cm,0),(handle_width/2,3cm,0),(handle_width/2,0,0)] frame cap detail high on case
+cylinder indicator (2.5mm,2mm) status front bezel turn (90,0,0) offset (0,-bezel.height/2+8mm,0)
+repeat i in 5 {
+  box fin (4.4mm,height*.64,16mm) frame behind case offset ((i-2)*width/9,0,0) bevel 1.5mm
+}
+check ground base
+check watertight case
+check watertight handle
+check touch bezel case
+check touch handle case
+

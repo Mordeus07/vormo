@@ -26,7 +26,10 @@ function meshData(scene){
     v.fromBufferAttribute(n,i).applyNormalMatrix(nm).toArray(normal,i*3)
    }
    const mtl=o.material,style=scene.presentation?.finishes?.[o.name],id=surfaces.length
-   surfaces.push({id:o.name,color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,tex:texture(style),style})
+   const settings=scene.presentation?.surfaces?.[o.name]||{}
+   const angle=(settings.grain_angle||0)*Math.PI/180
+   surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
+    tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
    list.push({pos,normal,uv:u?.array,index,N,id,screen:new Float32Array(3*N)})
   })
   return {list,surfaces,floor:(b.min.y-c.y)*scale}
@@ -46,7 +49,7 @@ function project(list,b){
 }
 function raster(list,w,h,ox,oy,k,depth,buf){
  depth.fill(-Infinity)
- for(const {screen:s,index,N,normal:n,uv,id} of list){
+ for(const {screen:s,pos,index,N,normal:n,uv,id} of list){
   for(let i=0;i<s.length;i+=3){s[i]=ox+k*s[i];s[i+1]=oy-k*s[i+1]}
   const len=index?index.length:N
   for(let t=0;t<len;t+=3){
@@ -57,6 +60,17 @@ function raster(list,w,h,ox,oy,k,depth,buf){
    const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
    const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(h-1,Math.floor(Math.max(ay,by,cy)))
    const inv=1/det,du=ey*inv,dv=-dy*inv,ba=s[b+2]-s[a+2],ca=s[c+2]-s[a+2]
+   let tx=0,ty=0,tz=0
+   const ai=a/3*2,bi=b/3*2,ci=c/3*2
+   if(buf&&uv){
+    const du1=uv[bi]-uv[ai],dv1=uv[bi+1]-uv[ai+1],du2=uv[ci]-uv[ai],dv2=uv[ci+1]-uv[ai+1]
+    const uvDet=du1*dv2-du2*dv1
+    if(Math.abs(uvDet)>1e-10){
+     tx=((pos[b]-pos[a])*dv2-(pos[c]-pos[a])*dv1)/uvDet
+     ty=((pos[b+1]-pos[a+1])*dv2-(pos[c+1]-pos[a+1])*dv1)/uvDet
+     tz=((pos[b+2]-pos[a+2])*dv2-(pos[c+2]-pos[a+2])*dv1)/uvDet
+    }
+   }
    for(let y=y0;y<=y1;y++){
     let u=((x0-ax)*ey-(y-ay)*ex)*inv,v=((y-ay)*dx-(x0-ax)*dy)*inv
     for(let x=x0,i=y*w+x0;x<=x1;x++,i++,u+=du,v+=dv){
@@ -69,7 +83,7 @@ function raster(list,w,h,ox,oy,k,depth,buf){
      buf.id[i]=id
      buf.nx[i]=m*n[a]+u*n[b]+v*n[c];buf.ny[i]=m*n[a+1]+u*n[b+1]+v*n[c+1];buf.nz[i]=m*n[a+2]+u*n[b+2]+v*n[c+2]
      if(uv){
-      const ai=a/3*2,bi=b/3*2,ci=c/3*2
+      buf.tx[i]=tx;buf.ty[i]=ty;buf.tz[i]=tz
       buf.u[i]=m*uv[ai]+u*uv[bi]+v*uv[ci];buf.v[i]=m*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]
      }
     }
@@ -86,7 +100,7 @@ function camera(cam,angle){
 }
 function gbuffer(list,w,h,cam,floor){
  const length=w*h,g={w,h,cam}
- for(let s of ['depth','nx','ny','nz','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
+ for(let s of ['depth','nx','ny','nz','tx','ty','tz','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
  const {left,right,top,bottom}=project(list,cam)
  const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
@@ -226,13 +240,25 @@ function shade(g,surfaces,stage,lights){
   const floor=id[i]<0,m=floor?backdrop:surfaces[id[i]]
   let nx=g.nx[i],ny=g.ny[i],nz=g.nz[i],rough=m.rough,tint=1,metal=m.metal,ao=g.ao[i]
   const sx=i%w/w-.5,sy=Math.floor(i/w)/h-.5
+  let tx=0,ty=0,tz=0,bx=0,by=0,bz=0
+  if(m.tex||m.anisotropy){
+   tx=g.tx[i];ty=g.ty[i];tz=g.tz[i]
+   const dot=tx*nx+ty*ny+tz*nz
+   tx-=dot*nx;ty-=dot*ny;tz-=dot*nz
+   let len=Math.hypot(tx,ty,tz)
+   if(len<1e-8){
+    tx=Math.abs(ny)>.9?1:nz;ty=0;tz=Math.abs(ny)>.9?0:-nx
+    len=Math.hypot(tx,ty,tz)||1
+   }
+   tx/=len;ty/=len;tz/=len
+   bx=ny*tz-nz*ty;by=nz*tx-nx*tz;bz=nx*ty-ny*tx
+  }
   if(m.tex){
-   let {N,slopes,texels}=m.tex,j=(((g.u[i]*N)|0)&(N-1))+N*(((g.v[i]*N)|0)&(N-1))
+   const {N,slopes,texels}=m.tex,j=(((g.u[i]*N)|0)&(N-1))+N*(((g.v[i]*N)|0)&(N-1))
    tint=texels[j];rough*=1-.28*tint
-   const a=slopes[j*2],b=slopes[j*2+1]
-   if(Math.abs(ny)>.88){nx+=a;nz+=b}
-   else{const ox=nx;nx+=a*nz;nz-=a*ox;ny+=b}
-   const inv=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
+   const a=slopes[j*2]*m.bump,b=slopes[j*2+1]*m.bump
+   nx+=a*tx+b*bx;ny+=a*ty+b*by;nz+=a*tz+b*bz
+   const inv=1/Math.hypot(nx,ny,nz)
    nx*=inv;ny*=inv;nz*=inv
   }
   let ndv=Math.max(.0001,nx*V.x+ny*V.y+nz*V.z)
@@ -252,8 +278,14 @@ function shade(g,surfaces,stage,lights){
    let l=lights[k],L=l.dir,ndl=nx*L.x+ny*L.y+nz*L.z
    if(ndl<=0||l.power===0)continue
    let H=l.half,hDot=clamp(nx*H.x+ny*H.y+nz*H.z)
-   let alpha2=Math.max(.0006,rough**4)+l.size*l.size*.071
-   const d=alpha2/(pi*(hDot*hDot*(alpha2-1)+1)**2)
+   const alpha2=Math.max(.0006,rough**4)+l.size*l.size*.071
+   let d=alpha2/(pi*(hDot*hDot*(alpha2-1)+1)**2)
+   if(m.anisotropy){
+    const th=H.x*tx+H.y*ty+H.z*tz,bh=H.x*bx+H.y*by+H.z*bz
+    const along=th*m.cos+bh*m.sin,across=bh*m.cos-th*m.sin
+    const ab=Math.sqrt(alpha2),at=ab+(1-ab)*m.anisotropy**2
+    d=1/(pi*at*ab*((along/at)**2+(across/ab)**2+hDot*hDot)**2)
+   }
    const geom=(rough+1)**2*.125
    const spec=d/(4*(ndv*(1-geom)+geom)*(ndl*(1-geom)+geom))
    let coat=sheen?.065*l.size**2/((1-hDot*hDot+.08*l.size*l.size+.003)**2)*.022:0
@@ -292,8 +324,11 @@ export function studio(r,angle='perspective',quality='standard',overrides={}){
  const stage={...r.stage,...overrides}
  const {list,surfaces,floor}=meshData(r.scene)
  const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor)
- if(stage.shadows!=='off'){occlusion(g,occ);blur(g.ao,w,h,1,g)}
- else g.ao.fill(1)
+ const ao=stage.ao??(stage.shadows==='off'?0:1)
+ if(ao>0){
+  occlusion(g,occ);blur(g.ao,w,h,1,g)
+  for(let i=0;i<g.ao.length;i++)g.ao[i]=1-ao*(1-g.ao[i])
+ }else g.ao.fill(1)
  const lights=Object.values(stage.lights).map(l=>{
   const dir=norm(l.from),half=dir.clone().add(cam.z).normalize()
   let lamp={...l,dir,half,tint:rgb(l.color),f:(1-clamp(cam.z.dot(half)))**5}

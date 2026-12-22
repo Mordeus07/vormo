@@ -23,10 +23,16 @@ function grain(u,v,a,b){
  let f=(i+1)%a,g=(j+1)%b
  return (hash(i,j)*(1-x)+hash(f,j)*x)*(1-y)+(hash(i,g)*(1-x)+hash(f,g)*x)*y
 }
-const tiles=new Map(),N=512,pi=Math.PI
-export function texture(style){
- if(!['walnut','oak','brushed','woven','concrete','rubber'].includes(style))return null
- if(tiles.has(style))return tiles.get(style)
+const tiles=new Map(),pi=Math.PI
+const textured=new Set(['walnut','oak','brushed','woven','concrete','rubber'])
+export function textureKey(style,settings={}){
+ return textured.has(style)||settings.scratches?'tex:'+String(style)+':'+(settings.texture||512)+':'+(settings.scratches||0):null
+}
+export function texture(style,settings={}){
+ const id=textureKey(style,settings)
+ if(!id)return null
+ if(tiles.has(id))return tiles.get(id)
+ const N=settings.texture||512
  const texels=new Float32Array(N*N),slopes=new Float32Array(N*N*2),wood=style==='walnut'||style==='oak'
  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
   const u=i/N,v=j/N,t=hash(i,j)
@@ -42,19 +48,28 @@ export function texture(style){
   else if(style==='woven'){
    const a=u*76,b=v*76,p=(Math.floor(a)+Math.floor(b))%2
    k=.39+.43*(p?Math.sin(pi*(a%1)):Math.sin(pi*(b%1)))+.18*t
-  }else k=.42+.25*grain(u,v,5,5)+.16*grain(u,v,18,18)+.12*grain(u,v,74,74)+.09*t-(t<.023?.28:0)
+  }else if(style==='concrete')k=.42+.25*grain(u,v,5,5)+.16*grain(u,v,18,18)+.12*grain(u,v,74,74)+.09*t-(t<.023?.28:0)
+  if(settings.scratches){
+   const line=v*123+u*3,band=Math.floor(line),across=Math.abs(line-band-.5)
+   const start=hash(band,33),along=(u+start)%1,length=.09+.45*hash(band,7)
+   const taper=clamp(Math.min(along,length-along)*30)
+   const mark=clamp(1-across*11)*taper
+   k*=1-mark*.65*settings.scratches
+  }
   texels[j*N+i]=clamp(k)
  }
- const factor=({walnut:.21,oak:.21,brushed:.15,woven:.29,concrete:.37,rubber:.17})[style]
+ const factor=({walnut:.21,oak:.21,brushed:.15,woven:.29,concrete:.37,rubber:.17})[style]??.2
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
   const k=y*N+x
   slopes[2*k]=(texels[y*N+((x+N-1)%N)]-texels[y*N+((x+1)%N)])*factor
   slopes[2*k+1]=(texels[((y+N-1)%N)*N+x]-texels[((y+1)%N)*N+x])*factor
  }
  const entry={texels,slopes,N}
- tiles.set(style,entry);return entry
+ if(tiles.size>=24)tiles.delete(tiles.keys().next().value)
+ tiles.set(id,entry);return entry
 }
 function texturePNG(tile,channel){
+ const N=tile.N
  const rgb=Buffer.alloc(N*N*3)
  for(let i=0;i<N*N;i++){
   let k=i*3,t=tile.texels[i]
@@ -75,11 +90,13 @@ export function finishGLB(raw,scene,rig,withLights=false){
  const json=JSON.parse(bytes.toString('utf8',20,end))
  const bin=[pad(bytes.subarray(end+8))]
  let len=bin[0].length
- const tags=scene.presentation?.finishes||{},images=new Map(),mats=new Map()
- function mapFor(style,kind){
-  const id=style+'-'+kind
+ const tags=scene.presentation?.finishes||{},settings=scene.presentation?.surfaces||{},images=new Map(),mats=new Map()
+ const anisoExtension='KHR_materials_anisotropy'
+ let usesAnisotropy=false
+ function mapFor(style,p,kind){
+  const id=textureKey(style,p)+'-'+kind
   if(!images.has(id)){
-   const data=texturePNG(texture(style),kind)
+   const data=texturePNG(texture(style,p),kind)
    const bufferView=json.bufferViews.push({buffer:0,byteLength:data.length,byteOffset:len})-1
    const source=(json.images??=[]).push({name:id,bufferView,mimeType:'image/png'})-1
    bin.push(pad(data));len+=bin.at(-1).length
@@ -91,20 +108,27 @@ export function finishGLB(raw,scene,rig,withLights=false){
  const variants=new Map()
  for(const n of json.nodes){
   if(n.mesh===undefined)continue
-  const style=tags[n.name]
-  if(!style)continue
-  const k=n.mesh+':'+style
+  const style=tags[n.name],properties=settings[n.name]
+  if(!style&&!properties)continue
+  const pbr=properties||{}
+  const variant=JSON.stringify([style,pbr])
+  const k=n.mesh+':'+variant
   if(variants.has(k)){n.mesh=variants.get(k);continue}
   const mesh=structuredClone(json.meshes[n.mesh])
   for(const p of mesh.primitives){
-   const id=p.material+':'+style
+   const id=p.material+':'+variant
    if(!mats.has(id)){
     const m=structuredClone(json.materials[p.material])
-    m.name=style
-    if(texture(style)&&p.attributes.TEXCOORD_0!==undefined){
-     m.pbrMetallicRoughness.baseColorTexture=mapFor(style,'color')
-     m.pbrMetallicRoughness.metallicRoughnessTexture=mapFor(style,'roughness')
-     m.normalTexture=mapFor(style,'normal')
+    if(style)m.name=style
+    if(textureKey(style,pbr)&&p.attributes.TEXCOORD_0!==undefined){
+     m.pbrMetallicRoughness.baseColorTexture=mapFor(style,pbr,'color')
+     m.pbrMetallicRoughness.metallicRoughnessTexture=mapFor(style,pbr,'roughness')
+     if(pbr.bump!==0)m.normalTexture={...mapFor(style,pbr,'normal'),scale:pbr.bump??1}
+    }
+    const anisotropy=pbr.anisotropy??(style==='brushed'?.6:0)
+    if(anisotropy>0&&p.attributes.TEXCOORD_0!==undefined){
+     usesAnisotropy=true
+     m.extensions={...m.extensions,[anisoExtension]:{anisotropyStrength:anisotropy,anisotropyRotation:(pbr.grain_angle||0)*Math.PI/180}}
     }
     mats.set(id,json.materials.push(m)-1)
    }
@@ -123,6 +147,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
  }
  compact('meshes',json.nodes,'mesh')
  compact('materials',json.meshes.flatMap(m=>m.primitives),'material')
+ if(usesAnisotropy)(json.extensionsUsed??=[]).push(anisoExtension)
  const s=json.scenes[json.scene||0]
  s.extras={...s.extras,n3:rig}
  if(withLights){

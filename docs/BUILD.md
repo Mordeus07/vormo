@@ -1,15 +1,15 @@
-# Rebuild N3 0.2
+# Rebuild N3 0.3
 
-The distribution includes a standalone compiler. No package install is needed to use it. To rebuild from this source archive, extract it and run these commands from the archive root with Node.js 24 and npm.
+The distribution includes a standalone compiler. Run the following from the extracted source archive with Node.js 24 and npm to rebuild it.
 
 ~~~powershell
 npm ci
-node work/n32/build.cjs
-Copy-Item -LiteralPath work/n32/Guide.md,work/n32/Appearance.md,work/n32/speaker.n3,work/n32/table.n3,work/n32/test.cjs,work/n32/test-appearance.cjs -Destination outputs/N3-0.2
-node outputs/N3-0.2/n3.cjs build outputs/N3-0.2/speaker.n3 --quality=final --lights
-node outputs/N3-0.2/n3.cjs build outputs/N3-0.2/table.n3
-node outputs/N3-0.2/test.cjs
-node outputs/N3-0.2/test-appearance.cjs
+node work/n33/build.cjs
+Copy-Item -LiteralPath work/n33/Guide.md,work/n33/Controls.md,work/n33/Appearance.md,work/n33/worklight.n3,work/n33/speaker.n3,work/n33/table.n3,work/n33/test.cjs,work/n33/test-appearance.cjs,work/n33/test-controls.cjs -Destination outputs/N3-0.3
+node outputs/N3-0.3/n3.cjs build outputs/N3-0.3/worklight.n3 --quality=final --lights
+node outputs/N3-0.3/test.cjs
+node outputs/N3-0.3/test-appearance.cjs
+node outputs/N3-0.3/test-controls.cjs
 ~~~
 
-The parser in language.js produces validated geometry and optional presentation metadata. looks.js defines the presets. studio.js renders materials and lighting on the CPU. surface.js creates the procedural texture data and packages it into GLB. core.js provides the mesh primitives and raw GLB export. main.js supplies the CLI and MCP transport. Three.js is included under its MIT license.
+The compiler uses Three.js under its MIT license. The parser and diagnostics live in language.js. The primitive generators are in core.js and the mesh checks are in topology.js. For material appearance, see surface.js, looks.js and studio.js. The CLI and MCP server are in main.js.

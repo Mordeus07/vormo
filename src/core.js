@@ -2,6 +2,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from '../node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {GLTFExporter} from '../node_modules/three/examples/jsm/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube']
+export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const num=(n,a=-1e4,b=1e4)=>Number.isFinite(n)&&n>=a&&n<=b
 const vec=(p,d=3,min)=>Array.isArray(p)&&p.length===d&&p.every(v=>num(v,min))
@@ -17,8 +18,10 @@ export function validate(s){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
  let id=n.id,ok=(c,msg)=>check(c,id+' — '+msg)
  ok(!map.has(id),'duplicate ID');map.set(id,n)
- for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid'].includes(key),'unknown field '+key)
+ for(let key of Object.keys(n))ok([...Object.keys(defaults),'id','label','kind','parent','points','ground','avoid','detail','cap'].includes(key),'unknown field '+key)
  ok(kinds.includes(n.kind),'choose '+kinds.join(', '))
+ if('detail'in n)ok(Object.hasOwn(detailLevels,n.detail),'detail must be low, standard or high')
+ if('cap'in n)ok(n.kind==='tube'&&typeof n.cap==='boolean','cap applies to tubes')
  ok(n.label===undefined||typeof n.label==='string'&&n.label.length<100,'invalid label')
  for(let key of ['pos','rot','scale','size'])if(key in n)ok(vec(n[key],3,['size','scale'].includes(key)?.00001:-10000),key+' needs three finite values, dimensions and scales must be positive')
  if('color'in n)ok(typeof n.color==='string'&&/^#[\da-f]{6}$/i.test(n.color),'use #rrggbb')
@@ -30,8 +33,8 @@ export function validate(s){
  let dim=n.kind==='tube'?3:2
  ok(Array.isArray(n.points)&&n.points.length>=(n.kind==='extrude'?3:2)&&n.points.length<=96&&n.points.every(p=>vec(p,dim)),'provide 2–96 profile points (3+ for extrude)')
  if(n.kind==='lathe')ok(n.points.every(p=>p[0]>=0),'negative distance from axis')
- cost+=n.points.length*112
- }else {ok(!('points'in n),'points only apply to lathe, tube and extrude');cost+=({group:0,box:n.radius?300:12,torus:1536,cylinder:192,sphere:960})[n.kind]}
+ }else ok(!('points'in n),'points only apply to lathe, tube and extrude')
+ cost+=triangleEstimate(n)
  }
  check(cost<1500000,'Geometry budget exceeded')
  for(let n of s.nodes){
@@ -41,16 +44,70 @@ export function validate(s){
  }
  return s
 }
+function triangleEstimate(n){
+ const d=detailLevels[n.detail||'standard']
+ switch(n.kind){
+ case 'group':return 0
+ case 'box':return n.radius?12*(2*(d.box||(n.radius>.065?3:1))+1)**2:12
+ case 'sphere':return 2*d.sphere[0]*(d.sphere[1]-1)
+ case 'cylinder':return 4*d.circle
+ case 'torus':return 2*d.torus[0]*d.torus[1]
+ case 'lathe':return 2*d.circle*(n.points.length-1)
+ case 'extrude':return 2*n.points.length*(2+2*(n.radius?d.bevel:0))
+ case 'tube':return 2*d.tube[1]*(Math.max(d.tube[0],n.points.length*d.tube[2])+(n.cap?1:0))
+ }
+}
+function closeTube(g,radius,segments,radial){
+ const position=Array.from(g.attributes.position.array),normal=Array.from(g.attributes.normal.array)
+ const uv=Array.from(g.attributes.uv.array),indices=Array.from(g.index.array)
+ for(const end of [0,1]){
+  const ring=end*segments,offset=ring*(radial+1),start=position.length/3
+  const tangent=g.tangents[ring].clone().multiplyScalar(end?1:-1)
+  const center=new T.Vector3(),p=new T.Vector3()
+  for(let i=0;i<radial;i++){
+   p.fromArray(position,3*(offset+i));center.add(p)
+   position.push(...p);normal.push(...tangent)
+   const a=i*2*Math.PI/radial
+   uv.push(.5+.5*Math.cos(a),.5+.5*Math.sin(a))
+  }
+  center.multiplyScalar(1/radial)
+  position.push(...center);normal.push(...tangent);uv.push(.5,.5)
+  for(let i=0;i<radial;i++){
+   const a=start+i,b=start+(i+1)%radial
+   indices.push(start+radial,end?b:a,end?a:b)
+  }
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(position,3))
+ g.setAttribute('normal',new T.Float32BufferAttribute(normal,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(indices)
+ return g
+}
+function removeLathePoles(g,points){
+ const index=g.index.array,keep=[]
+ for(let i=0;i<index.length;i+=6){
+  const p=i/6%(points.length-1)
+  if(points[p][0]!==0)keep.push(index[i],index[i+1],index[i+2])
+  if(points[p+1][0]!==0)keep.push(index[i+3],index[i+4],index[i+5])
+ }
+ g.setIndex(keep)
+ return g
+}
 function geometry(n){
  let [x,y,z]=n.size||defaults.size,r=n.radius||0,g
+ const d=detailLevels[n.detail||'standard']
  switch(n.kind){
- case 'box':return r?new RoundedBoxGeometry(x,y,z,r>.065?3:1,r):new T.BoxGeometry(x,y,z)
- case 'sphere':return new T.SphereGeometry(1,32,18).scale(x/2,y/2,z/2)
- case 'cylinder':return new T.CylinderGeometry(1,1,y,48).scale(x/2,1,z/2)
- case 'torus':return new T.TorusGeometry(x/2,r||x*.07,16,48)
- case 'lathe':g=new T.LatheGeometry(n.points.map(p=>new T.Vector2(...p)),48);break
- case 'extrude':{let shape=new T.Shape(n.points.map(p=>new T.Vector2(...p)));shape.closePath();g=new T.ExtrudeGeometry(shape,{depth:z,bevelEnabled:!!r,bevelSegments:3,bevelSize:r,bevelThickness:r});break}
- case 'tube':return new T.TubeGeometry(new T.CatmullRomCurve3(n.points.map(p=>new T.Vector3(...p))),Math.max(20,n.points.length*4),r||.04,12,false)
+ case 'box':return r?new RoundedBoxGeometry(x,y,z,d.box||(r>.065?3:1),r):new T.BoxGeometry(x,y,z)
+ case 'sphere':return new T.SphereGeometry(1,...d.sphere).scale(x/2,y/2,z/2)
+ case 'cylinder':return new T.CylinderGeometry(1,1,y,d.circle).scale(x/2,1,z/2)
+ case 'torus':return new T.TorusGeometry(x/2,r||x*.07,...d.torus)
+ case 'lathe':g=removeLathePoles(new T.LatheGeometry(n.points.map(p=>new T.Vector2(...p)),d.circle),n.points);break
+ case 'extrude':{let shape=new T.Shape(n.points.map(p=>new T.Vector2(...p)));shape.closePath();g=new T.ExtrudeGeometry(shape,{depth:z,bevelEnabled:!!r,bevelSegments:d.bevel,bevelSize:r,bevelThickness:r});break}
+ case 'tube':{
+  const [minimum,radial,factor]=d.tube,segments=Math.max(minimum,n.points.length*factor)
+  const tube=new T.TubeGeometry(new T.CatmullRomCurve3(n.points.map(p=>new T.Vector3(...p))),segments,r||.04,radial,false)
+  return n.cap?closeTube(tube,r,segments,radial):tube
+ }
  }
  return g.center()
 }
@@ -62,7 +119,7 @@ export function build(s){
  let o
  if(n.kind==='group')o=new T.Group()
  else{
- const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow].join(),k=JSON.stringify([n.kind,n.size,n.radius,n.points])
+ const p={...defaults,...n},key=[p.color,p.metal,p.rough,p.glow].join(),k=JSON.stringify([n.kind,n.size,n.radius,n.points,n.detail,n.cap])
  if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:p.color,roughness:p.rough,metalness:p.metal,emissive:p.color,emissiveIntensity:p.glow}))
  if(!shapes.has(k))shapes.set(k,geometry(n))
  let g=shapes.get(k)

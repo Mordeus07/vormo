@@ -1,4 +1,6 @@
-# N3 0.2
+# N3 0.3
+
+See [Controls.md](Controls.md) for detail levels, triangle budgets, watertight checks and the new material parameters.
 
 See [Appearance.md](Appearance.md) for the lighting, shaders, shadows and rendering commands.
 
@@ -18,7 +20,7 @@ node n3.cjs spec
 node test.cjs
 ~~~
 
-Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. In the earlier Nexus viewer use File → Open JSON to inspect the generated scene. Browser edits do not propagate back to source.
+Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. The earlier Nexus viewer can open compatible .nexus.json files. Scenes using the new per-part detail or cap fields are best opened as GLB in a compatible viewer. Browser edits do not propagate back to source.
 
 Check emits JSON on stdout. Use --verbose to see every passing assertion. The first failure produces a diagnostic on stderr and a nonzero exit code. Inspect without --part lists the expanded IDs. No arguments are needed beyond the source path.
 
@@ -104,6 +106,6 @@ The compiler limits expansion to 1,600 parts, 512 repetitions per block and 18,0
 
 ## Test results and next experiment
 
-The included test.cjs script builds 100 table sizes, 24 speaker configurations and an extra rotated profile/path assembly. It decodes vertex data and node transforms from exported GLB files to check placements independently. It also exercises invalid inputs and the six stdio tools. See geometry-results.json and appearance-results.json for measured counts. Source byte counts describe these examples only. They are not model-token counts.
+The included test.cjs script builds 100 table sizes, 24 speaker configurations and an extra rotated profile/path assembly. It decodes vertex data and node transforms from exported GLB files to check placements independently. It also exercises invalid inputs and the six stdio tools. Run test.cjs, test-appearance.cjs and test-controls.cjs for measured counts. Source byte counts describe these examples only. They are not model-token counts.
 
 A fair comparison against Blender would give the same model identical briefs, asset access, time and repair budgets. Compare direct Blender Python with N3 on unseen tasks and subsequent dimension changes. Score valid exports, hidden geometry checks, human ratings of appearance, tool calls, elapsed time and model tokens. Keep the failures in both groups. Such a comparison has not been run.

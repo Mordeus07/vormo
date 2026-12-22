@@ -1,6 +1,8 @@
-# N3 0.2 appearance
+# N3 0.3 appearance
 
-Open **speaker.png** for the studio render, **speaker-neon.png** for the same model with the neon rig and **speaker-flat.png** for flat shading. All three images come from the same geometry in speaker.n3. The editable file and the binary glTF are built from that source.
+See [Controls.md](Controls.md) for new material and AO settings.
+
+The studio render and exported asset in this release are built from worklight.n3. Use the included speaker.n3 to compare custom appearances against the earlier release.
 
 ## Start with a look
 
@@ -64,7 +66,7 @@ For MCP, use the same stdio setup as the compiler guide. The **n3_render** tool 
 
 ## What travels with a model
 
-Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. N3 passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. N3's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata. The original Nexus viewer reads the geometry and base materials.
+Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. N3 passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. N3's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata. The original Nexus viewer reads geometry and base materials for compatible scenes. Use GLB for scenes with newer geometry controls.
 
 The renderer uses a CPU rasterizer, sampled directional shadow maps and screen-space ambient occlusion. Indirect illumination and reflections are approximations. Transparent glass, global illumination and arbitrary shader code are outside the current version. The appearance tests verify that the presets and shadow modes change the output, that the exposure diagnostic catches a dark render and that the GLB keeps the original geometry alongside valid embedded PNGs.
 

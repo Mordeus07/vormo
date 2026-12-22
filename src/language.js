@@ -1,7 +1,9 @@
 import {looks,finishes,rig,lookSpec} from './looks.js'
-import {build,empty} from './core.js'
+import {textureKey} from './surface.js'
+import {topology} from './topology.js'
+import {build,empty,detailLevels} from './core.js'
 
-export const reference = `N3 v0.2. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
+export const reference = `N3 v0.3. Each line is one statement. // comment. Coordinates are right-handed XYZ with Y up, Z front. Lengths in m by default, or use mm, cm, m. Angles and sin/cos use degrees. Numbers are untyped. Earlier names are visible to later lines.
 model "Name"
 param length = 80cm
 let half = length / 2
@@ -11,7 +13,8 @@ cylinder stem (4cm, half) shell on base
 check touch stem base
 assert stem.bottom == base.top
 Shapes: box (X,Y,Z), sphere (radius) or ellipsoid (X,Y,Z), cylinder (radius,height) axis Y, ring (majorRadius,tubeRadius) plane XY, lathe [(radius,y),...] axis Y, extrude (depth) [(x,y),...], tube (radius) [(x,y,z),...]. Shape, ID, dimensions and optional material, then optional clauses. Placement: floor, at (x,y,z), on|under|left|right|front|behind|center TARGET. Face placements center the other two axes. gap distance adds separation along placement direction. offset (dx,dy,dz) is then applied in world axes. turn (x,y,z) rotates XYZ degrees before measurement. round r on boxes/extrusions. With no placement the center is at origin. Tube points are local and their bounds are centered by placement.
-Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.\n`+lookSpec
+Properties: id.x/y/z for center, width/height/depth, left/right/bottom/top/back/front. Arithmetic + - * / %, pi, sqrt, abs, sin, cos, min, max, floor, ceil. repeat i in count { opens a block, i starts at 0. Close with } on its own line. def name(a,b) { defines a reusable block. Call with use prefix = name(expr,expr). Repeated IDs end in _0, _1 etc. Call IDs start with prefix_. check touch A B, check clear A B, check inside A B, check ground A use measured world axis-aligned bounds with 0.01 mm tolerance. assert a == b, !=, <, <=, >, >=. Use one command per line. No eval, imports or host code.
+Mesh: detail low|standard|high sets model defaults before shapes. A shape can override with detail low|standard|high. bevel is an alias for round on box and extrude. cap closes both ends of a tube. budget triangles N sets a triangle ceiling. check watertight ID measures welded-position topology for one shape and reports boundary edges, winding and other faults. This is not a self-intersection or printability check.\n`+lookSpec
 const tiny=1e-5
 const fns=new Map(Object.entries({
  sin:[1,x=>Math.sin(x*Math.PI/180)],cos:[1,x=>Math.cos(x*Math.PI/180)],
@@ -68,6 +71,8 @@ function bounds(box){
 export function compile(source,settings={}){
  const scene=empty('N3 model'),rows=lex(source),materials=new Map(),defs=new Map(),ids=new Map(),params=new Map(),checks=[],parts=new Map()
  const configured=new Set(),styles=new Map(),painted=Object.create(null)
+ const materialSettings=new Map(),surfaceSettings=Object.create(null),nodes=new Map(),meshReports=new Map()
+ let density,triangleBudget
  let stage=rig('studio')
  let steps=0,tri=0,rootNames=new Set(),usedOverrides=new Set()
  const overrides=new Map(Object.entries(settings))
@@ -133,8 +138,8 @@ export function compile(source,settings={}){
     checks.push({line:head.line,what,...details})
    }
    let cmd=name()
-   const visual=['look','light','shadows','ground','camera','ambient','exposure'].includes(cmd)
-   if(depth&&(visual||['param','model','mat','def'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
+   const visual=['look','light','shadows','ground','camera','ambient','exposure','ao'].includes(cmd)
+   if(depth&&(visual||['param','model','mat','def','detail','budget'].includes(cmd)))fail('SCOPE',cmd+' belongs at the top level','Move this declaration outside the block.',{},head)
    if(visual){
     const unique=k=>{if(configured.has(k))fail('DUPLICATE','Duplicate '+k,'Specify this setting only once.',{},head);configured.add(k)}
     function range(value,a,b){
@@ -172,8 +177,18 @@ export function compile(source,settings={}){
       if(!peek().startsWith('#'))fail('COLOR','Missing ground color','Use ground #rrggbb.')
       stage.ground=take().v
      }else if(cmd==='exposure')stage.exposure=range(expr(),-8,8)
+     else if(cmd==='ao')stage.ao=range(expr(),0,1)
      else stage.ambient=range(expr(),0,3)
     }
+   }else if(cmd==='detail'){
+    if(density!==undefined||scene.nodes.length)fail('DETAIL','Set model detail once, before shapes','Per-shape detail is allowed after dimensions.',{},head)
+    density=name()
+    if(!Object.hasOwn(detailLevels,density))fail('DETAIL','Unknown detail '+density,'Use low, standard or high.',{},head)
+   }else if(cmd==='budget'){
+    if(triangleBudget)fail('BUDGET','Duplicate triangle budget','Specify it only once.',{},head)
+    take('triangles');const value=expr()
+    if(!Number.isInteger(value)||value<1||value>1500000)fail('BUDGET','Invalid triangle budget','Choose an integer from 1 to 1500000.',{},head)
+    triangleBudget={value,t:head}
    }else if(cmd==='model'){
     const t=take()
     try{if(!t.v.startsWith('"'))throw Error();scene.name=JSON.parse(t.v)}catch{fail('SYNTAX','Invalid title','Use double quotes around the model title.',{},t)}
@@ -194,13 +209,20 @@ export function compile(source,settings={}){
     }
     if(peek().startsWith('#'))m.color=take().v
     if(!m.color)fail('COLOR','Expected a color or finish','Use #rrggbb or '+Object.keys(finishes).join(', ')+'.')
-    const used=new Set()
+    const used=new Set(),settings={}
     while(peek()){
-     let key=name()
-     if(!['metal','rough','glow'].includes(key)||used.has(key))fail('MATERIAL','Unexpected material field '+key,'Use metal and rough in [0,1] or glow in [0,10].',{},head)
-     used.add(key);m[key]=expr()
-     if(m[key]<0||m[key]>(key==='glow'?10:1))fail('RANGE','Material value out of range','Use metal and rough in [0,1] or glow in [0,10].',{},head)
+     const key=name()
+     const limits={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024]}
+     if(!Object.hasOwn(limits,key)||used.has(key))fail('MATERIAL','Unexpected material field '+key,'Choose '+Object.keys(limits).join(', ')+'.',{},head)
+     if((key==='gloss'&&used.has('rough'))||(key==='rough'&&used.has('gloss')))fail('MATERIAL','Use rough or gloss once','Roughness is 1 minus gloss.',{},head)
+     used.add(key)
+     const v=expr(),[min,max]=limits[key]
+     if(v<min||v>max||key==='texture'&&![256,512,1024].includes(v))fail('RANGE','Invalid '+key+' value','Use '+(key==='texture'?'256, 512 or 1024':min+' to '+max)+'.',{value:v},head)
+     if(key==='gloss')m.rough=1-v
+     else if(['metal','rough','glow'].includes(key))m[key]=v
+     else settings[key]=v
     }
+    if(Object.keys(settings).length)materialSettings.set(k,settings)
     bind(k,m,true);materials.set(k,m)
    }else if(cmd==='def'){
     let k=name(),args=tuple(null,'(',')',name)
@@ -223,7 +245,15 @@ export function compile(source,settings={}){
     check(ops.get(op),'assert '+op,{left:snap(lhs),right:snap(rhs),delta:snap(lhs-rhs)},'Adjust an input or placement. Delta is left minus right.')
    }else if(cmd==='check'){
     let verb=name(),a=ref()
-    if(verb==='ground')check(Math.abs(a.bottom)<=tiny,'ground '+a.id,{gap:snap(a.bottom),partLines:[a.line],moveFirstBy:[0,snap(-a.bottom),0]},'Place with floor or translate Y by '+snap(-a.bottom)+' m.')
+    if(verb==='watertight'){
+     if(!meshReports.has(a.id)){
+      const m=build({...empty(),nodes:[nodes.get(a.id)]})
+      try{meshReports.set(a.id,topology(m.objects.get(a.id)))}finally{m.dispose()}
+     }
+     const report=meshReports.get(a.id)
+     const hint=a.kind==='tube'&&report.boundaryEdges&&!nodes.get(a.id).cap?'Add cap to close both ends of the tube.':'Inspect the profile for open ends, reversed winding or collapsed faces. This check cannot repair the mesh.'
+     check(report.watertight,'watertight '+a.id,{partLine:a.line,...report},hint)
+    }else if(verb==='ground')check(Math.abs(a.bottom)<=tiny,'ground '+a.id,{gap:snap(a.bottom),partLines:[a.line],moveFirstBy:[0,snap(-a.bottom),0]},'Place with floor or translate Y by '+snap(-a.bottom)+' m.')
     else{
      let b=ref()
      if(!['inside','touch','clear'].includes(verb)||b===a)fail('CHECK','Invalid check','Choose inside, touch or clear and two different parts.',{},head)
@@ -258,13 +288,25 @@ export function compile(source,settings={}){
     else if(cmd==='cylinder')n.size=[args[0]*2,args[1],args[0]*2]
     else if(cmd==='sphere')n.size=Array(3).fill(args[0]*2)
     else{n.kind=cmd==='box'?'box':'sphere';n.size=args}
-    if(materials.has(peek())){const k=take().v;Object.assign(n,materials.get(k));if(styles.has(k))painted[id]=styles.get(k)}
+    if(density&&density!=='standard')n.detail=density
+    if(materials.has(peek())){
+     const k=take().v;Object.assign(n,materials.get(k))
+     if(styles.has(k))painted[id]=styles.get(k)
+     if(materialSettings.has(k))surfaceSettings[id]=materialSettings.get(k)
+    }
     let place='',target,at=[0,0,0],delta=[0,0,0],gap=0,clauses=new Set()
     while(peek()){
-     const t=tok(),opt=name()
+     const t=tok();let opt=name()
+     if(opt==='bevel')opt='round'
      if(clauses.has(opt))fail('CLAUSE','Duplicate '+opt,'Provide each clause once.',{},t)
      clauses.add(opt)
-     if(opt==='turn')n.rot=tuple(3)
+     if(opt==='detail'){
+      const value=name()
+      if(!Object.hasOwn(detailLevels,value))fail('DETAIL','Unknown detail '+value,'Use low, standard or high.',{},t)
+      if(value==='standard')delete n.detail
+      else n.detail=value
+     }else if(opt==='cap'&&cmd==='tube')n.cap=true
+     else if(opt==='turn')n.rot=tuple(3)
      else if(opt==='offset')delta=tuple(3)
      else if(opt==='gap')gap=expr()
      else if(opt==='round'&&(cmd==='box'||cmd==='extrude')){
@@ -299,7 +341,7 @@ export function compile(source,settings={}){
      let i=['left','right','x'].includes(k)?0:['top','bottom','y'].includes(k)?1:2
      v[k]=Array.isArray(box[k])?vector(box[k],n.pos,1):box[k]+(['width','height','depth'].includes(k)?0:n.pos[i])
     }
-    bind(key,v);ids.set(id,v);parts.set(id,v);scene.nodes.push(n)
+    bind(key,v);ids.set(id,v);parts.set(id,v);nodes.set(id,n);scene.nodes.push(n)
    }else fail('COMMAND','Unknown statement '+cmd,'Use a declaration, shape, repeat, use, assert or check.',{},head)
    end()
   }
@@ -307,7 +349,14 @@ export function compile(source,settings={}){
  block(rows,new Map([['pi',Math.PI]]))
  for(let k of overrides.keys())if(!usedOverrides.has(k))problem(null,'PARAM','Unknown parameter '+k,'Choose '+[...params.keys()].join(', '))
  if(!scene.nodes.length)problem(null,'EMPTY','No geometry','Declare at least one shape.')
- if(configured.size||styles.size)scene.presentation={...stage,finishes:painted}
+ const textureVariants=new Map()
+ for(const {id} of scene.nodes){
+  const options=surfaceSettings[id]||{},key=textureKey(painted[id],options)
+  if(key)textureVariants.set(key,(options.texture||512)**2)
+ }
+ if([...textureVariants.values()].reduce((sum,n)=>sum+n,0)>12*1024**2)problem(null,'TEXTURE_BUDGET','Procedural texture budget exceeded','Reduce texture resolution or reuse material definitions.')
+ if(triangleBudget&&tri>triangleBudget.value)problem(triangleBudget.t,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:triangleBudget.value,triangles:tri})
+ if(configured.size||styles.size||materialSettings.size)scene.presentation={...stage,finishes:painted,surfaces:surfaceSettings}
  let m
  try{m=build(scene)}
  catch(e){problem({line:parts.get(e.message.split(' ')[0])?.line},'GEOMETRY',e.message,'Check the affected part or reduce model size.')}
