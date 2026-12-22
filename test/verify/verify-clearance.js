@@ -1,5 +1,5 @@
 // Replays exported GLBs in Three.js and measures gaps with Manifold's minGap.
-// Neither the Solidra motion code nor its distance search takes part in the measurement.
+// Neither the Vormo motion code nor its distance search takes part in the measurement.
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
@@ -7,7 +7,7 @@ import path from 'node:path'
 import {AnimationMixer,LoopOnce,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import ManifoldModule from 'manifold-3d'
-import embeddedWasm from 'solidra-manifold-wasm'
+import embeddedWasm from 'vormo-manifold-wasm'
 
 const dir=process.argv[2]||__dirname
 // Eased tracks are baked to .02 degrees or .02 mm. This covers that and 32-bit GLB coordinates.
@@ -15,7 +15,7 @@ const exportTolerance=1e-4
 const search=.04
 
 function compiled(name,params){
- const proc=spawnSync(process.execPath,[path.join(__dirname,'../solidra.cjs'),'check',path.join(__dirname,'../../examples',name+'.sdra'),...params,'--verbose'],{encoding:'utf8',maxBuffer:2**25})
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../vormo.cjs'),'check',path.join(__dirname,'../../examples',name+'.vo3'),...params,'--verbose'],{encoding:'utf8',maxBuffer:2**25})
  assert.equal(proc.status,0,proc.stderr)
  return JSON.parse(proc.stdout).results.filter(result=>result.what.startsWith('clearance'))
 }

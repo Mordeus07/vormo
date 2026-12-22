@@ -1,6 +1,6 @@
 # Sweeps, lofts and surfaces
 
-Solidra builds solids and skin panels from editable cross-sections. The release includes the source and two GLB builds of a vehicle nose panel study. Run the 0.5 compiler locally with Node.js 24.
+Vormo builds solids and skin panels from editable cross-sections. The release includes the source and two GLB builds of a vehicle nose panel study. Run the 0.5 compiler locally with Node.js 24.
 
 ## Define the form
 
@@ -37,7 +37,7 @@ check intersections main
 
 | Command | Measurement |
 | --- | --- |
-| inspect panel.sdra --part=hood | Named sections, sample counts, range, thickness axis and boundaries |
+| inspect panel.vo3 --part=hood | Named sections, sample counts, range, thickness axis and boundaries |
 | check seam a end b start within .1mm | Maximum distance between corresponding vertices. Reversed vertex order is accepted. |
 | check seam a end b start within .1mm angle 30deg | Also checks transverse tangent angle using the adjacent sampled rows. This measures the discrete mesh, including any intentional crease. |
 | check watertight a | Mesh closure and orientation for a capped or thickened result |
@@ -48,10 +48,10 @@ All forms expose start and end. Surfaces also expose left and right. Seam checks
 ## Reproduce the panel milestone
 
 ~~~sh
-solidra check panel.sdra --verbose
-solidra build panel.sdra --quality=standard --out=default
-solidra build panel.sdra width=1680mm length=1440mm shell=4.5mm --quality=standard --out=wide
+vormo check panel.vo3 --verbose
+vormo build panel.vo3 --quality=standard --out=default
+vormo build panel.vo3 width=1680mm length=1440mm shell=4.5mm --quality=standard --out=wide
 ~~~
 
-The tests read actual GLB positions. They compare the mating vertices, trace thickness at sampled points, check closed edge incidence and measure a known 90° twist. The compiler also reports a crossing sweep and a deliberately mismatched seam. The release uses the same CLI and MCP commands as Solidra 0.4. Earlier Nexus viewers require GLB interchange for these meshes. For MCP, call solidra_spec and solidra_check with verbose, followed by solidra_render as needed.
+The tests read actual GLB positions. They compare the mating vertices, trace thickness at sampled points, check closed edge incidence and measure a known 90° twist. The compiler also reports a crossing sweep and a deliberately mismatched seam. The release uses the same CLI and MCP commands as Vormo 0.4. Earlier Nexus viewers require GLB interchange for these meshes. For MCP, call vormo_spec and vormo_check with verbose, followed by vormo_render as needed.
 

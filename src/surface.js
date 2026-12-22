@@ -159,7 +159,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
  compact('materials',json.meshes.flatMap(m=>m.primitives),'material')
  if(usesAnisotropy)(json.extensionsUsed??=[]).push(anisoExtension)
  const s=json.scenes[json.scene||0]
- s.extras={...s.extras,solidra:rig}
+ s.extras={...s.extras,vormo:rig}
  if(withLights){
   const ext='KHR_lights_punctual',lights=[]
   for(const [name,l] of Object.entries(rig.lights)){
@@ -169,7 +169,7 @@ export function finishGLB(raw,scene,rig,withLights=false){
    const rotation=q<1e-6?[0,1,0,0]:[-y/q,x/q,0,q/2]
    const color=l.color.slice(1).match(/../g).map(s=>Math.pow(parseInt(s,16)/255,2.2))
    let light=lights.push({name,type:'directional',intensity:l.power,color})-1
-   s.nodes.push(json.nodes.push({name:'Solidra '+name,rotation,extensions:{[ext]:{light}}})-1)
+   s.nodes.push(json.nodes.push({name:'Vormo '+name,rotation,extensions:{[ext]:{light}}})-1)
   }
   if(lights.length){(json.extensionsUsed??=[]).push(ext);(json.extensions??={})[ext]={lights}}
  }

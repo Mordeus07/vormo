@@ -1,6 +1,6 @@
-import version from 'solidra-version'
+import version from 'vormo-version'
 import {lookSpec} from '../looks.js'
-import library from 'solidra-library'
+import library from 'vormo-library'
 
 const signatures=Object.entries(library).map(([name,text])=>name+': '+[...text.matchAll(/^def (.*) \{$/gm)].map(match=>match[1]).join(', ')).join('. ')
 
@@ -8,7 +8,7 @@ const signatures=Object.entries(library).map(([name,text])=>name+': '+[...text.m
 const topics={
  basics:`One statement per line. // starts a comment. X points right, Y up, Z to the front. Declare a name before using it.
 model "Name"
-param length = 80cm            // can be overridden: solidra check a.sdra length=95cm
+param length = 80cm            // can be overridden: vormo check a.vo3 length=95cm
 let half = length / 2
 mat shell #ff8031 metal .3 rough .4 glow 0
 box base (length,4cm,30cm) shell round 1cm floor
@@ -29,7 +29,7 @@ let count = width > 1m ? 6 : 4
 Compare with ==, !=, <, <=, >, >= and combine with and, or, not. A let inside an if stays visible after it.
 IDs made in a repeat end in _0, _1 and so on. Refer to one as post[2] or post[i-1], and to all as post_* in lists.
 repeat, if and let also work inside rig, clip, skin, mesh, blob, sculpt and correct blocks. Joint names get the same suffix.
-include "parts/leg.sdra" adds the definitions of another file. Paths are relative to the file that contains the line. include "std/fasteners" loads a built-in library. ${signatures}.`,
+include "parts/leg.vo3" adds the definitions of another file. Paths are relative to the file that contains the line. include "std/fasteners" loads a built-in library. ${signatures}.`,
  groups:`def leg(h) { ... } defines a block with parameters. use a = leg(70cm) builds it with IDs that start with a_.
 group arm { ... } makes a named group in place. Both take placement after the header, and the whole block moves as one rigid unit:
 use a = leg(70cm) turn (0,45,0) at (30cm,0,0)
@@ -52,7 +52,7 @@ check seam a end b start within .1mm angle 15deg compares boundaries named start
 Each row can end with blend 1cm for a tighter joint and mirror x|y|z for a mirrored twin. Smaller detail costs more triangles. Overlapping pieces swell a little where they blend, so use a small blend for flat or exact forms and prefer a rounded box or loft for cushions and panels. This is the quickest way to make characters, animals, handles and soft shapes.
 A blob is an editable cage. region cheek at (x,y,z) radius (rx,ry,rz) mirror x selects vertices. sculpt edited body { takes move cheek by (x,y,z), inflate cheek by d, smooth cheek strength s steps n, and vertex ID at (x,y,z).
 Other cages: cage base rings 20 [(y,xRadius,zRadius,zCenter),...] mat clay. mesh part mat clay { with vertex (x,y,z) and face [ids] rows. subdivide fine base steps 2. split edited fine edge (v0,v1). brushes name { stores edits for sculpt out part using name. retopo game sculpted guide base budget 1400 maxmove 20mm.
-check faces game atmost 1400. check deviation game sculpted within 4mm. check silhouette game sculpted min .97. solidra topology file.sdra --part=game prints vertex and face IDs.`,
+check faces game atmost 1400. check deviation game sculpted within 4mm. check silhouette game sculpted min .97. vormo topology file.vo3 --part=game prints vertex and face IDs.`,
  textures:`mat wood image "oak.png" tile 40cm repeats an 8-bit PNG at its real size on every side of a part. mat sign image "logo.png" fit stretches it over each side. A color after mat name tints the image. Paths are relative to the source, inside its folder.
 unwrap part [margin 6] gives a part texture coordinates that never overlap, for painting or baking. With fit the image then follows that layout. unwrap also accepts a list or a group. It also evens out the scale of woven, brushed and wood finishes on curved parts.`,
  motion:`rig arm {
@@ -67,14 +67,14 @@ IK: in the rig, ik grip root shoulder mid elbow tip (x,y,z) bend positive [withi
 check clearance wave [hand,arm_*] [table] min 2mm [from 0 to 1.5] proves a gap for the whole time, also between keys. check angle wave elbow at .5 equals 30 within .1. check distance for slides. check weights body.
 correct bend on body drive elbow from 0 to 100 ease in { reshapes skin as a joint turns, with rows preserve volume [strength 0..1] and move|inflate|smooth region. check volume body in wave at 1 min .98. check area body in wave at 1 min .2. check intersections body in wave at 1.`,
  appearance:lookSpec,
- commands:`solidra check file.sdra [name=value] prints measurements, warnings and errors as JSON. solidra render file.sdra --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. solidra build file.sdra --out=dir writes GLB, PNG and scene JSON.
+ commands:`vormo check file.vo3 [name=value] prints measurements, warnings and errors as JSON. vormo render file.vo3 --out=dir writes a PNG, even for a model with errors, and marks the parts involved in magenta. vormo build file.vo3 --out=dir writes GLB, PNG and scene JSON.
 For render: --view=front|side|top|perspective, --camera=215,10 for azimuth and elevation, --focus=part or group to fill the frame with it, --quality=draft|standard|final, --clip=name --time=seconds for a pose. For check: --verbose lists passed checks, --no-audit skips the review.
- solidra inspect file.sdra --part=id. solidra topology file.sdra --part=id. solidra spec topic.
+ vormo inspect file.vo3 --part=id. vormo topology file.vo3 --part=id. vormo spec topic.
 Work in short rounds: write the main volumes, check, render, look at the image, fix every error and warning, then add detail. Test a second set of parameters before finishing.`
 }
 export const topicNames=Object.keys(topics)
 const title=name=>'## '+name+'\n'+topics[name]
-export const reference='Solidra '+version+' language reference. Topics: '+topicNames.join(', ')+'.\n\n'+topicNames.map(title).join('\n\n')
+export const reference='Vormo '+version+' language reference. Topics: '+topicNames.join(', ')+'.\n\n'+topicNames.map(title).join('\n\n')
 export function specification(topic){
  if(topic===undefined)return reference
  if(!Object.hasOwn(topics,topic))throw Error('Unknown topic '+topic+'. Choose '+topicNames.join(', '))

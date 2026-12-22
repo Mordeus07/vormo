@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.14.0
+## 0.15.0
 
-The language was called N3 until this version. That name and the `.n3` extension already belong to [Notation3](https://www.w3.org/TeamSubmission/n3/).
+The language was called N3 until 0.13. That name and the `.n3` extension already belong to [Notation3](https://www.w3.org/TeamSubmission/n3/). Version 0.14 briefly used the name Solidra.
 
 ### Changed
-- The language is Solidra, source files end in `.sdra` and the command is `solidra`. The syntax is the same, so an older model only needs the new file extension.
-- `include` finds `.sdra` files.
-- The MCP tools are named `solidra_check`, `solidra_render` and so on.
-- Joint nodes in a GLB start with `__solidra_`.
+- The language is Vormo, source files end in `.vo3` and the command is `vormo`. The syntax is the same, so an older model only needs the new file extension.
+- `include` finds `.vo3` files.
+- The MCP tools are named `vormo_check`, `vormo_render` and so on.
+- Joint nodes in a GLB start with `__vormo_`.
 
 ## 0.13.0
 
@@ -37,7 +37,7 @@ The language was called N3 until this version. That name and the `.n3` extension
 - Geometry checks run on the finished model and their results are sorted by line.
 - An unknown clip, rig or region reports `UNBOUND`.
 - Boolean results with needle triangles are repaired instead of rejected.
-- The hinge pin of `popup.sdra` floated 3 mm behind the case. The new review found it.
+- The hinge pin of `popup.vo3` floated 3 mm behind the case. The new review found it.
 
 ### Internal
 - The compiler moved from one function of 900 lines to a module for each family of statements.

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const {deflateSync,crc32}=require('node:zlib')
-const {compile,glb,finishGLB,studio,initializeBooleans}=require('../dist/solidra.cjs')
+const {compile,glb,finishGLB,studio,initializeBooleans}=require('../dist/vormo.cjs')
 
 const near=(a,b,tolerance,label='')=>assert.ok(Math.abs(a-b)<=tolerance,label+' '+a+' is not '+b)
 function failure(source,options){

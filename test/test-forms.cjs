@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb,studio}=require('../dist/solidra.cjs')
+const {initializeBooleans,compile,glb,studio}=require('../dist/vormo.cjs')
 const {trianglesFromGLB,auditEdges,crossings}=require('./test-booleans.cjs')
 
 const near=(a,b,tol=2e-6)=>assert(Math.abs(a-b)<=tol,'Expected '+b+' but got '+a)
@@ -24,7 +24,7 @@ const span=values=>Math.max(...values)-Math.min(...values)
 
 async function test(){
  await initializeBooleans()
- const modelSource=fs.readFileSync(path.join(__dirname,'../examples/panel.sdra'),'utf8')
+ const modelSource=fs.readFileSync(path.join(__dirname,'../examples/panel.vo3'),'utf8')
  const cases=[['default',{}],['wide',{width:1.68,length:1.44,shell:.0045}]]
  const models=[]
  for(const [variant,parameters] of cases){
@@ -100,8 +100,8 @@ async function test(){
 
  failure('section a at 0 '+square+'\nsection b at .3 '+square+'\nloft a1 [a,b] range (-.1,.2)','FORM','range must increase')
  const make=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
- const r=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{encoding:'utf8',
-  input:[make(1,'initialize',{protocolVersion:'2025-11-25'}),make(2,'tools/call',{name:'solidra_check',arguments:{source:modelSource,params:cases[1][1],verbose:true}})].join('\n')+'\n'})
+ const r=spawnSync(process.execPath,[path.join(__dirname,'../dist/vormo.cjs'),'mcp'],{encoding:'utf8',
+  input:[make(1,'initialize',{protocolVersion:'2025-11-25'}),make(2,'tools/call',{name:'vormo_check',arguments:{source:modelSource,params:cases[1][1],verbose:true}})].join('\n')+'\n'})
  assert.equal(r.status,0,r.stderr)
  const [init,result]=r.stdout.trim().split('\n').map(line=>JSON.parse(line))
  assert.equal(init.result.serverInfo.version,require('../package.json').version)

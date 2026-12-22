@@ -1,7 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path'),{spawnSync}=require('node:child_process')
-const rel=name=>path.join(__dirname,name==='solidra.cjs'?'../dist':'../examples',name)
-const {compile,view,glb,request}=require(rel('solidra.cjs'))
-const load=key=>fs.readFileSync(rel(key+'.sdra'),'utf8')
+const rel=name=>path.join(__dirname,name==='vormo.cjs'?'../dist':'../examples',name)
+const {compile,view,glb,request}=require(rel('vormo.cjs'))
+const load=key=>fs.readFileSync(rel(key+'.vo3'),'utf8')
 const table=load('table'),speaker=load('speaker')
 const counts={tables:0,speakers:0,checks:0,negativeTests:0,glbReads:0}
 function near(a,b){assert(Math.abs(a-b)<1e-5,a+' does not equal '+b)}
@@ -94,8 +94,8 @@ async function suite(){
  let r=compile('extrude a (2cm) [(0,0),(.3,0),(.1,.2)] turn (20,70,30) floor\ntube b (1cm) [(0,0,0),(.5,.5,0),(1,.5,1)] on a\nsphere c (20mm) right b\nbox d (2,2,2) behind c\ncheck ground a\nassert a.top == b.bottom\nassert c.left == b.right\nassert d.front == c.back')
  let other=unpack(await glb(r.scene));near(other.get('a').hi[1],other.get('b').lo[1]);near(other.get('b').hi[0],other.get('c').lo[0]);near(other.get('c').lo[2],other.get('d').hi[2])
  let msg=(id,name,args)=>({id,jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args}})
- let requests=[{id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-11-25'}},{jsonrpc:'2.0',method:'notifications/initialized'},{id:2,jsonrpc:'2.0',method:'tools/list'},msg(3,'solidra_spec',{}),msg(4,'solidra_check',{source:table}),msg(5,'solidra_inspect',{source:speaker,id:'bass_seat'}),msg(6,'solidra_preview',{source:speaker,angle:'side'}),msg(7,'solidra_scene',{source:table}),msg(8,'solidra_check',{source:table,params:{width:.05}}),msg(9,'solidra_render',{source:speaker,quality:'draft',look:'neon'})]
- let job=spawnSync(process.execPath,[rel('solidra.cjs'),'mcp'],{encoding:'utf8',input:requests.map(o=>JSON.stringify(o)).join('\n')+'\n'})
+ let requests=[{id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-11-25'}},{jsonrpc:'2.0',method:'notifications/initialized'},{id:2,jsonrpc:'2.0',method:'tools/list'},msg(3,'vormo_spec',{}),msg(4,'vormo_check',{source:table}),msg(5,'vormo_inspect',{source:speaker,id:'bass_seat'}),msg(6,'vormo_preview',{source:speaker,angle:'side'}),msg(7,'vormo_scene',{source:table}),msg(8,'vormo_check',{source:table,params:{width:.05}}),msg(9,'vormo_render',{source:speaker,quality:'draft',look:'neon'})]
+ let job=spawnSync(process.execPath,[rel('vormo.cjs'),'mcp'],{encoding:'utf8',input:requests.map(o=>JSON.stringify(o)).join('\n')+'\n'})
  assert.equal(job.status,0,job.stderr)
  const results=job.stdout.trim().split('\n').map(line=>JSON.parse(line).result)
  assert.equal(results.length,9);assert.equal(results[1].tools.length,7);assert(results[2].content[0].text.includes('cylinder'))

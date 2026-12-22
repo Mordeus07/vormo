@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {initializeBooleans,compile,glb}=require('../dist/solidra.cjs')
+const {initializeBooleans,compile,glb}=require('../dist/vormo.cjs')
 
 function trianglesFromGLB(bytes,name){
  const data=Buffer.from(bytes)
@@ -69,7 +69,7 @@ function bad(source,code,text){
 }
 async function test(){
  await initializeBooleans()
- const src=fs.readFileSync(path.join(__dirname,'../examples/enclosure.sdra'),'utf8')
+ const src=fs.readFileSync(path.join(__dirname,'../examples/enclosure.vo3'),'utf8')
  const variants=[{}, {width:.224,depth:.148,height:.067,wall:.008,screw_radius:.003}]
  const results=[]
  for(let i=0;i<variants.length;i++){
@@ -126,8 +126,8 @@ async function test(){
  bad(shapes+'\nsubtract out a [b]\ncheck void out from (-.25,0,0) to (-.25,.1,0)','CONSTRAINT','void out failed')
  const rpc=(id,method,params)=>JSON.stringify({jsonrpc:'2.0',id,method,params})
  const command=[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',
-  {name:'solidra_check',arguments:{source:src,params:variants[1],verbose:true}})].join('\n')+'\n'
- const server=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{input:command,encoding:'utf8'})
+  {name:'vormo_check',arguments:{source:src,params:variants[1],verbose:true}})].join('\n')+'\n'
+ const server=spawnSync(process.execPath,[path.join(__dirname,'../dist/vormo.cjs'),'mcp'],{input:command,encoding:'utf8'})
  assert.equal(server.status,0,server.stderr)
  const [init,checked]=server.stdout.trim().split('\n').map(line=>JSON.parse(line))
  assert.equal(init.result.serverInfo.version,require('../package.json').version)

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {compile,studio,finishGLB,glb}=require('../dist/solidra.cjs')
+const {compile,studio,finishGLB,glb}=require('../dist/vormo.cjs')
 function expectReport(text,code){
   try{compile(text)}catch(error){
     assert.equal(error.report?.code,code,error.message)

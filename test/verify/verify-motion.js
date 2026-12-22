@@ -47,7 +47,7 @@ function sampler(gltf){
 }
 async function verifyHinge(){
  const model=await read('hinge','openClose',2.6,['rotation']),seek=sampler(model)
- const hinge=node(model,'__solidra_7_caseRig_hinge'),base=node(model,'base'),pin=node(model,'pivotBar')
+ const hinge=node(model,'__vormo_7_caseRig_hinge'),base=node(model,'base'),pin=node(model,'pivotBar')
  const moving=['lid','inset','badge','latch'].map(name=>node(model,name))
  moving.forEach(mesh=>assert.equal(mesh.parent,hinge))
  assert.equal(base.parent,pin.parent)
@@ -70,7 +70,7 @@ async function verifyHinge(){
 }
 async function verifyLimb(){
  const model=await read('limb','flex',2.2,['rotation','rotation']),seek=sampler(model)
- const arm=node(model,'arm'),shoulder=node(model,'__solidra_6_armRig_shoulder'),elbow=node(model,'__solidra_6_armRig_elbow')
+ const arm=node(model,'arm'),shoulder=node(model,'__vormo_6_armRig_shoulder'),elbow=node(model,'__vormo_6_armRig_elbow')
  assert.ok(arm.isSkinnedMesh,'Arm loaded as a skinned mesh')
  assert.equal(elbow.parent,shoulder)
  assert.equal(node(model,'sleeve').parent,shoulder)
@@ -128,7 +128,7 @@ async function verifyLimb(){
 }
 async function verifyDrawer(file,travel){
  const model=await read(file,'pull',3,['translation','rotation']),seek=sampler(model)
- const carriage=node(model,'__solidra_9_drawerRig_carriage'),latch=node(model,'__solidra_9_drawerRig_latch')
+ const carriage=node(model,'__vormo_9_drawerRig_carriage'),latch=node(model,'__vormo_9_drawerRig_latch')
  const tray=node(model,'tray'),face=node(model,'faceplate'),tab=node(model,'pullTab'),top=node(model,'top')
  assert.equal(latch.parent,carriage)
  assert.equal(tab.parent,latch)
@@ -163,7 +163,7 @@ async function verifyDrawer(file,travel){
 async function verifyReach(eased){
  const name=eased?'trackEased':'track'
  const model=await read('reach',name,4,['rotation','rotation','translation'],2),seek=sampler(model)
- const shoulder=node(model,'__solidra_8_reachRig_shoulder'),elbow=node(model,'__solidra_8_reachRig_elbow')
+ const shoulder=node(model,'__vormo_8_reachRig_shoulder'),elbow=node(model,'__vormo_8_reachRig_elbow')
  const cursor=node(model,'cursor'),tool=node(model,'toolCenter'),foot=node(model,'foot')
  assert.equal(elbow.parent,shoulder)
  assert.equal(tool.parent,elbow)

@@ -2,9 +2,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
 const {spawnSync}=require('node:child_process')
-const {compile,glb,request,initializeBooleans}=require('../dist/solidra.cjs')
+const {compile,glb,request,initializeBooleans}=require('../dist/vormo.cjs')
 
-const elbow=fs.readFileSync(path.join(__dirname,'../examples/elbow.sdra'),'utf8')
+const elbow=fs.readFileSync(path.join(__dirname,'../examples/elbow.vo3'),'utf8')
 const near=(actual,expected,tolerance,label)=>assert.ok(Math.abs(actual-expected)<=tolerance,label+': expected '+expected+', got '+actual)
 const block=/correct elbowBend[^]*?\n}\n/
 assert.match(elbow,block)
@@ -107,10 +107,10 @@ async function main(){
  assert.deepEqual(Object.keys(primitive.targets[0]).sort(),['NORMAL','POSITION'])
  assert.deepEqual(json.meshes[node.mesh].extras.targetNames,['elbowBend'])
  assert.equal(json.animations[0].channels.filter(channel=>channel.target.path==='weights').length,1)
- assert.equal(request('solidra_scene',{source:elbow}).motion.skins[0].correctives[0].id,'elbowBend')
+ assert.equal(request('vormo_scene',{source:elbow}).motion.skins[0].correctives[0].id,'elbowBend')
 
- const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/solidra.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(
-  {jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'solidra_check',arguments:{source:elbow,params:{girth:1.15}}}})+'\n'})
+ const proc=spawnSync(process.execPath,[path.join(__dirname,'../dist/vormo.cjs'),'mcp'],{encoding:'utf8',input:JSON.stringify(
+  {jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'vormo_check',arguments:{source:elbow,params:{girth:1.15}}}})+'\n'})
  assert.equal(proc.status,0,proc.stderr)
  assert.equal(JSON.parse(JSON.parse(proc.stdout).result.content[0].text).motion.correctives,1)
  console.log(JSON.stringify({passed:true,volumeRatio:{linear:before,corrected:after},closedFormCases:4,inactiveSide:true,clearanceUsesCorrection:true,rejectedCases:invalid.length+3,glbMorphTarget:true,mcpVerified:true},null,2))

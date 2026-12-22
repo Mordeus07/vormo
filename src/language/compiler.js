@@ -11,7 +11,7 @@ import {describe,isBare,parseNumber,quantity,shared} from './quantities.js'
 import {Statement} from './statement.js'
 import {editors,handlers,topLevelOnly} from './statements/index.js'
 import {audit} from './audit.js'
-import library from 'solidra-library'
+import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
@@ -43,7 +43,7 @@ function distance(a,b){
 export class Compiler{
  constructor(settings,options){
   this.options=options
-  this.errors=makeErrorList();this.scene=empty('Solidra model')
+  this.errors=makeErrorList();this.scene=empty('Vormo model')
   this.materials=new Map();this.defs=new Map();this.params=new Map();this.checks=[];this.warnings=[]
   // ids maps every generated ID to a part or a group. order lists parts as they were made.
   this.groups=[];this.boundsOf=boundsOf
@@ -214,7 +214,7 @@ export class Compiler{
  }
  readFile(name,from){
   if(name.startsWith('std/')){
-   const key=name.replace(/\.sdra$/,'')
+   const key=name.replace(/\.vo3$/,'')
    return Object.hasOwn(library,key)?{id:key,text:library[key]}:null
   }
   return this.options.readFile?.(name,from)||null

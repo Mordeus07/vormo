@@ -1,8 +1,8 @@
 # Organic shapes and characters
 
-`blob` describes a body as a few balls and limbs. They melt into one closed skin. The complete example is [fox.sdra](../examples/fox.sdra).
+`blob` describes a body as a few balls and limbs. They melt into one closed skin. The complete example is [fox.vo3](../examples/fox.vo3).
 
-~~~solidra
+~~~vormo
 mat fur #d49a5b rough .8
 blob dog blend 4cm mat fur {
  limb (0,42cm,18cm) (0,40cm,-18cm) radius 10cm to 9cm
@@ -26,7 +26,7 @@ A blob is an editable cage, so `sculpt`, `subdivide` and `retopo` work on it. Se
 
 ## Give it a skeleton
 
-~~~solidra
+~~~vormo
 rig bones {
  joint spine at (0,41cm,0) axis (0,1,0) limits (-30,30) tip (0,41cm,15cm)
  joint neck parent spine at (0,46cm,18cm) axis (1,0,0) limits (-40,40) tip (0,62cm,32cm)

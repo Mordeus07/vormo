@@ -1,6 +1,6 @@
 import * as T from 'three'
 import ManifoldModule from 'manifold-3d'
-import embeddedWasm from 'solidra-manifold-wasm'
+import embeddedWasm from 'vormo-manifold-wasm'
 import {topology} from './topology.js'
 
 let kernel,loading
@@ -27,7 +27,7 @@ export class BooleanError extends Error{
 function toSolid(mesh){
   const geometry=mesh.geometry
   // A Boolean result can include the inward-facing surface of an enclosed void.
-  const report=topology(mesh,{allowInnerShells:mesh.userData.solidraBoolean===true})
+  const report=topology(mesh,{allowInnerShells:mesh.userData.vormoBoolean===true})
   if(!report.watertight)throw new BooleanError('Operand '+mesh.name+' is not a closed oriented solid',{operand:mesh.name,topology:report})
 
   const positions=geometry.attributes.position,normals=geometry.attributes.normal,uvs=geometry.attributes.uv

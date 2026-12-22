@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
-const {compile,initializeBooleans,specification}=require('../dist/solidra.cjs')
+const {compile,initializeBooleans,specification}=require('../dist/vormo.cjs')
 
 const root=path.join(__dirname,'..'),examples=path.join(root,'examples')
 const options={readBytes:name=>({id:name,data:fs.readFileSync(path.join(examples,name))})}
@@ -18,7 +18,7 @@ async function main(){
  for(const page of pages){
   const text=fs.readFileSync(path.join(root,page),'utf8'),name=path.basename(page)
   let before=''
-  for(const [index,match] of [...text.matchAll(/^~~~solidra\n([^]*?)^~~~$/gm)].entries()){
+  for(const [index,match] of [...text.matchAll(/^~~~vormo\n([^]*?)^~~~$/gm)].entries()){
    const source=(setup[name+'#'+index]??(index?'':setup[name]||''))+match[1]
    // A block either stands alone or adds to the one before it.
    let result

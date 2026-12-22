@@ -5,7 +5,7 @@ const pattern=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\
 
 // Turn source text into nested rows of tokens. `errors` receives problems that affect one line only.
 export function lex(text,errors,file){
- if(typeof text!=='string'||text.length>250000)problem({file},'SOURCE','Invalid source or source over 250000 characters','Pass Solidra source text.')
+ if(typeof text!=='string'||text.length>250000)problem({file},'SOURCE','Invalid source or source over 250000 characters','Pass Vormo source text.')
  const root=[],blocks=[root],open=[]
  const attempt=run=>{
   try{return run()}catch(error){
@@ -80,7 +80,7 @@ export function loadRows(text,errors,read){
    const [head,path,extra]=row.tokens
    if(row.bad)continue
    try{
-    if(!path?.v.startsWith('"')||extra)problem(head,'INCLUDE','Expected one quoted path','Write include "parts/bolt.sdra" or include "std/fasteners".')
+    if(!path?.v.startsWith('"')||extra)problem(head,'INCLUDE','Expected one quoted path','Write include "parts/bolt.vo3" or include "std/fasteners".')
     const name=JSON.parse(path.v)
     if(depth>=8||loaded.size>=64)problem(path,'LIMIT','Too many included files','Use at most 64 files nested 8 deep.')
     const found=read?.(name,file)

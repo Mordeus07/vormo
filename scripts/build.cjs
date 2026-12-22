@@ -17,15 +17,15 @@ async function bundle(input,format){
     if(id==='three')return path.join(threeRoot,'build/three.module.js')
     if(id.startsWith('three/addons/'))return path.join(threeRoot,'examples/jsm',id.slice(13))
     if(id==='manifold-3d')return manifold
-    if(id==='solidra-manifold-wasm')return '\0solidra-manifold-wasm'
-    if(id==='solidra-library')return '\0solidra-library'
-    if(id==='solidra-version')return '\0solidra-version'
+    if(id==='vormo-manifold-wasm')return '\0vormo-manifold-wasm'
+    if(id==='vormo-library')return '\0vormo-library'
+    if(id==='vormo-version')return '\0vormo-version'
    },
    load(id){
-    if(id==='\0solidra-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
-    if(id==='\0solidra-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
-    if(id==='\0solidra-library'){
-     const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.sdra')):[]
+    if(id==='\0vormo-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
+    if(id==='\0vormo-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
+    if(id==='\0vormo-library'){
+     const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.vo3')):[]
      return 'export default '+JSON.stringify(Object.fromEntries(files.map(name=>['std/'+path.parse(name).name,fs.readFileSync(at('library',name),'utf8')])))
     }
    }
@@ -39,9 +39,9 @@ function write(file,text){
  fs.writeFileSync(path.join(dist,file),text)
 }
 async function compiler(){
- write('solidra.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
- write('solidra-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
- fs.mkdirSync(path.join(dist,'solidra-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'solidra.cjs'),path.join(dist,'solidra-modeling/scripts/solidra.cjs'))
+ write('vormo.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
+ write('vormo-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
+ fs.mkdirSync(path.join(dist,'vormo-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'vormo.cjs'),path.join(dist,'vormo-modeling/scripts/vormo.cjs'))
  for(const name of fs.readdirSync(at('test/verify')))write('verify/'+name.replace(/\.js$/,'.cjs'),licenses+await bundle('test/verify/'+name,'cjs'))
 }
 async function playback(){

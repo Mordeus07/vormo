@@ -1,6 +1,6 @@
 # Sculpting and guided retopology
 
-Solidra keeps an editable polygon cage and renders its triangulated copy. Start with `bust.sdra` for a complete model. `portrait.sdra` is the reference sculpt program up to the retopology step, with the same lighting and material.
+Vormo keeps an editable polygon cage and renders its triangulated copy. Start with `bust.vo3` for a complete model. `portrait.vo3` is the reference sculpt program up to the retopology step, with the same lighting and material.
 
 ## Edit the cage
 
@@ -54,18 +54,18 @@ Retopology uses the supplied guide's edge layout. It applies as many whole subdi
 
 The face budget counts editable polygons. GLB uses two triangles for each quad. `check deviation` measures surface distance at vertices and triangle centers in both directions, and reports the worst sampled point. `check silhouette` reports the intersection-over-union of four orthographic masks. These are sampled checks. They do not establish exact maximum surface error, UV quality or how a face will deform.
 
-This release supports closed cages and guided retopology. It does not infer a deformation-ready facial edge layout, sculpt with an interactive brush UI or unwrap production UVs. The guide and its regions are part of the authored Solidra source.
+This release supports closed cages and guided retopology. It does not infer a deformation-ready facial edge layout, sculpt with an interactive brush UI or unwrap production UVs. The guide and its regions are part of the authored Vormo source.
 
 ## Inspect and deliver
 
 ~~~sh
-solidra check bust.sdra --verbose
-solidra topology bust.sdra --part=bust --face=720
-solidra topology bust.sdra --part=bust --vertex=180
-solidra build portrait.sdra --quality=final --lights --out=reference
-solidra build bust.sdra --quality=final --lights --out=retopo
+vormo check bust.vo3 --verbose
+vormo topology bust.vo3 --part=bust --face=720
+vormo topology bust.vo3 --part=bust --vertex=180
+vormo build portrait.vo3 --quality=final --lights --out=reference
+vormo build bust.vo3 --quality=final --lights --out=retopo
 ~~~
 
-A build emits a lit PNG and triangulated GLB. Editable meshes also export polygon OBJ and topology JSON. The OBJ contains the editable parts and preserves the quad loops. Keep the Solidra source when you need the construction and edit history. With MCP, use `solidra_topology` with a part ID and optional vertex or face index, `solidra_check` with verbose for error details, and `solidra_render` to review the result.
+A build emits a lit PNG and triangulated GLB. Editable meshes also export polygon OBJ and topology JSON. The OBJ contains the editable parts and preserves the quad loops. Keep the Vormo source when you need the construction and edit history. With MCP, use `vormo_topology` with a part ID and optional vertex or face index, `vormo_check` with verbose for error details, and `vormo_render` to review the result.
 
 The reference has 8,272 quads. The lower-density model has 2,068 quads under a 2,150-face budget, retains a closed oriented shell and passes the 4 mm sampled distance limit. The test independently reads both GLB files and checks edge incidence, the exported faces, silhouettes and the seven sampled landmark depths. See sculpt-results.json for measured results.

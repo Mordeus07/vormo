@@ -1,9 +1,9 @@
 {
-  "name": "solidra",
-  "version": "0.14.0",
+  "name": "vormo",
+  "version": "0.15.0",
   "private": true,
   "description": "A text language and compiler that lets AI agents build checked, parametric 3D models",
-  "bin": { "solidra": "dist/solidra.cjs" },
+  "bin": { "vormo": "dist/vormo.cjs" },
   "engines": { "node": ">=22.15" },
   "scripts": {
     "build": "node scripts/build.cjs",

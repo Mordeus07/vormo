@@ -9,7 +9,7 @@ const still=['table','speaker','worklight','enclosure','panel','bust','truck']
 const variants=[['popup','tall','payload=84mm'],['drawer','wide','travel=168mm'],['elbow','thick','girth=1.15']]
 const job=(name,folder='',params=[])=>{
  const [clip,time]=posed[name]||[]
- return {name:(folder?folder+'/':'')+name,args:[path.join(root,'dist/solidra.cjs'),'build',path.join(root,'examples',name+'.sdra'),...params,
+ return {name:(folder?folder+'/':'')+name,args:[path.join(root,'dist/vormo.cjs'),'build',path.join(root,'examples',name+'.vo3'),...params,
   ...(clip?['--clip='+clip,'--time='+time]:[]),'--quality='+(quick?'draft':'standard'),'--out='+path.join(out,folder)]}
 }
 pool([...Object.keys(posed),...still].map(name=>job(name)).concat(variants.map(([name,folder,param])=>job(name,folder,[param])))).then(results=>{

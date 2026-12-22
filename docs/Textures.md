@@ -1,6 +1,6 @@
 # Images and texture coordinates
 
-~~~solidra
+~~~vormo
 mat planks image "images/planks.png" tile 40cm rough .7
 mat sign image "images/sign.png" fit
 mat tinted #ffcc99 image "images/planks.png" tile 20cm
@@ -16,7 +16,7 @@ The compiler projects the image from the six sides of a part. On the front, back
 
 ## Unwrap a part
 
-~~~solidra
+~~~vormo
 unwrap body margin 8
 check watertight body
 ~~~

@@ -1,8 +1,8 @@
-# Solidra appearance
+# Vormo appearance
 
 See [Controls.md](Controls.md) for new material and AO settings.
 
-The studio renders and exported assets in this release are built from enclosure.sdra. The included worklight.sdra and speaker.sdra offer additional material examples.
+The studio renders and exported assets in this release are built from enclosure.vo3. The included worklight.vo3 and speaker.vo3 offer additional material examples.
 
 ## Start with a look
 
@@ -51,20 +51,20 @@ Put a material name after the shape declaration. The material definition can use
 Node.js 24 is the tested runtime. The compiler, preview and rendering run locally on the CPU from the same executable.
 
 ~~~powershell
-solidra render speaker.sdra --quality=draft
-solidra render speaker.sdra --look=neon --out=neon
-solidra build speaker.sdra --quality=final --lights --out=studio
+vormo render speaker.vo3 --quality=draft
+vormo render speaker.vo3 --look=neon --out=neon
+vormo build speaker.vo3 --quality=final --lights --out=studio
 ~~~
 
 Render writes a PNG and prints image diagnostics as JSON. Build also writes editable Nexus JSON and a GLB. Choose draft, standard or final for 480×388, 800×640 or 1200×960. Use flat for the older raster preview. Use view with front, side or top to override the authored camera. Use look at the command line to replace the scene rig and exposure while keeping its camera and finishes.
 
 Each render reports subject coverage, luminance, contrast, dark area and bright highlights. When exposure needs adjustment, suggestedEdits can supply a numeric setting and value. Use that as a candidate and render again. This measures exposure and framing. Review the resulting image for style and realism.
 
-For MCP, use the same stdio setup as the compiler guide. The **solidra_render** tool takes source with optional params, angle, quality and look. It returns a JSON diagnostic and a PNG image in the same response. **solidra_preview** still returns a single PNG. An agent can render at draft quality, inspect the image and the diagnostic, then edit its source and rerender.
+For MCP, use the same stdio setup as the compiler guide. The **vormo_render** tool takes source with optional params, angle, quality and look. It returns a JSON diagnostic and a PNG image in the same response. **vormo_preview** still returns a single PNG. An agent can render at draft quality, inspect the image and the diagnostic, then edit its source and rerender.
 
 ## What travels with a model
 
-Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. Solidra passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. Solidra's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata. The original Nexus viewer reads geometry and base materials for compatible scenes. Use GLB for scenes with newer geometry controls.
+Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. Vormo passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. Vormo's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata. The original Nexus viewer reads geometry and base materials for compatible scenes. Use GLB for scenes with newer geometry controls.
 
 The renderer uses a CPU rasterizer, sampled directional shadow maps and screen-space ambient occlusion. Indirect illumination and reflections are approximations. Transparent glass, global illumination and arbitrary shader code are outside the current version. The appearance tests verify that the presets and shadow modes change the output, that the exposure diagnostic catches a dark render and that the GLB keeps the original geometry alongside valid embedded PNGs.
 
