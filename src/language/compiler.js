@@ -1,0 +1,295 @@
+import {rig as makeStage} from '../looks.js'
+import {textureKey} from '../surface.js'
+import {topology} from '../topology.js'
+import {meshProbe} from '../probes.js'
+import {build,empty} from '../core.js'
+import {makeClearanceBudget} from '../clearance.js'
+import {makeContacts} from '../contact.js'
+import {Diagnostic,Skipped,makeErrorList,problem} from './diagnostics.js'
+import {loadRows} from './lexer.js'
+import {describe,isBare,parseNumber,quantity,shared} from './quantities.js'
+import {Statement} from './statement.js'
+import {editors,handlers,topLevelOnly} from './statements/index.js'
+import {audit} from './audit.js'
+import library from 'n3-library'
+
+// Commands whose first argument introduces a name.
+const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','subtract','union','intersect','fillet','chamfer',
+ 'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
+
+export class CompileError extends Diagnostic{
+ constructor(report,partial){
+  super(report.code,report.line,report.column,report.message,report.hint)
+  this.report=report;this.partial=partial
+ }
+}
+
+export function boundsOf(box){
+ const min=box.min.toArray(),max=box.max.toArray(),center=min.map((x,i)=>(x+max[i])/2)
+ return {lo:min,hi:max,mid:center,x:center[0],y:center[1],z:center[2],left:min[0],right:max[0],bottom:min[1],top:max[1],back:min[2],front:max[2],
+  width:max[0]-min[0],height:max[1]-min[1],depth:max[2]-min[2]}
+}
+function distance(a,b){
+ let row=Array.from({length:b.length+1},(_,i)=>i)
+ for(let i=1;i<=a.length;i++){
+  const next=[i]
+  for(let j=1;j<=b.length;j++)next.push(Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1)))
+  row=next
+ }
+ return row.at(-1)
+}
+
+export class Compiler{
+ constructor(settings,options){
+  this.options=options
+  this.errors=makeErrorList();this.scene=empty('N3 model')
+  this.materials=new Map();this.defs=new Map();this.params=new Map();this.checks=[];this.warnings=[]
+  // ids maps every generated ID to a part or a group. order lists parts as they were made.
+  this.groups=[];this.boundsOf=boundsOf
+  this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
+  this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
+  this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
+  this.meshReports=new Map();this.probes=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
+  this.profiles=new Map();this.sections=new Map();this.formBoundaries=new Map()
+  this.editable=new Map();this.regions=new Map();this.brushsets=new Map()
+  this.rigs=new Map();this.clips=new Map();this.attachments=new Map();this.skinBinds=new Map()
+  this.deferred=[];this.clearanceWork=makeClearanceBudget();this.poseChecks=0;this.probeCount=0
+  this.allowed={floating:new Set(),overlap:new Set()}
+  this.contacts=makeContacts(id=>{
+   const model=build({...empty(),nodes:[this.nodes.get(id)]})
+   return {model,mesh:model.objects.get(id),inner:this.parts.get(id).kind==='boolean'}
+  })
+  this.stage=makeStage('studio');this.steps=0;this.triangles=0;this.booleanOperands=0
+  this.rootNames=new Set();this.usedOverrides=new Set()
+  this.overrides=new Map(Object.entries(settings))
+ }
+
+ // --- Running rows ----------------------------------------------------------
+ // One failed row does not stop the rest. Rows that depend on it are skipped without a message.
+ run(rows,scope){
+  for(const row of rows){
+   const s=new Statement(this,row,scope)
+   try{
+    if(++this.steps>18000||scope.depth>16){
+     const {report}=this.caught(()=>s.failHead('LIMIT','Expansion budget exceeded','Reduce repeat counts or remove recursive definitions.'))
+     throw Object.assign(new Diagnostic(report.code,report.line,report.column,report.message,report.hint),{fatal:true})
+    }
+    if(row.bad)throw new Skipped()
+    this.execute(s)
+   }catch(error){
+    if(error.fatal)throw error
+    if(error instanceof Skipped)this.errors.skip()
+    else if(error instanceof Diagnostic)this.errors.add(error.report)
+    else throw error
+    this.poison(s)
+    if(scope.editing)scope.editing.failed=true
+   }
+  }
+ }
+ caught(run){try{run()}catch(error){return error}}
+ execute(s){
+  const {scope}=s,command=s.command=s.name()
+  if(scope.editing&&!['repeat','if','let'].includes(command)){
+   editors[scope.editing.mode](s,command,scope.editing)
+   s.end();return
+  }
+  if(scope.depth&&topLevelOnly.has(command))s.failHead('SCOPE',command+' belongs at the top level','Move this declaration outside the block.')
+  const handler=handlers.get(command)
+  if(!handler)s.failHead('COMMAND','Unknown statement '+command,'Use a declaration, shape, repeat, if, use, assert or check.',this.suggest(command,[...handlers.keys()]))
+  handler(s,command)
+  s.end()
+ }
+ // Names from a failed row, including everything its block would have made.
+ poison(s){
+  const {prefix}=s.scope
+  if(s.declared)this.poisoned.add(prefix+s.declared)
+  const collect=row=>{
+   const [head,name]=row.tokens
+   if(head&&name&&declaring.has(head.v))this.poisoned.add(prefix+name.v)
+   for(const inner of row.body||[])collect(inner)
+   if(row.otherwise)collect(row.otherwise)
+  }
+  collect(s.row)
+ }
+ isPoisoned(name,prefix=''){
+  for(const bad of this.poisoned)for(const full of prefix?[prefix+name,name]:[name])if(full===bad||full.startsWith(bad+'_')||bad.startsWith(full)&&full.endsWith('_'))return true
+  return false
+ }
+ suggest(name,known){
+  const near=known.map(key=>[distance(name,key),key]).filter(([d])=>d>0&&d<=Math.max(1,Math.floor(name.length/3))).sort((a,b)=>a[0]-b[0]).slice(0,3).map(([,key])=>key)
+  return near.length?{didYouMean:near}:{}
+ }
+ // A block whose rows edit one object. The object is dropped if any row failed.
+ edit(s,editing,rows=s.row.body){
+  this.run(rows,{env:new Map(s.scope.env),local:new Set(),prefix:s.scope.prefix,suffix:s.scope.suffix,depth:s.scope.depth+1,editing})
+  if(editing.failed)throw new Skipped()
+  return editing
+ }
+ // Parts whose geometry must be final are tested after the whole source has run.
+ defer(s,run){this.deferred.push({s,run,frame:null})}
+
+ // --- Parts -----------------------------------------------------------------
+ newId(s){
+  const id=s.scope.prefix+s.declare()+s.scope.suffix
+  if(this.ids.has(id))s.failHead('DUPLICATE','Duplicate part '+id,'Change the name or instance prefix.')
+  if(this.order.length>=1600)s.failHead('LIMIT','Too many parts','Use fewer than 1601 parts.')
+  return id
+ }
+ addPart(s,node,v){
+  s.bind(s.declared,v)
+  this.ids.set(node.id,v);this.parts.set(node.id,v);this.nodes.set(node.id,node);this.order.push(v);this.scene.nodes.push(node)
+ }
+ count(s,triangles,hint='Reduce array counts or detail.'){
+  this.triangles+=triangles
+  if(this.triangles>1500000)s.failHead('LIMIT','Triangle budget exceeded',hint)
+ }
+ // Build some nodes, pass the model to `use` and release it.
+ withModel(nodes,use){
+  const model=build({...empty(),nodes})
+  try{return use(model)}finally{model.dispose()}
+ }
+ // Give a derived part the finish of its source part or of a named material.
+ paint(id,{material,source}={}){
+  if(source){
+   if(Object.hasOwn(this.painted,source))this.painted[id]=this.painted[source]
+   if(Object.hasOwn(this.surfaceSettings,source))this.surfaceSettings[id]=this.surfaceSettings[source]
+  }else if(material){
+   if(this.styles.has(material))this.painted[id]=this.styles.get(material)
+   if(this.materialSettings.has(material))this.surfaceSettings[id]=this.materialSettings.get(material)
+  }
+ }
+ finishOf(id){
+  const node=this.nodes.get(id)
+  return Object.fromEntries(['color','rough','metal','glow'].filter(key=>Object.hasOwn(node,key)).map(key=>[key,node[key]]))
+ }
+ report(part,needProbe=false){
+  if(!this.meshReports.has(part.id)||needProbe&&!this.probes.has(part.id))this.withModel([this.nodes.get(part.id)],model=>{
+   const mesh=model.objects.get(part.id),result=topology(mesh,{allowInnerShells:part.kind==='boolean'})
+   this.meshReports.set(part.id,result)
+   if(needProbe&&result.watertight)this.probes.set(part.id,meshProbe(mesh))
+  })
+  return this.meshReports.get(part.id)
+ }
+ visibleMembers(group){return group.members.filter(part=>!this.consumed.has(part.id))}
+
+ // --- Parameters ------------------------------------------------------------
+ parameter(s,name,initial){
+  if(!this.overrides.has(name))return initial
+  this.usedOverrides.add(name)
+  const given=this.overrides.get(name)
+  let value
+  if(typeof given==='number')value=isBare(initial)?quantity(given):{...initial,v:given}
+  else if(typeof given==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|m|deg)?$/.test(given)){
+   value=parseNumber(given.replace(/^\+/,''))
+   if(isBare(value)&&!isBare(initial))value={...initial,v:value.v}
+  }
+  if(!value||!Number.isFinite(value.v))s.fail('PARAM','Invalid override '+name,'Use a finite number, with a unit if needed, such as 168mm.')
+  if(!shared(initial,value))s.fail('UNITS','Parameter '+name+' is '+describe(initial)+', got '+describe(value),'Give the override the same unit as the default.')
+  return value
+ }
+
+ // --- Whole compilation -----------------------------------------------------
+ compile(source){
+  try{
+   const rows=loadRows(source,this.errors,(name,from)=>this.readFile(name,from))
+   const env=new Map([['pi',quantity(Math.PI)]])
+   this.run(rows,{env,local:new Set(),prefix:'',suffix:'',depth:0,editing:null})
+  }catch(error){
+   if(!(error instanceof Diagnostic))throw error
+   this.errors.add(error.report)
+  }
+  for(const {s,run,frame} of this.deferred)this.guard(()=>run(frame))
+  this.checks.sort((a,b)=>(a.file||'').localeCompare(b.file||'')||a.line-b.line)
+  for(const name of this.overrides.keys())if(!this.usedOverrides.has(name)&&!this.isPoisoned(name))
+   this.guard(()=>problem(null,'PARAM','Unknown parameter '+name,'Choose '+[...this.params.keys()].join(', ')+'.',this.suggest(name,[...this.params.keys()])))
+  return this.finish()
+ }
+ guard(run){
+  try{return run()}catch(error){
+   if(error instanceof Diagnostic)this.errors.add(error.report)
+   else if(error instanceof Skipped)this.errors.skip()
+   else throw error
+  }
+ }
+ readFile(name,from){
+  if(name.startsWith('std/')){
+   const key=name.replace(/\.n3$/,'')
+   return Object.hasOwn(library,key)?{id:key,text:library[key]}:null
+  }
+  return this.options.readFile?.(name,from)||null
+ }
+ finish(){
+  const {scene,consumed,errors}=this
+  scene.nodes=scene.nodes.filter(node=>!consumed.has(node.id))
+  if(!scene.nodes.length&&!errors.size)this.guard(()=>problem(null,'EMPTY','No geometry','Declare at least one shape.'))
+  this.finishMotion()
+  this.finishAppearance()
+  let summary
+  if(scene.nodes.length)this.guard(()=>{
+   let model
+   try{model=build(scene)}
+   catch(error){problem({line:this.parts.get(error.message.split(' ')[0])?.line},'GEOMETRY',error.message,'Check the affected part or reduce model size.')}
+   summary=this.summarize(model)
+   model.dispose()
+  })
+  if(summary&&this.triangleBudget&&summary.triangles>this.triangleBudget.value)
+   this.guard(()=>problem(this.triangleBudget.token,'TRIANGLE_BUDGET','Triangle budget exceeded','Use detail low or simplify repeated parts, then recompile.',{limit:this.triangleBudget.value,triangles:summary.triangles}))
+  if(summary&&this.options.audit!==false)audit(this,summary)
+  this.contacts.dispose()
+  const result={scene,summary,checks:this.checks,parts:this.parts,nodes:this.nodes,stage:this.stage,editable:this.editable,warnings:this.warnings}
+  if(!errors.size)return result
+  const report=errors.report()
+  if(this.warnings.length)report.warnings=this.warnings
+  throw new CompileError(report,result)
+ }
+ finishMotion(){
+  const {rigs,clips,attachments,skinBinds,scene}=this
+  if(!rigs.size)return
+  const visible=new Set(scene.nodes.map(node=>node.id))
+  for(const [id,bind] of [...attachments,...skinBinds])this.guard(()=>{
+   if(visible.has(id))return
+   attachments.delete(id);skinBinds.delete(id)
+   problem({line:bind.line},'RIG','Bound part '+id+' was consumed by another operation','Bind the final visible part.',{part:id})
+  })
+  const markers=new Set()
+  for(const rig of rigs.values())for(const chain of rig.ik||[])this.guard(()=>{
+   const {marker}=chain
+   if(!marker)return
+   if(!visible.has(marker)||attachments.has(marker)||skinBinds.has(marker)||markers.has(marker)){
+    delete chain.marker
+    problem({line:chain.line},'RIG','IK marker must be a unique visible part without another motion binding','Choose a separate marker part.',{part:marker,chain:chain.id})
+   }
+   markers.add(marker)
+  })
+  scene.motion={rigs:[...rigs.values()],clips:[...clips.values()],attachments:[...attachments.values()],skins:[...skinBinds.values()]}
+ }
+ finishAppearance(){
+  const {scene,consumed,painted,surfaceSettings}=this,variants=new Map()
+  for(const {id} of scene.nodes){
+   const options=surfaceSettings[id]||{},key=textureKey(painted[id],options)
+   if(key)variants.set(key,(options.texture||512)**2)
+  }
+  if([...variants.values()].reduce((sum,n)=>sum+n,0)>12*1024**2)
+   this.guard(()=>problem(null,'TEXTURE_BUDGET','Procedural texture budget exceeded','Reduce texture resolution or reuse material definitions.'))
+  for(const id of consumed){delete painted[id];delete surfaceSettings[id]}
+  if(this.configured.size||this.styles.size||this.materialSettings.size)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
+  if(this.images.size)scene.images=Object.fromEntries([...this.images].map(([name,data])=>[name,data.toString('base64')]))
+ }
+ summarize(model){
+  const {rigs,clips,attachments,skinBinds,scene}=this
+  const summary={ok:true,model:scene.name,parameters:Object.fromEntries(this.params),parts:scene.nodes.length,triangles:model.summary.triangles,bounds:model.summary.bounds,checks:this.checks.length}
+  if(!scene.motion)return summary
+  const total=read=>[...rigs.values()].reduce((sum,rig)=>sum+read(rig),0)
+  summary.motion={rigs:rigs.size,joints:total(rig=>rig.joints.length),clips:[...clips.values()].map(({id,rig,duration})=>({id,rig,duration})),attachments:attachments.size,skins:skinBinds.size}
+  const correctives=[...skinBinds.values()].reduce((sum,skin)=>sum+(skin.correctives?.length||0),0),chains=total(rig=>rig.ik?.length||0)
+  if(correctives)summary.motion.correctives=correctives
+  if(chains)summary.motion.ikChains=chains
+  return summary
+ }
+}
+
+// options.readFile(name, from) returns {id, text} for an included file. options.audit false turns off warnings.
+export function compile(source,settings={},options={}){
+ return new Compiler(settings,options).compile(source)
+}

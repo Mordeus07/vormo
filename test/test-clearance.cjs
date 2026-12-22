@@ -144,7 +144,7 @@ attach post to r.s
 
  const base=bar(105),line='check clearance spin [bar] [wall] min 1mm'
  const invalid=[
-  [base.replace(line,'check clearance nope [bar] [wall] min 1mm'),/Unknown clip/,'RIG'],
+  [base.replace(line,'check clearance nope [bar] [wall] min 1mm'),/Unknown clip/,'UNBOUND'],
   [base.replace(line,'check clearance spin [bar] [bar] min 1mm'),/repeated/],
   [base.replace(line,'check clearance spin [bar] [] min 1mm'),/two part lists/],
   [base.replace(line,'check clearance spin [bar] [wall] min 0'),/positive/],

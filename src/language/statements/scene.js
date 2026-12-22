@@ -1,0 +1,121 @@
+import {finishes,looks,rig} from '../../looks.js'
+import {detailLevels} from '../../core.js'
+import {readImage} from '../../images.js'
+
+export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow']
+
+function once(s,key){
+ const {configured}=s.c
+ if(configured.has(key))s.failHead('DUPLICATE','Duplicate '+key,'Specify this setting only once.')
+ configured.add(key)
+}
+function range(s,value,low,high){
+ if(value<low||value>high)s.failHead('RANGE',s.command+' value outside range','Use '+low+' to '+high+'.',{value})
+ return value
+}
+function look(s){
+ if(s.c.configured.size)s.failHead('ORDER','Preset after lighting settings','Place look before the other appearance settings.')
+ once(s,'look')
+ const key=s.name()
+ if(!Object.hasOwn(looks,key))s.failHead('LOOK','Unknown look '+key,'Try '+Object.keys(looks).join(', '))
+ s.c.stage=rig(key)
+}
+function light(s){
+ const role=s.name(),{stage}=s.c
+ if(!Object.hasOwn(stage.lights,role))s.failHead('LIGHT','Unknown role '+role,'Use key, fill or rim.')
+ once(s,'light '+role)
+ const lamp=stage.lights[role]
+ let any=false
+ if(s.peek().startsWith('#')){lamp.color=s.take().v;any=true}
+ while(s.peek()){
+  const key=s.name()
+  once(s,role+' '+key);any=true
+  if(key==='power')lamp.power=range(s,s.number(),0,30)
+  else if(key==='size')lamp.size=range(s,s.number(),.01,1.5)
+  else if(key==='from'){
+   lamp.from=s.directions()
+   if(Math.hypot(...lamp.from)<1e-8||lamp.from.some(x=>Math.abs(x)>1e6))s.failHead('LIGHT','Invalid direction','Supply a nonzero vector of reasonable length, e.g. (-3,4,2).')
+  }else s.failHead('LIGHT','Unknown modifier '+key,'Use power, size or from.')
+ }
+ if(!any)s.failHead('LIGHT','Missing light settings','Give a tint, power, size or direction.')
+}
+function shadows(s){
+ once(s,'shadows')
+ const key=s.name()
+ if(!['soft','hard','off'].includes(key))s.failHead('SHADOW','Unknown shadow mode','Use soft, hard or off.')
+ s.c.stage.shadows=key
+}
+function camera(s){
+ once(s,'camera')
+ const [azimuth,elevation]=s.angles(2)
+ s.c.stage.camera=[range(s,azimuth,-360,360),range(s,elevation,0,90)]
+}
+function ground(s){
+ once(s,'ground')
+ if(!s.peek().startsWith('#'))s.fail('COLOR','Missing ground color','Use ground #rrggbb.')
+ s.c.stage.ground=s.take().v
+}
+const level=(key,low,high)=>s=>{once(s,key);s.c.stage[key]=range(s,s.number(),low,high)}
+function detail(s){
+ const {c}=s
+ if(c.density!==undefined||c.scene.nodes.length)s.failHead('DETAIL','Set model detail once, before shapes','Per-shape detail is allowed after dimensions.')
+ const density=s.name()
+ if(!Object.hasOwn(detailLevels,density))s.failHead('DETAIL','Unknown detail '+density,'Use low, standard or high.')
+ c.density=density
+}
+function budget(s){
+ if(s.c.triangleBudget)s.failHead('BUDGET','Duplicate triangle budget','Specify it only once.')
+ s.take('triangles')
+ const value=s.number()
+ if(!Number.isInteger(value)||value<1||value>1500000)s.failHead('BUDGET','Invalid triangle budget','Choose an integer from 1 to 1500000.')
+ s.c.triangleBudget={value,token:s.head}
+}
+
+const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024]}
+const materialFields=[...Object.keys(materialRanges),'image','tile','fit']
+function material(s){
+ const {c}=s,name=s.declare(),values={},settings={},used=new Set()
+ if(Object.hasOwn(finishes,s.peek())){
+  const style=s.take().v
+  ;[values.color,values.metal,values.rough]=finishes[style]
+  c.styles.set(name,style)
+ }
+ if(s.peek().startsWith('#'))values.color=s.take().v
+ if(!values.color&&s.peek()==='image')values.color='#ffffff'
+ if(!values.color)s.fail('COLOR','Expected a color or finish','Use #rrggbb, '+Object.keys(finishes).join(', ')+' or image "file.png".',c.suggest(s.peek(),Object.keys(finishes)))
+ while(s.peek()){
+  const t=s.tok(),key=s.name()
+  if(!materialFields.includes(key)||used.has(key))s.failHead('MATERIAL','Unexpected material field '+key,'Choose '+materialFields.join(', ')+'.',c.suggest(key,materialFields))
+  if(key==='gloss'&&used.has('rough')||key==='rough'&&used.has('gloss'))s.failHead('MATERIAL','Use rough or gloss once','Roughness is 1 minus gloss.')
+  if(key==='tile'&&used.has('fit')||key==='fit'&&used.has('tile'))s.failHead('MATERIAL','Use tile or fit once','tile repeats the image at a real size. fit stretches it over each face.')
+  used.add(key)
+  if(key==='image'){settings.image=readImage(s,t);continue}
+  if(key==='fit'){settings.fit=true;continue}
+  if(key==='tile'){
+   settings.tile=s.length()
+   if(settings.tile<=0||settings.tile>10000)s.failHead('RANGE','Invalid tile size','Use the real width of one image, such as tile 40cm.',{value:settings.tile})
+   continue
+  }
+  const value=key==='grain_angle'?s.angle():s.number(),[low,high]=materialRanges[key]
+  if(value<low||value>high||key==='texture'&&![256,512,1024].includes(value))
+   s.failHead('RANGE','Invalid '+key+' value','Use '+(key==='texture'?'256, 512 or 1024':low+' to '+high)+'.',{value})
+  if(key==='gloss')values.rough=1-value
+  else if(['metal','rough','glow'].includes(key))values[key]=value
+  else settings[key]=value
+ }
+ if((settings.tile||settings.fit)&&!settings.image)s.failHead('MATERIAL','tile and fit need an image','Add image "file.png".')
+ if(settings.image&&(settings.scratches||['walnut','oak','brushed','woven','concrete','rubber'].includes(c.styles.get(name))))
+  s.failHead('MATERIAL','An image replaces the procedural pattern','Use the image with a plain color or the matte finish.')
+ if(settings.image&&!settings.fit)settings.tile??=1
+ if(Object.keys(settings).length)c.materialSettings.set(name,settings)
+ s.bind(name)
+ c.materials.set(name,values)
+}
+// Accept something that the automatic review would report.
+function allow(s){
+ const kind=s.name(),{allowed}=s.c
+ if(!Object.hasOwn(allowed,kind))s.failHead('ALLOW','Unknown exception '+kind,'Use allow floating [parts] or allow overlap [parts].',s.c.suggest(kind,Object.keys(allowed)))
+ for(const part of s.partList())allowed[kind].add(part.id)
+}
+export const commands={look,light,shadows,camera,ground,detail,budget,mat:material,allow,
+ ambient:level('ambient',0,3),exposure:level('exposure',-8,8),ao:level('ao',0,1)}

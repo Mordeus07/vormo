@@ -91,7 +91,7 @@ async function suite(){
  reject('box a (1,2,3)\nbox b (1,1,1) on a\ncheck inside b a','CONSTRAINT')
  reject('let x = require("fs")','FUNCTION')
  reject('box base (1,1,1)\nsphere s (1) on base gap 1mm\ncheck touch s base','CONSTRAINT')
- let r=compile('extrude a (2cm) [(0,0),(.3,0),(.1,.2)] turn (20,70,30) floor\ntube b (1cm) [(0,0,0),(.5,.5,0),(1,.5,1)] on a\nsphere c (20mm) right b\nbox d (2,2,2) behind c\ncheck ground a\ncheck touch a b\ncheck touch c b\ncheck touch c d')
+ let r=compile('extrude a (2cm) [(0,0),(.3,0),(.1,.2)] turn (20,70,30) floor\ntube b (1cm) [(0,0,0),(.5,.5,0),(1,.5,1)] on a\nsphere c (20mm) right b\nbox d (2,2,2) behind c\ncheck ground a\nassert a.top == b.bottom\nassert c.left == b.right\nassert d.front == c.back')
  let other=unpack(await glb(r.scene));near(other.get('a').hi[1],other.get('b').lo[1]);near(other.get('b').hi[0],other.get('c').lo[0]);near(other.get('c').lo[2],other.get('d').hi[2])
  let msg=(id,name,args)=>({id,jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args}})
  let requests=[{id:1,jsonrpc:'2.0',method:'initialize',params:{protocolVersion:'2025-11-25'}},{jsonrpc:'2.0',method:'notifications/initialized'},{id:2,jsonrpc:'2.0',method:'tools/list'},msg(3,'n3_spec',{}),msg(4,'n3_check',{source:table}),msg(5,'n3_inspect',{source:speaker,id:'bass_seat'}),msg(6,'n3_preview',{source:speaker,angle:'side'}),msg(7,'n3_scene',{source:table}),msg(8,'n3_check',{source:table,params:{width:.05}}),msg(9,'n3_render',{source:speaker,quality:'draft',look:'neon'})]

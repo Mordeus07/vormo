@@ -92,3 +92,23 @@ function verify(solid,details={}){
   }
 }
 
+// Volume and thickness of the space shared by two closed meshes. Null when the kernel is not loaded.
+// A flat contact with rounding noise has almost no thickness, even if its area is large.
+export function overlapSolids(first,second){
+  if(!kernel)return null
+  const allocated=[],keep=solid=>{allocated.push(solid);return solid}
+  try{
+    const a=keep(toSolid(first)),b=keep(toSolid(second)),shared=keep(a.intersect(b))
+    if(shared.isEmpty())return {volumeM3:0,thicknessM:0}
+    let thicknessM=0,volumeM3=0
+    for(const piece of shared.decompose()){
+      keep(piece)
+      const volume=Math.abs(piece.volume()),area=piece.surfaceArea()
+      volumeM3+=volume
+      if(area>0)thicknessM=Math.max(thicknessM,2*volume/area)
+    }
+    return {volumeM3,thicknessM,firstVolumeM3:Math.abs(a.volume()),secondVolumeM3:Math.abs(b.volume())}
+  }finally{
+    for(let i=allocated.length-1;i>=0;i--)allocated[i].delete()
+  }
+}

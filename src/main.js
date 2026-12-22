@@ -3,7 +3,9 @@ import path from 'node:path'
 import {createInterface} from 'node:readline'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
-import {compile,reference} from './language.js'
+import {compile} from './language/compiler.js'
+import {reference} from './language/reference.js'
+import version from 'n3-version'
 import {topologyData} from './sculpt.js'
 import {render} from './preview.js'
 import {studio} from './studio.js'
@@ -99,7 +101,7 @@ async function serve(){
   let out={jsonrpc:'2.0',id:a.id}
   if(a.method==='initialize'){
    const v=a.params?.protocolVersion
-   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version:'0.12.0'},capabilities:{tools:{}}}
+   out.result={protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(v)?v:'2025-11-25',serverInfo:{name:'n3',version},capabilities:{tools:{}}}
   }else if(a.method==='ping')out.result={}
   else if(a.method==='tools/list')out.result={tools:api}
   else if(a.method==='tools/call'){
