@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {animateModel} from './rig.js'
-import {projectUV,unwrap} from './uv.js'
+import {projectUV,unwrap,wrapUV} from './uv.js'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 export const kinds=['group','box','cylinder','sphere','torus','lathe','extrude','tube','mesh']
 export const detailLevels={low:{circle:12,sphere:[12,8],torus:[8,16],tube:[10,6,2],box:1,bevel:1},standard:{circle:48,sphere:[32,18],torus:[16,48],tube:[20,12,4],bevel:3},high:{circle:96,sphere:[64,40],torus:[24,96],tube:[48,24,8],box:4,bevel:6}}
@@ -11,10 +11,10 @@ const num=(n,a=-1e4,b=1e4)=>Number.isFinite(n)&&n>=a&&n<=b
 const vec=(p,d=3,min)=>Array.isArray(p)&&p.length===d&&p.every(v=>num(v,min))
 const round=n=>Math.round(n*1e6)/1e6, arr=v=>v.toArray().map(round)
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)
-export const empty=(name='Untitled')=>({format:'nexus/1',name,units:'m',nodes:[]})
+export const empty=(name='Untitled')=>({format:'vormo/1',name,units:'m',nodes:[]})
 export const defaults={pos:[0,0,0],rot:[0,0,0],scale:[1,1,1],size:[1,1,1],color:'#dbe2ed',metal:.2,rough:.4,glow:0,radius:0}
 export function validate(s){
- check(obj(s)&&s.format==='nexus/1'&&s.units==='m'&&typeof s.name==='string'&&s.name.length<100&&Array.isArray(s.nodes),'Expected a nexus/1 scene in metres')
+ check(obj(s)&&s.format==='vormo/1'&&s.units==='m'&&typeof s.name==='string'&&s.name.length<100&&Array.isArray(s.nodes),'Expected a vormo/1 scene in metres')
  check(s.nodes.length<=1600,'Limit 1600 objects')
  let map=new Map(),cost=0
  for(let n of s.nodes){
@@ -43,7 +43,7 @@ export function validate(s){
  if('avoid'in n)ok(Array.isArray(n.avoid)&&n.avoid.length<=64,'avoid must be an array (max 64 IDs)')
  if(['extrude','lathe','tube'].includes(n.kind)){
  let dim=n.kind==='tube'?3:2
- ok(Array.isArray(n.points)&&n.points.length>=(n.kind==='extrude'?3:2)&&n.points.length<=96&&n.points.every(p=>vec(p,dim)),'provide 2–96 profile points (3+ for extrude)')
+ ok(Array.isArray(n.points)&&n.points.length>=(n.kind==='extrude'?3:2)&&n.points.length<=1024&&n.points.every(p=>vec(p,dim)),'provide 2–1024 profile points (3+ for extrude)')
  if(n.kind==='lathe')ok(n.points.every(p=>p[0]>=0),'negative distance from axis')
  }else ok(!('points'in n),'points only apply to lathe, tube and extrude')
  cost+=triangleEstimate(n)
@@ -139,7 +139,7 @@ function geometry(n){
 // Unwrapping is slow and a model is built several times, so the last layouts are kept.
 const layouts=new Map()
 function mapped(n,plain){
- if(n.uv.atlas===undefined){const result=projectUV(plain,n.uv);plain.dispose();return result}
+ if(n.uv.atlas===undefined){const result=n.uv.wrap?wrapUV(plain,n.uv):projectUV(plain,n.uv);plain.dispose();return result}
  const hash=createHash('sha1')
  for(const attribute of [plain.attributes.position,plain.index])if(attribute)hash.update(Buffer.from(attribute.array.buffer,attribute.array.byteOffset,attribute.array.byteLength))
  const key=hash.digest('hex')+n.uv.atlas

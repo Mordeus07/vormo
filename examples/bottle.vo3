@@ -1,0 +1,30 @@
+// Oil bottle with a printed label on a tiled counter.
+model "Olive oil bottle"
+param height = 27cm
+param radius = 34mm
+assert height >= 20cm
+assert radius >= 25mm
+
+look studio
+camera (16,11)
+mat glass lacquer #2f4a2a rough .12
+mat cork leather #b98d5e #8f6840 tile 4cm rough .8 wrap
+mat label image "images/label.png" fit rough .7
+mat counter tiles #e9ece8 #a9aba6 tile 10cm
+mat wood planks tile 20cm
+
+let shoulder = height*.62
+let neck = 13mm
+box slab (30cm,3cm,20cm) counter round 4mm floor
+box board (20cm,1.6cm,13cm) wood round 3mm on slab
+
+// The outline of the shoulder is computed, so the curve stays smooth at every size.
+lathe bottle [(0,0),(radius-3mm,0),(radius,3mm),(neck+(radius-neck)*(.5+.5*cos(i*18deg)),shoulder+(height*.16)*i/10) for i in 11,(neck,height-1cm),(neck+2.5mm,height-9mm),(neck+2.5mm,height),(0,height)] glass on board
+cylinder stopper (neck-1mm,24mm) cork on bottle offset (0,-9mm,0)
+decal front_label (58mm,36mm) label on bottle facing front offset (0,-height*.17)
+decal back_label (40mm,25mm) label on bottle facing back offset (0,-height*.19)
+
+check watertight bottle
+check touch bottle board
+
+check ground slab

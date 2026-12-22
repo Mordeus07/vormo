@@ -47,7 +47,7 @@ vormo build enclosure.vo3 width=224mm depth=148mm height=67mm wall=8mm screw_rad
 
 The enclosure has an open underside, seven through-vents, four screw bores and a 4 mm blind port recess. The reference test reads the binary GLBs and independently measures edge incidence, passage through the vents and bores, and remaining material behind the recess. It also tests union, intersection, chained subtraction and rejected inputs. Use the same approach when adding an opening to a new asset.
 
-From an MCP session, call vormo_spec for syntax, vormo_check with verbose to see probe results and vormo_render to inspect the shape. The CLI writes the GLB. The compiled Nexus JSON includes derived triangle meshes that the previous Nexus viewer cannot open. Use GLB as the interchange file and keep the Vormo source for editing.
+From an MCP session, call vormo_spec for syntax, vormo_check with verbose to see probe results and vormo_render to inspect the shape. The CLI writes the GLB. Use GLB as the interchange file and keep the Vormo source for editing.
 
 An agent can start from this brief:
 

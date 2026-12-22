@@ -53,7 +53,7 @@ function readCage(s){
 const makers={
  cage(s){
   s.take('rings')
-  const count=s.number(),rings=s.tuple(null,'[',']',()=>s.lengths(4)),material=readMaterial(s)
+  const count=s.number(),rings=s.series(()=>s.lengths(4),96),material=readMaterial(s)
   s.end()
   return {mesh:ringCage(count,rings),material,metadata:{rings:rings.length,samplesPerRing:count}}
  },

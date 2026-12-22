@@ -116,7 +116,7 @@ function schema(properties={},required=[]){return {type:'object',properties,requ
 const src={type:'string',description:'Complete Vormo source. First call vormo_spec for syntax.'}
 const props={source:src,
  params:{type:'object',additionalProperties:{type:['number','string']},description:'Parameter overrides. Use a string with a unit such as "168mm", or a number in metres, degrees or a plain count.'},
- files:{type:'object',additionalProperties:{type:'string'},description:'Files for include and image, by the path used in the source. Text for .vo3 files and base64 for .png files.'}}
+ files:{type:'object',additionalProperties:{type:'string'},description:'Files for include and image, by the path used in the source. Text for .vo3 files and base64 for .png and .jpg files.'}}
 const api=[
  ['vormo_spec','Vormo modeling language reference. Pass a topic for one section.',schema({topic:{type:'string'}})],
  ['vormo_check','Compile in memory, run all checks and report measured bounds with automatic warnings, or every independent error with its line and a repair hint. Set verbose to include each check.',schema({...props,verbose:{type:'boolean'}},['source'])],
@@ -185,7 +185,7 @@ function fileAccess(input,root){
  }
  return {
   readFile(name,from){const found=resolve(name,from,'.vo3');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
-  readBytes(name,from){const found=resolve(name,from,'.png');return found&&{id:found.id,data:fs.readFileSync(found.file)}}
+  readBytes(name,from){const found=['.png','.jpg','.jpeg'].map(extension=>resolve(name,from,extension)).find(Boolean);return found&&{id:found.id,data:fs.readFileSync(found.file)}}
  }
 }
 async function cli(){
@@ -241,7 +241,7 @@ async function cli(){
   const files=[[base+'.png',image.png]]
   if(verb==='build'){
    const bin=finishGLB(await glb(r.scene),r.scene,r.stage,lights)
-   files.push([base+'.nexus.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
+   files.push([base+'.scene.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
    const modeled=r.scene.nodes.filter(n=>r.editable.has(n.id)).map(n=>[n.id,r.editable.get(n.id)])
    if(modeled.length){
     files.push([base+'.obj',objFile(modeled)],[base+'.topology.json',JSON.stringify({units:'m',meshes:modeled.map(([id,mesh])=>({id,...mesh}))})+'\n'])
@@ -257,5 +257,6 @@ async function cli(){
 }
 // Reports about a model go to standard output, also when it has errors. Problems with the command go to standard error.
 if(require.main===module)cli().catch(e=>{(e instanceof CompileError?console.log:console.error)(JSON.stringify(report(e),null,2));process.exitCode=1})
+export {decodeJPEG} from './jpeg.js'
 export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

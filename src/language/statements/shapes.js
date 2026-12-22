@@ -13,7 +13,7 @@ function shape(s,command){
   if(args.some(x=>x<=0))s.failHead('DIMENSION','Non-positive dimensions on '+id,'All shape dimensions must be positive.',{values:args})
  }
  if(['lathe','extrude','tube'].includes(command)){
-  node.points=s.tuple(null,'[',']',()=>s.lengths(command==='tube'?3:2))
+  node.points=s.series(()=>s.lengths(command==='tube'?3:2))
   if(command==='tube')node.radius=args[0]
   if(command==='extrude')node.size=[1,1,args[0]]
  }else if(command==='ring'){node.kind='torus';node.size=Array(3).fill(args[0]*2);node.radius=args[1]}

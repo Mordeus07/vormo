@@ -1,6 +1,7 @@
 import {finishes,looks,rig} from '../../looks.js'
 import {detailLevels} from '../../core.js'
-import {readImage} from '../../images.js'
+import {readImage} from '../images.js'
+import {patterns} from '../../maps.js'
 import {UnwrapError} from '../../uv.js'
 
 export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','allow']
@@ -73,24 +74,33 @@ function budget(s){
 }
 
 const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024]}
-const materialFields=[...Object.keys(materialRanges),'image','tile','fit']
+const mapFields=['image','normal','roughness','metalness']
+const materialFields=[...Object.keys(materialRanges),...mapFields,'tile','fit','wrap']
+const ownDetail=['walnut','oak','brushed','woven','concrete','rubber']
 function material(s){
  const {c}=s,name=s.declare(),values={},settings={},used=new Set()
  if(Object.hasOwn(finishes,s.peek())){
   const style=s.take().v
   ;[values.color,values.metal,values.rough]=finishes[style]
   c.styles.set(name,style)
+ }else if(Object.hasOwn(patterns,s.peek())){
+  const style=s.take().v,{colors,rough,metal=0,size}=patterns[style],picked=colors.map(color=>s.peek().startsWith('#')?s.take().v:color)
+  // One given color also sets the second one of a pattern that is a single material.
+  if(colors[0]===colors[1])picked[1]=picked[0]
+  ;[values.color]=picked;values.metal=metal;values.rough=rough
+  settings.pattern={style,color:picked[0],second:picked[1]};settings.tile=size
  }
- if(s.peek().startsWith('#'))values.color=s.take().v
- if(!values.color&&s.peek()==='image')values.color='#ffffff'
- if(!values.color)s.fail('COLOR','Expected a color or finish','Use #rrggbb, '+Object.keys(finishes).join(', ')+' or image "file.png".',c.suggest(s.peek(),Object.keys(finishes)))
+ if(s.peek().startsWith('#')&&!settings.pattern)values.color=s.take().v
+ if(!values.color&&mapFields.includes(s.peek()))values.color='#ffffff'
+ if(!values.color)s.fail('COLOR','Expected a color or finish','Use #rrggbb, '+[...Object.keys(finishes),...Object.keys(patterns)].join(', ')+' or image "file.png".',c.suggest(s.peek(),[...Object.keys(finishes),...Object.keys(patterns)]))
  while(s.peek()){
   const t=s.tok(),key=s.name()
   if(!materialFields.includes(key)||used.has(key))s.failHead('MATERIAL','Unexpected material field '+key,'Choose '+materialFields.join(', ')+'.',c.suggest(key,materialFields))
   if(key==='gloss'&&used.has('rough')||key==='rough'&&used.has('gloss'))s.failHead('MATERIAL','Use rough or gloss once','Roughness is 1 minus gloss.')
   if(key==='tile'&&used.has('fit')||key==='fit'&&used.has('tile'))s.failHead('MATERIAL','Use tile or fit once','tile repeats the image at a real size. fit stretches it over each face.')
   used.add(key)
-  if(key==='image'){settings.image=readImage(s,t);continue}
+  if(mapFields.includes(key)){settings[key]=readImage(s,t);continue}
+  if(key==='wrap'){settings.wrap=true;continue}
   if(key==='fit'){settings.fit=true;continue}
   if(key==='tile'){
    settings.tile=s.length()
@@ -104,10 +114,20 @@ function material(s){
   else if(['metal','rough','glow'].includes(key))values[key]=value
   else settings[key]=value
  }
- if((settings.tile||settings.fit)&&!settings.image)s.failHead('MATERIAL','tile and fit need an image','Add image "file.png".')
- if(settings.image&&(settings.scratches||['walnut','oak','brushed','woven','concrete','rubber'].includes(c.styles.get(name))))
+ const style=c.styles.get(name),mapped=mapFields.some(key=>settings[key])
+ if(settings.pattern){
+  if(mapped)s.failHead('MATERIAL','A pattern cannot be combined with images','Use the pattern or the image files.')
+  if(settings.scratches)s.failHead('MATERIAL','A pattern cannot have scratches','Remove scratches.')
+  if(settings.fit)delete settings.tile
+  settings.pattern.rough=values.rough;settings.pattern.size=settings.texture||512
+ }else if((settings.tile||settings.fit||settings.wrap)&&!mapped&&!ownDetail.includes(style)&&!settings.scratches)
+  s.failHead('MATERIAL','tile, fit and wrap need an image or a pattern','Add image "file.png", or use a pattern such as bricks or a finish such as oak.')
+ // Maps give the roughness and metalness themselves unless a factor is written.
+ if(settings.roughness&&!used.has('rough')&&!used.has('gloss'))values.rough=1
+ if(settings.metalness&&!used.has('metal'))values.metal=1
+ if(mapped&&(settings.scratches||ownDetail.includes(style)))
   s.failHead('MATERIAL','An image replaces the procedural pattern','Use the image with a plain color or the matte finish.')
- if(settings.image&&!settings.fit)settings.tile??=1
+ if((mapped||settings.wrap)&&!settings.fit)settings.tile??=1
  if(Object.keys(settings).length)c.materialSettings.set(name,settings)
  s.bind(name)
  c.materials.set(name,values)

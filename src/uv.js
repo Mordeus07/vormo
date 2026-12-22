@@ -48,6 +48,47 @@ export function projectUV(geometry,{tile}){
  })
 }
 
+// Keep the direction in which a shape was made, such as around a cylinder or along a sweep, at a real size.
+// Each separate piece of the surface, such as a cap, gets its own scale.
+export function wrapUV(geometry,{tile}){
+ const p=geometry.attributes.position,uv=geometry.attributes.uv,n=geometry.attributes.normal,index=geometry.index,count=(index||p).count,at=i=>index?index.getX(i):i
+ if(!uv)return projectUV(geometry,{tile})
+ const parent=Int32Array.from({length:p.count},(_,i)=>i),find=i=>{while(parent[i]!==i)i=parent[i]=parent[parent[i]];return i}
+ for(let i=0;i<count;i+=3){const a=find(at(i));for(const k of [1,2])parent[find(at(i+k))]=a}
+ const pieces=new Map(),point=i=>[p.getX(i),p.getY(i),p.getZ(i)]
+ for(let i=0;i<count;i+=3){
+  const [a,b,c]=[at(i),at(i+1),at(i+2)],id=find(a),e1=point(b).map((x,k)=>x-point(a)[k]),e2=point(c).map((x,k)=>x-point(a)[k])
+  const du1=uv.getX(b)-uv.getX(a),dv1=uv.getY(b)-uv.getY(a),du2=uv.getX(c)-uv.getX(a),dv2=uv.getY(c)-uv.getY(a),det=du1*dv2-du2*dv1
+  if(!pieces.has(id))pieces.set(id,{u:0,v:0,area:0,hand:0,first:new Map(),last:new Map()})
+  if(Math.abs(det)<1e-14)continue
+  const du=e1.map((x,k)=>(x*dv2-e2[k]*dv1)/det),dv=e1.map((x,k)=>(e2[k]*du1-x*du2)/det)
+  const cross=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]],area=Math.abs(det),piece=pieces.get(id)
+  piece.u+=Math.hypot(...du)*area;piece.v+=Math.hypot(...dv)*area;piece.area+=area
+  piece.hand+=(cross[0]*n.getX(a)+cross[1]*n.getY(a)+cross[2]*n.getZ(a))*area
+ }
+ // A closed loop repeats the image a whole number of times, so that its ends meet.
+ const {min,max}=(geometry.computeBoundingBox(),geometry.boundingBox),near=min.distanceTo(max)*1e-5
+ for(let i=0;i<p.count;i++){
+  const piece=pieces.get(find(i)),row=Math.round(uv.getY(i)*1e4)
+  if(uv.getX(i)<1e-6)piece?.first.set(row,point(i))
+  else if(uv.getX(i)>1-1e-6)piece?.last.set(row,point(i))
+ }
+ const out=new Float32Array(p.count*2)
+ for(const piece of pieces.values()){
+  const wide=piece.area?piece.u/piece.area/tile:1,tall=piece.area?piece.v/piece.area/tile:1,meets=[...piece.first].filter(([row])=>piece.last.has(row))
+  const loop=meets.length>1&&meets.every(([row,q])=>Math.hypot(...q.map((x,k)=>x-piece.last.get(row)[k]))<near)
+  piece.scale=[loop?Math.max(1,Math.round(wide)):wide,tall];piece.flip=piece.hand<0
+ }
+ for(let i=0;i<p.count;i++){
+  const {scale,flip}=pieces.get(find(i))||{scale:[1,1]},u=uv.getX(i)
+  out[2*i]=(flip?1-u:u)*scale[0];out[2*i+1]=(1-uv.getY(i))*scale[1]
+ }
+ const result=geometry.clone()
+ result.userData={...geometry.userData}
+ result.setAttribute('uv',new BufferAttribute(out,2))
+ return result
+}
+
 const coneLimit=Math.cos(42*Math.PI/180),atlasSize=1024
 // Cut the surface into nearly flat charts and pack them without overlap into one square.
 export function unwrap(geometry,{margin=6}={}){

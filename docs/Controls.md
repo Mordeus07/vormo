@@ -53,5 +53,5 @@ vormo check worklight.vo3 --verbose
 vormo build worklight.vo3 --quality=final --lights --out=studio
 ~~~
 
-Nexus 0.1 predates the new per-part detail and cap fields. Use GLB to view the new features in compatible 3D software. Keep the .vo3 source for edits and regeneration.
+Use GLB to view models in other 3D software. Keep the .vo3 source for edits and regeneration.
 

@@ -56,7 +56,7 @@ vormo render speaker.vo3 --look=neon --out=neon
 vormo build speaker.vo3 --quality=final --lights --out=studio
 ~~~
 
-Render writes a PNG and prints image diagnostics as JSON. Build also writes editable Nexus JSON and a GLB. Choose draft, standard or final for 480×388, 800×640 or 1200×960. Use flat for the older raster preview. Use view with front, side or top to override the authored camera. Use look at the command line to replace the scene rig and exposure while keeping its camera and finishes.
+Render writes a PNG and prints image diagnostics as JSON. Build also writes the compiled scene as JSON and a GLB. Choose draft, standard or final for 480×388, 800×640 or 1200×960. Use flat for the older raster preview. Use view with front, side or top to override the authored camera. Use look at the command line to replace the scene rig and exposure while keeping its camera and finishes.
 
 Each render reports subject coverage, luminance, contrast, dark area and bright highlights. When exposure needs adjustment, suggestedEdits can supply a numeric setting and value. Use that as a candidate and render again. This measures exposure and framing. Review the resulting image for style and realism.
 
@@ -64,7 +64,7 @@ For MCP, use the same stdio setup as the compiler guide. The **vormo_render** to
 
 ## What travels with a model
 
-Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. Vormo passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. Vormo's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata. The original Nexus viewer reads geometry and base materials for compatible scenes. Use GLB for scenes with newer geometry controls.
+Built GLBs embed base-color, roughness and normal maps for the textured finishes. The optional lights flag includes three directional lights where enabled. GLB renders depend on the destination tool. Vormo passes its rig settings in extras. Other renderers usually apply their own shadows, ambient illumination, camera, stage and exposure. Vormo's procedural reflections and highlight layer are specific to its PNG renderer. Scene JSON preserves the rig and finish names in presentation metadata.
 
 The renderer uses a CPU rasterizer, sampled directional shadow maps and screen-space ambient occlusion. Indirect illumination and reflections are approximations. Transparent glass, global illumination and arbitrary shader code are outside the current version. The appearance tests verify that the presets and shadow modes change the output, that the exposure diagnostic catches a dark render and that the GLB keeps the original geometry alongside valid embedded PNGs.
 

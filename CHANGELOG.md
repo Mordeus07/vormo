@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Panels and textures
+- Computed points in every list: `[(r*cos(i*5),r*sin(i*5)) for i in 72]`.
+- `surface ... thickness 2mm along normal` keeps the same wall everywhere, and its sections may wrap around.
+- `curve` and `patch`: a panel between two or four curves, with `bulge`.
+- `sweep` with `closed`, `straight` (mitered corners), `scale`, or a named curve as its path.
+- `check thickness part min 2mm` measures the wall of a closed part.
+- JPG images, and `normal`, `roughness` and `metalness` images.
+- Ten patterns with a real size: checker, stripes, dots, bricks, tiles, planks, marble, leather, hammered, carbon. Older finishes accept `tile`.
+- `wrap` lets an image follow a cylinder, tube or sweep.
+- `decal` presses a picture onto a curved part.
+- Sharp corners of sweeps, lofts and surfaces are shaded as corners.
+- `build` writes `name.scene.json` instead of `name.nexus.json`.
+
+### Project
+
 - The Apache License 2.0, a security policy and issue forms.
 - The package needs no other packages at run time.
 - Rollup 2.80 for builds. Rollup 5 drops the code of `mirror` on groups, so do not update it without running the tests.

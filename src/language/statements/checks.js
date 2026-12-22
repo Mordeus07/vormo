@@ -5,6 +5,7 @@ import {measureSkin} from '../../corrective.js'
 import {compareSeams} from '../../forms.js'
 import {auditIntersections} from '../../intersections.js'
 import {deviation,silhouette} from '../../retopo.js'
+import {wallThickness} from '../../thickness.js'
 import {jointProperty,jointValueAt,measureReach} from '../../rig.js'
 import {Diagnostic} from '../diagnostics.js'
 import {snap,tiny} from '../statement.js'
@@ -176,6 +177,17 @@ function watertight(s){
   s.record(report.watertight,'watertight '+part.id,{parts:[part.id],partLine:part.line,...report},hint)
  })
 }
+function thickness(s){
+ const {c}=s,part=s.ref()
+ s.take('min')
+ const minimum=s.length()
+ if(minimum<=0)s.failHead('CHECK','The thickness must be positive','Use a wall such as 1.2mm.')
+ c.defer(s,()=>{
+  if(!c.report(part).watertight)s.failHead('CHECK','Wall thickness needs a closed part','Run check watertight first.',{parts:[part.id],partLine:part.line})
+  const {minimumM,typicalM,point,samples}=c.withModel([c.nodes.get(part.id)],model=>wallThickness(model.objects.get(part.id)))
+  s.record(minimumM>=minimum-tiny,'thickness '+part.id,{parts:[part.id],partLine:part.line,minimumM:snap(minimumM),typicalM:snap(typicalM),requiredM:minimum,point:point?.map(snap),samples},'The wall is thinnest behind this point. Thicken it there. A face that meets another at a sharp angle also ends in a thin edge.')
+ })
+}
 function ground(s){
  const part=s.ref({group:true})
  s.c.defer(s,()=>s.record(Math.abs(part.bottom)<=tiny,'ground '+part.id,{parts:part.group?part.members.map(p=>p.id):[part.id],gap:snap(part.bottom),partLines:[part.line],moveFirstBy:[0,snap(-part.bottom),0]},'Place with floor or translate Y by '+snap(-part.bottom)+' m.'))
@@ -242,7 +254,7 @@ function apart(s){
  })
 }
 const verbs={reach,angle:jointValue,distance:jointValue,clearance,volume:pose,area:pose,intersections,weights,faces,deviation:compareShapes,silhouette:compareShapes,
- seam,void:probe,solid:probe,watertight,ground,inside,touch:contact,clear:contact,gap:contact,apart}
+ seam,void:probe,solid:probe,watertight,thickness,ground,inside,touch:contact,clear:contact,gap:contact,apart}
 function check(s){
  const t=s.tok(),verb=s.name()
  if(!Object.hasOwn(verbs,verb))s.fail('CHECK','Unknown check '+verb,'Choose '+Object.keys(verbs).join(', ')+'.',s.c.suggest(verb,Object.keys(verbs)),t)

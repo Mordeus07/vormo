@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {build} from './core.js'
 import {animateModel,ensureRig} from './rig.js'
-import {texture,png} from './surface.js'
-import {imageSampler} from './images.js'
+import {png} from './pixels.js'
+import {texture} from './surface.js'
+import {hasMaps,materialMaps,samplerOf} from './maps.js'
 const vec=(...v)=>new T.Vector3(...v),clamp=v=>Math.max(0,Math.min(1,v)),pi=Math.PI
 const rgb=hex=>new T.Color(hex).toArray()
 const norm=a=>vec(...a).normalize()
@@ -10,6 +11,26 @@ const axis=(a,b)=>vec().crossVectors(a,b).normalize()
 function basis(dir){
  const z=dir,x=axis(Math.abs(dir.y)>.99999?vec(0,0,-1):vec(0,1,0),z)
  return {x,y:axis(z,x),z}
+}
+function readMaps(settings,images){
+ if(!hasMaps(settings))return {maps:false}
+ const {color,normal,surface}=materialMaps(settings,images),{alpha,width,height}=color||{}
+ return {maps:true,image:samplerOf(color,true),relief:samplerOf(normal,false),orm:samplerOf(surface,false),baked:Boolean(settings.pattern),
+  // Only the parts of a decal that are painted cover what lies behind them.
+  cut:alpha&&settings.decal?(u,v)=>alpha[Math.min(height-1,Math.max(0,Math.floor(v*height)))*width+Math.min(width-1,Math.max(0,Math.floor(u*width)))]<128:null}
+}
+// Texture units per model unit, from the areas of all triangles.
+function textureDensity({pos,uv,index,N}){
+ if(!uv)return 0
+ let flat=0,solid=0
+ const count=index?index.length:N
+ for(let t=0;t<count;t+=3){
+  const [a,b,c]=[0,1,2].map(k=>index?index[t+k]:t+k)
+  flat+=Math.abs((uv[2*b]-uv[2*a])*(uv[2*c+1]-uv[2*a+1])-(uv[2*c]-uv[2*a])*(uv[2*b+1]-uv[2*a+1]))
+  const u=[0,1,2].map(k=>pos[3*b+k]-pos[3*a+k]),v=[0,1,2].map(k=>pos[3*c+k]-pos[3*a+k])
+  solid+=Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+ }
+ return solid?Math.sqrt(flat/solid):0
 }
 function meshData(scene,pose){
  const m=build(scene)
@@ -38,7 +59,7 @@ function meshData(scene,pose){
    const settings=scene.presentation?.surfaces?.[o.name]||{}
    const angle=(settings.grain_angle||0)*Math.PI/180
    surfaces.push({color:mtl.color.toArray(),metal:mtl.metalness,rough:mtl.roughness,glow:mtl.emissiveIntensity,
-    image:settings.image?imageSampler(scene.images[settings.image]):null,
+    ...readMaps(settings,scene.images),
     tex:texture(style,settings),style,bump:settings.bump??1,anisotropy:settings.anisotropy??(style==='brushed'?.6:0),cos:Math.cos(angle),sin:Math.sin(angle)})
    list.push({name:o.name,pos,normal,uv:u?.array,index,N,id,doubleSided:o.userData.vormoDoubleSided,screen:new Float32Array(3*N)})
   })
@@ -57,9 +78,10 @@ function project(list,b){
  }
  return {left,right,top,bottom}
 }
-function raster(list,w,h,ox,oy,k,depth,buf){
+function raster(list,w,h,ox,oy,k,depth,buf,surfaces){
  depth.fill(-Infinity)
  for(const {screen:s,pos,index,N,normal:n,uv,id,doubleSided} of list){
+  const cut=surfaces?.[id].cut
   for(let i=0;i<s.length;i+=3){s[i]=ox+k*s[i];s[i+1]=oy-k*s[i+1]}
   const len=index?index.length:N
   for(let t=0;t<len;t+=3){
@@ -71,7 +93,7 @@ function raster(list,w,h,ox,oy,k,depth,buf){
    const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cx))),x1=Math.min(w-1,Math.floor(Math.max(ax,bx,cx)))
    const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(h-1,Math.floor(Math.max(ay,by,cy)))
    const inv=1/det,du=ey*inv,dv=-dy*inv,ba=s[b+2]-s[a+2],ca=s[c+2]-s[a+2]
-   let tx=0,ty=0,tz=0
+   let tx=0,ty=0,tz=0,hand=1
    const ai=a/3*2,bi=b/3*2,ci=c/3*2
    if(buf&&uv){
     const du1=uv[bi]-uv[ai],dv1=uv[bi+1]-uv[ai+1],du2=uv[ci]-uv[ai],dv2=uv[ci+1]-uv[ai+1]
@@ -80,6 +102,8 @@ function raster(list,w,h,ox,oy,k,depth,buf){
      tx=((pos[b]-pos[a])*dv2-(pos[c]-pos[a])*dv1)/uvDet
      ty=((pos[b+1]-pos[a+1])*dv2-(pos[c+1]-pos[a+1])*dv1)/uvDet
      tz=((pos[b+2]-pos[a+2])*dv2-(pos[c+2]-pos[a+2])*dv1)/uvDet
+     // 1 when the image is seen upright from outside, -1 when it is mirrored.
+     hand=uvDet*facing*(dx*ey-dy*ex)>0?1:-1
     }
    }
    for(let y=y0;y<=y1;y++){
@@ -88,13 +112,14 @@ function raster(list,w,h,ox,oy,k,depth,buf){
      if(u<-.000001||v<-.000001||u+v>1.000001)continue
      const z=s[a+2]+u*ba+v*ca
      if(z<=depth[i])continue
+     if(cut&&cut((1-u-v)*uv[ai]+u*uv[bi]+v*uv[ci],(1-u-v)*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]))continue
      depth[i]=z
      if(!buf)continue
      const m=1-u-v
      buf.id[i]=id
      buf.nx[i]=facing*(m*n[a]+u*n[b]+v*n[c]);buf.ny[i]=facing*(m*n[a+1]+u*n[b+1]+v*n[c+1]);buf.nz[i]=facing*(m*n[a+2]+u*n[b+2]+v*n[c+2])
      if(uv){
-      buf.tx[i]=tx;buf.ty[i]=ty;buf.tz[i]=tz
+      buf.tx[i]=tx;buf.ty[i]=ty;buf.tz[i]=tz;buf.hand[i]=hand
       buf.u[i]=m*uv[ai]+u*uv[bi]+v*uv[ci];buf.v[i]=m*uv[ai+1]+u*uv[bi+1]+v*uv[ci+1]
      }
     }
@@ -109,15 +134,15 @@ function camera(cam,angle){
  let [a,b]=cam.map(x=>x*pi/180)
  return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
 }
-function gbuffer(list,w,h,cam,floor,focus){
+function gbuffer(list,w,h,cam,floor,focus,surfaces){
  const length=w*h,g={w,h,cam}
- for(let s of ['depth','nx','ny','nz','tx','ty','tz','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
+ for(let s of ['depth','nx','ny','nz','tx','ty','tz','hand','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
  const whole=project(list,cam),{left,right,top,bottom}=focus?project(list.filter(item=>focus.includes(item.name)),cam):whole
  const k=Math.min(w*.78/(right-left),h*.79/(top-bottom))
  const ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
  g.k=k
- raster(list,w,h,ox,oy,k,g.depth,g)
+ raster(list,w,h,ox,oy,k,g.depth,g,surfaces)
  // Extend projection rays to a matte studio floor and fading horizon.
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=y*w+x,p=(x-ox)/k,q=(oy-y)/k
@@ -246,13 +271,13 @@ function shade(g,surfaces,stage,lights){
  const {w,h,x,z,id,cam}=g,V=cam.z,bytes=Buffer.alloc(w*h*3)
  const ground=rgb(stage.ground),exposure=2**stage.exposure
  const backdrop={color:ground,rough:.76,metal:0,glow:0}
- const linear=[0,0,0],paint=[0,0,0],histogram=new Uint32Array(128)
+ const linear=[0,0,0],paint=[0,0,0],bent=[0,0,0],histogram=new Uint32Array(128)
  for(let i=0;i<w*h;i++){
   const floor=id[i]<0,m=floor?backdrop:surfaces[id[i]]
   let nx=g.nx[i],ny=g.ny[i],nz=g.nz[i],rough=m.rough,tint=1,metal=m.metal,ao=g.ao[i]
   const sx=i%w/w-.5,sy=Math.floor(i/w)/h-.5
   let tx=0,ty=0,tz=0,bx=0,by=0,bz=0
-  if(m.tex||m.anisotropy){
+  if(m.tex||m.anisotropy||m.relief){
    tx=g.tx[i];ty=g.ty[i];tz=g.tz[i]
    const dot=tx*nx+ty*ny+tz*nz
    tx-=dot*nx;ty-=dot*ny;tz-=dot*nz
@@ -272,9 +297,19 @@ function shade(g,surfaces,stage,lights){
    const inv=1/Math.hypot(nx,ny,nz)
    nx*=inv;ny*=inv;nz*=inv
   }
-  for(let c=0;c<3;c++)paint[c]=1
-  if(m.image)m.image(g.u[i],g.v[i],paint)
-  for(let c=0;c<3;c++)paint[c]*=m.color[c]*tint
+  let footprint=0
+  if(m.maps)footprint=m.footprint/Math.sqrt(Math.max(.05,Math.abs(nx*V.x+ny*V.y+nz*V.z)))
+  if(m.relief){
+   m.relief.sample(g.u[i],g.v[i],footprint,bent)
+   const a=(2*bent[0]-1)*m.bump,b=(2*bent[1]-1)*m.bump*g.hand[i],up=Math.max(.05,2*bent[2]-1)
+   nx=nx*up+a*tx+b*bx;ny=ny*up+a*ty+b*by;nz=nz*up+a*tz+b*bz
+   const inv=1/Math.hypot(nx,ny,nz)
+   nx*=inv;ny*=inv;nz*=inv
+  }
+  if(m.orm){m.orm.sample(g.u[i],g.v[i],footprint,bent);rough=m.baked?bent[1]:rough*bent[1];metal*=bent[2]}
+  if(m.image)m.image.sample(g.u[i],g.v[i],footprint,paint)
+  else paint[0]=paint[1]=paint[2]=1
+  for(let c=0;c<3;c++)paint[c]*=m.baked?1:m.color[c]*tint
   let ndv=Math.max(.0001,nx*V.x+ny*V.y+nz*V.z)
   const rx=2*nx*ndv-V.x,ry=2*ny*ndv-V.y,rz=2*nz*ndv-V.z
   let fres=(1-clamp(ndv))**5
@@ -338,7 +373,8 @@ export function studio(r,angle='perspective',quality='standard',overrides={},pos
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
  const {list,surfaces,floor}=meshData(r.scene,pose)
- const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor,overrides.focus)
+ const cam=basis(camera(stage.camera,angle)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces)
+ for(const item of list)if(surfaces[item.id].maps)surfaces[item.id].footprint=textureDensity(item)/g.k
  const ao=stage.ao??(stage.shadows==='off'?0:1)
  if(ao>0){
   occlusion(g,occ);blur(g.ao,w,h,1,g)

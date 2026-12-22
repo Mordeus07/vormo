@@ -25,7 +25,7 @@ export function decodePNG(data){
  let raw
  try{raw=inflateSync(Buffer.concat(parts),{maxOutputLength:(stride+1)*height})}catch{throw new ImageError('The PNG data is damaged')}
  need(raw.length===(stride+1)*height,'The PNG data is incomplete')
- const bytes=Buffer.alloc(stride*height),rgb=Buffer.alloc(width*height*3)
+ const bytes=Buffer.alloc(stride*height),rgb=Buffer.alloc(width*height*3),seeThrough=type===4||type===6||type===3&&alphas,alpha8=seeThrough?Buffer.alloc(width*height,255):null
  for(let y=0;y<height;y++){
   const filter=raw[y*(stride+1)],row=y*stride,source=y*(stride+1)+1
   need(filter<=4,'The PNG data is damaged')
@@ -51,37 +51,9 @@ export function decodePNG(data){
    color=[palette[entry*3],palette[entry*3+1],palette[entry*3+2]];alpha=alphas?.[entry]??255
   }else if(type===0||type===4){color=[bytes[k],bytes[k],bytes[k]];if(type===4)alpha=bytes[k+1]}
   else{color=[bytes[k],bytes[k+1],bytes[k+2]];if(type===6)alpha=bytes[k+3]}
+  if(alpha8)alpha8[i]=alpha
   for(let c=0;c<3;c++)rgb[3*i+c]=Math.round(color[c]*alpha/255+255-alpha)
  }
- return {width,height,rgb}
+ return {width,height,rgb,...(alpha8?{alpha:alpha8}:{})}
 }
-const linear=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4})
-const decoded=new Map()
-// Repeating bilinear lookup in linear color. v runs down the image, as in glTF.
-export function imageSampler(base64){
- if(!decoded.has(base64)){
-  if(decoded.size>=16)decoded.delete(decoded.keys().next().value)
-  decoded.set(base64,decodePNG(Buffer.from(base64,'base64')))
- }
- const {width,height,rgb}=decoded.get(base64),wrap=(n,size)=>((n%size)+size)%size
- return (u,v,out)=>{
-  const x=u*width-.5,y=v*height-.5,i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j
-  const a=3*(wrap(j,height)*width+wrap(i,width)),b=3*(wrap(j,height)*width+wrap(i+1,width))
-  const c=3*(wrap(j+1,height)*width+wrap(i,width)),d=3*(wrap(j+1,height)*width+wrap(i+1,width))
-  for(let k=0;k<3;k++)out[k]=(linear[rgb[a+k]]*(1-fx)+linear[rgb[b+k]]*fx)*(1-fy)+(linear[rgb[c+k]]*(1-fx)+linear[rgb[d+k]]*fx)*fy
- }
-}
-// Read the file named by an image field and keep one copy per model.
-export function readImage(s){
- const t=s.tok(),name=s.string('an image path'),{c}=s,found=c.options.readBytes?.(name,t.file)
- if(!found)s.fail('IMAGE','Cannot find '+name,'Put the PNG beside the source, or pass it in files when using MCP.',{},t)
- if(!c.images.has(found.id)){
-  if(found.data.length>8*1024*1024||c.images.size>=16)s.fail('LIMIT','Image budget exceeded','Use at most 16 images of up to 8 MB.',{},t)
-  try{decodePNG(found.data)}catch(error){
-   if(!(error instanceof ImageError))throw error
-   s.fail('IMAGE',error.message+' in '+name,'Export the picture again as a plain 8-bit PNG.',{},t)
-  }
-  c.images.set(found.id,found.data)
- }
- return found.id
-}
+export const linear=Float32Array.from({length:256},(_,i)=>{const v=i/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4})

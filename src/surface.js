@@ -1,28 +1,7 @@
-import {deflateSync,crc32} from 'node:zlib'
+import {hash,noise,png} from './pixels.js'
+import {encoded,hasMaps,materialMaps} from './maps.js'
 const clamp=x=>Math.max(0,Math.min(1,x))
-const word=x=>{const b=Buffer.alloc(4);b.writeUInt32BE(x);return b}
 const uint=x=>{const b=Buffer.alloc(4);b.writeUInt32LE(x);return b}
-function chunk(name,data){
- const item=Buffer.concat([Buffer.from(name),data])
- return Buffer.concat([word(data.length),item,word(crc32(item))])
-}
-export function png(w,h,bytes){
- const stride=3*w+1,rows=Buffer.alloc(stride*h)
- for(let i=0;i<h;i++)rows.set(bytes.subarray(i*w*3,(i+1)*w*3),i*stride+1)
- return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',Buffer.concat([word(w),word(h),Buffer.from([8,2,0,0,0])])),chunk('IDAT',deflateSync(rows)),chunk('IEND',Buffer.alloc(0))])
-}
-function hash(i,j){
- let h=Math.imul(i,374761393)^Math.imul(j,668265263)
- h=Math.imul(h^(h>>>13),1274126177)
- return ((h^(h>>>16))>>>0)/4294967296
-}
-const smooth=x=>x*x*(3-2*x)
-function grain(u,v,a,b){
- let x=(u-Math.floor(u))*a,y=(v-Math.floor(v))*b,i=Math.floor(x),j=Math.floor(y)
- x=smooth(x-i);y=smooth(y-j)
- let f=(i+1)%a,g=(j+1)%b
- return (hash(i,j)*(1-x)+hash(f,j)*x)*(1-y)+(hash(i,g)*(1-x)+hash(f,g)*x)*y
-}
 const tiles=new Map(),pi=Math.PI
 const textured=new Set(['walnut','oak','brushed','woven','concrete','rubber'])
 export function textureKey(style,settings={}){
@@ -38,17 +17,17 @@ export function texture(style,settings={}){
   const u=i/N,v=j/N,t=hash(i,j)
   let k=1
   if(wood){
-   let warp=u+.043*grain(u,v,5,2)+.009*grain(u,v,16,4)+.0014*grain(u,v,100,9)
-   const rings=Math.sin(2*pi*warp*37+grain(warp,v,25,3)*7)
-   const vein=grain(warp,v,92,7),fiber=grain(warp,v,205,16)
-   k=.39+.36*grain(warp,v,19,2)+.2*vein+.098*fiber+.071*t-.145*Math.pow(Math.max(0,rings),5)
+   let warp=u+.043*noise(u,v,5,2)+.009*noise(u,v,16,4)+.0014*noise(u,v,100,9)
+   const rings=Math.sin(2*pi*warp*37+noise(warp,v,25,3)*7)
+   const vein=noise(warp,v,92,7),fiber=noise(warp,v,205,16)
+   k=.39+.36*noise(warp,v,19,2)+.2*vein+.098*fiber+.071*t-.145*Math.pow(Math.max(0,rings),5)
    if(style==='oak')k=.41+.59*k
-  }else if(style==='brushed')k=.65+.129*t+.22*grain(u,v,6,426)
+  }else if(style==='brushed')k=.65+.129*t+.22*noise(u,v,6,426)
   else if(style==='rubber')k=.78+.22*t
   else if(style==='woven'){
    const a=u*76,b=v*76,p=(Math.floor(a)+Math.floor(b))%2
    k=.39+.43*(p?Math.sin(pi*(a%1)):Math.sin(pi*(b%1)))+.18*t
-  }else if(style==='concrete')k=.42+.25*grain(u,v,5,5)+.16*grain(u,v,18,18)+.12*grain(u,v,74,74)+.09*t-(t<.023?.28:0)
+  }else if(style==='concrete')k=.42+.25*noise(u,v,5,5)+.16*noise(u,v,18,18)+.12*noise(u,v,74,74)+.09*t-(t<.023?.28:0)
   if(settings.scratches){
    const line=v*123+u*3,band=Math.floor(line),across=Math.abs(line-band-.5)
    const start=hash(band,33),along=(u+start)%1,length=.09+.45*hash(band,7)
@@ -105,14 +84,15 @@ export function finishGLB(raw,scene,rig,withLights=false){
   }
   return {index:images.get(id)}
  }
- function picture(name){
-  if(!images.has(name)){
-   const data=Buffer.from(scene.images[name],'base64'),bufferView=json.bufferViews.push({buffer:0,byteLength:data.length,byteOffset:len})-1
-   const source=(json.images??=[]).push({name,bufferView,mimeType:'image/png'})-1
+ // An image of the material, shared by every part that uses the same pixels.
+ function picture(pixels,name){
+  if(!images.has(pixels)){
+   const {data,mimeType}=encoded(pixels),bufferView=json.bufferViews.push({buffer:0,byteLength:data.length,byteOffset:len})-1
+   const source=(json.images??=[]).push({name,bufferView,mimeType})-1
    bin.push(pad(data));len+=bin.at(-1).length
-   images.set(name,(json.textures??=[]).push({source})-1)
+   images.set(pixels,(json.textures??=[]).push({source})-1)
   }
-  return {index:images.get(name)}
+  return {index:images.get(pixels)}
  }
  const variants=new Map()
  for(const n of json.nodes){
@@ -134,7 +114,16 @@ export function finishGLB(raw,scene,rig,withLights=false){
      m.pbrMetallicRoughness.metallicRoughnessTexture=mapFor(style,pbr,'roughness')
      if(pbr.bump!==0)m.normalTexture={...mapFor(style,pbr,'normal'),scale:pbr.bump??1}
     }
-    if(pbr.image&&p.attributes.TEXCOORD_0!==undefined){m.name=pbr.image;m.pbrMetallicRoughness.baseColorTexture=picture(pbr.image)}
+    if(hasMaps(pbr)&&p.attributes.TEXCOORD_0!==undefined){
+     const maps=materialMaps(pbr,scene.images),name=pbr.image||pbr.pattern?.style||'maps',body=m.pbrMetallicRoughness
+     m.name=name
+     if(maps.color)body.baseColorTexture=picture(maps.color,name)
+     if(maps.surface)body.metallicRoughnessTexture=picture(maps.surface,name+' surface')
+     if(maps.normal&&pbr.bump!==0)m.normalTexture={...picture(maps.normal,name+' normal'),scale:pbr.bump??1}
+     // Patterns already contain their colors and roughness.
+     if(pbr.pattern){body.baseColorFactor=[1,1,1,1];body.roughnessFactor=1}
+     if(pbr.decal&&maps.color?.alpha)m.alphaMode='BLEND'
+    }
     const anisotropy=pbr.anisotropy??(style==='brushed'?.6:0)
     if(anisotropy>0&&p.attributes.TEXCOORD_0!==undefined){
      usesAnisotropy=true

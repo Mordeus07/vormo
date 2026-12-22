@@ -158,6 +158,59 @@ export class Statement{
   if(n!==null&&values.length!==n)this.fail('ARITY','Expected '+n+' values, got '+values.length,'Use comma-separated arguments.')
   return values
  }
+ // [(x,y), (r*cos(i*5deg),r*sin(i*5deg)) for i in 72, [(a,b),(c,d)] for k in 4]
+ // An item followed by for is repeated, and a nested list repeats several items together.
+ series(one,limit=1024){
+  const out=[],head=this.tok()
+  let rounds=0
+  const list=()=>{
+   this.take('[')
+   if(this.eat(']'))return
+   do{item()}while(this.eat(','))
+   this.take(']')
+  }
+  const element=()=>{
+   if(this.peek()==='[')return list()
+   const value=one()
+   if(this.dry)return
+   if(out.length>=limit)this.fail('LIMIT','More than '+limit+' points','Use fewer points. Curves are smoothed between them.',{},head)
+   out.push(value)
+  }
+  const item=()=>{
+   const start=this.j
+   let stop=start,depth=0
+   for(;stop<this.tokens.length;stop++){
+    const {v}=this.tokens[stop]
+    if(depth===0&&(v==='for'||v===','||v===']'))break
+    if(v==='('||v==='[')depth++
+    else if(v===')'||v===']')depth--
+   }
+   if(this.tokens[stop]?.v!=='for')return element()
+   const expand=at=>{
+    this.j=at
+    if(!this.eat('for')){
+     this.j=start;element()
+     if(this.j!==stop)this.fail('SYNTAX','Unexpected '+this.peek(),'Write (x,y) for i in 12, or [(x,y),(x,y)] for i in 12.')
+     return at
+    }
+    const token=this.tok(),name=this.name()
+    if(name==='pi')this.fail('NAME','pi cannot count points','Choose another name such as i.',{},token)
+    this.take('in')
+    const from=this.tok(),count=this.number(),next=this.j,{scope}=this
+    if(!this.dry&&(!Number.isInteger(count)||count<1||count>limit))this.fail('REPEAT','Invalid point count '+count,'Use a whole number from 1 to '+limit+', such as for i in 24. i starts at 0.',{count},from)
+    let after=next
+    try{for(let i=0;i<(this.dry?1:count);i++){
+     if(++rounds>limit*4)this.fail('LIMIT','More than '+limit+' points','Use fewer points.',{},head)
+     this.scope={...scope,env:new Map(scope.env).set(name,{v:i,l:0,a:0})}
+     after=expand(next)
+    }}finally{this.scope=scope}
+    return after
+   }
+   this.j=expand(stop)
+  }
+  list()
+  return out
+ }
  typed(kind){
   const t=this.tok(),q=this.expression()
   if(!this.dry&&!accepts[kind](q))this.fail('UNITS','Expected '+expected[kind]+', got '+describe(q),

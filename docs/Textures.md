@@ -1,4 +1,4 @@
-# Images and texture coordinates
+# Images, patterns and texture coordinates
 
 ~~~vormo
 mat planks image "images/planks.png" tile 40cm rough .7
@@ -10,9 +10,38 @@ mat tinted #ffcc99 image "images/planks.png" tile 20cm
 - `fit` stretches the image over each side of the part. It is meant for labels, screens and posters.
 - A color tints the image. Without one the image keeps its own colors.
 
-Images are 8-bit PNG files of up to 4096 pixels. The path is relative to the source file and must stay in its folder. `--root=folder` allows a larger area. The GLB contains the images.
+Images are 8-bit PNG or JPG files of up to 4096 pixels. The path is relative to the source file and must stay in its folder. `--root=folder` allows a larger area. The GLB contains the images.
 
 The compiler projects the image from the six sides of a part. On the front, back, left and right the image stands upright.
+
+## Relief, roughness and metalness images
+
+~~~text
+mat wall image "wall_color.jpg" normal "wall_normal.png" roughness "wall_rough.jpg" metalness "wall_metal.png" tile 1m
+~~~
+
+The images follow the glTF convention: green points up in a normal image. Without `rough` or `metal` the images give the values directly. With them the images are multiplied. `bump` changes the strength of the relief.
+
+## Patterns
+
+~~~vormo
+mat wall bricks #a4553d #c8beb0 tile 45cm
+mat floor planks tile 60cm
+mat counter tiles #e9ece8 #a9aba6 tile 20cm
+~~~
+
+checker, stripes, dots, bricks, tiles, planks, marble, leather, hammered and carbon are drawn by the compiler. The first color is the surface, the second the joints or the other field. `tile` is the real width of one repeat. A pattern keeps its size on every part. The older finishes, such as oak and concrete, accept `tile` too.
+
+`wrap` lets an image or pattern follow the shape: around a cylinder, along a tube or a sweep. Around a closed shape it repeats a whole number of times, so there is no seam. Results of cuts and blobs have no such direction and keep the projection from six sides.
+
+## Labels and prints
+
+~~~text
+mat label image "label.png" fit
+decal front_label (58mm,36mm) label on bottle facing front offset (0,-4cm)
+~~~
+
+`decal` presses a picture onto a finished part from outside and follows its curve. Transparent areas of a PNG stay clear. `facing` takes a side or a direction, `at (x,y,z)` moves the center, `offset (right,up)` shifts it on the surface, `spin` turns it and `depth` limits how far it reaches around a curve. A decal moves with the part when that is attached to a joint.
 
 ## Unwrap a part
 

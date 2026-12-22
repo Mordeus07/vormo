@@ -1,0 +1,41 @@
+// Classic front fender: one skin that wraps over the wheel with the same sheet thickness everywhere.
+model "Front fender"
+include "std/wheels"
+param sheet = 1.2mm
+param tire = 31cm
+param width = 24cm
+assert sheet >= .8mm
+assert sheet <= 3mm
+
+look studio
+camera (38,14)
+mat paint lacquer #7d1f2b rough .14
+mat bead chrome
+mat rubber rubber
+let r = tire+7cm
+let lip = width/2
+
+// Each section runs from the tail over the wheel to the nose. The middle ones are taller, which gives the crown.
+section inner at -lip [(-(r-26mm)*cos(i*11deg-12deg)*1.08,(r-26mm)*sin(i*11deg-12deg)) for i in 17]
+section shoulder at -lip*.72 [(-r*cos(i*11deg-12deg)*1.1,r*sin(i*11deg-12deg)) for i in 17]
+section crown at 0 [(-(r+18mm)*cos(i*11deg-12deg)*1.12,(r+18mm)*sin(i*11deg-12deg)) for i in 17]
+section edge at lip*.72 [(-r*cos(i*11deg-12deg)*1.1,r*sin(i*11deg-12deg)) for i in 17]
+section outer at lip [(-(r-26mm)*cos(i*11deg-12deg)*1.08,(r-26mm)*sin(i*11deg-12deg)) for i in 17]
+
+group front floor {
+ surface fender [inner,shoulder,crown,edge,outer] smooth steps 8 across 3 thickness sheet along normal mat paint
+ // A rolled bead stiffens both edges. It follows the same points as the sheet.
+ profile roll ellipse (9mm,9mm)
+ curve outer_edge [(-(r-26mm)*cos(i*11deg-12deg)*1.08,(r-26mm)*sin(i*11deg-12deg),lip) for i in 17]
+ curve inner_edge [(-(r-26mm)*cos(i*11deg-12deg)*1.08,(r-26mm)*sin(i*11deg-12deg),-lip) for i in 17]
+ sweep outer_bead roll along outer_edge steps 96 up (0,0,1) mat bead
+ sweep inner_bead roll along inner_edge steps 96 up (0,0,1) mat bead
+ use wheel = wheel(tire,15cm,9) turn (0,90,0) mat rubber
+ // The stay holds the sheet from the inner side of the wheel.
+ tube stay (9mm) [(0,0,-lip-12mm),(0,r*.6,-lip-14mm),(0,r-30mm,-lip-2mm)] bead cap
+ cylinder axle (12mm,width+4cm) bead at (0,0,-1cm) turn (90,0,0)
+}
+check watertight front_fender
+check thickness front_fender min sheet
+check intersections front_fender
+check watertight front_outer_bead

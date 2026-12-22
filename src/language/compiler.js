@@ -1,5 +1,6 @@
 import {rig as makeStage} from '../looks.js'
 import {textureKey} from '../surface.js'
+import {hasMaps} from '../maps.js'
 import {topology} from '../topology.js'
 import {meshProbe} from '../probes.js'
 import {build,empty} from '../core.js'
@@ -15,7 +16,7 @@ import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
 const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','subtract','union','intersect','fillet','chamfer',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','subtract','union','intersect','fillet','chamfer',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -51,7 +52,7 @@ export class Compiler{
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
   this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
   this.atlases=new Map();this.meshReports=new Map();this.probes=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
-  this.profiles=new Map();this.sections=new Map();this.formBoundaries=new Map()
+  this.profiles=new Map();this.sections=new Map();this.curves=new Map();this.formBoundaries=new Map()
   this.editable=new Map();this.regions=new Map();this.brushsets=new Map()
   this.rigs=new Map();this.clips=new Map();this.attachments=new Map();this.skinBinds=new Map()
   this.deferred=[];this.clearanceWork=makeClearanceBudget();this.poseChecks=0;this.probeCount=0
@@ -243,9 +244,20 @@ export class Compiler{
   if(this.warnings.length)report.warnings=this.warnings
   throw new CompileError(report,result)
  }
+ // A decal moves with the part it was pressed onto.
+ followTargets(){
+  for(const node of this.scene.nodes){
+   const {kind,on,line}=this.parts.get(node.id)
+   if(kind!=='decal'||this.attachments.has(node.id)||this.skinBinds.has(node.id))continue
+   const holder=this.attachments.get(on)
+   if(holder)this.attachments.set(node.id,{...holder,...(Object.hasOwn(holder,'part')?{part:node.id}:{}),...(Object.hasOwn(holder,'id')?{id:node.id}:{}),line})
+   else if(this.skinBinds.has(on))this.guard(()=>problem({line},'DECAL',node.id+' lies on '+on+', which bends with a rig','Bind the decal too, with skin '+node.id+' to the same rig { auto }.',{parts:[node.id,on]}))
+  }
+ }
  finishMotion(){
   const {rigs,clips,attachments,skinBinds,scene}=this
   if(!rigs.size)return
+  this.followTargets()
   const visible=new Set(scene.nodes.map(node=>node.id))
   for(const [id,bind] of [...attachments,...skinBinds])this.guard(()=>{
    if(visible.has(id))return
@@ -264,6 +276,7 @@ export class Compiler{
   })
   scene.motion={rigs:[...rigs.values()],clips:[...clips.values()],attachments:[...attachments.values()],skins:[...skinBinds.values()]}
  }
+ follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch'].includes(this.parts.get(node.id).kind)}
  finishAppearance(){
   const {scene,consumed,painted,surfaceSettings}=this,variants=new Map()
   for(const {id} of scene.nodes){
@@ -276,8 +289,11 @@ export class Compiler{
   // Texture coordinates come last. Until here vertex numbers match the authored cages.
   for(const node of scene.nodes){
    const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
+   if(this.parts.get(node.id).kind==='decal')continue // Its picture is already in place.
    if(atlas)node.uv={atlas:atlas.margin}
-   else if(settings.image)node.uv=settings.fit?{fit:true}:{tile:settings.tile}
+   else if(settings.fit&&hasMaps(settings))node.uv={fit:true}
+   // Results of cuts and blobs have no direction of their own. They keep the projection from six sides.
+   else if(settings.tile)node.uv={tile:settings.tile,...(settings.wrap&&this.follows(node)?{wrap:true}:{})}
   }
   if(this.configured.size||this.styles.size||this.materialSettings.size)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
   if(this.images.size)scene.images=Object.fromEntries([...this.images].map(([name,data])=>[name,data.toString('base64')]))
