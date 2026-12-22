@@ -1,21 +1,17 @@
 import {
- AnimationClip, Bone, BufferAttribute, Group, Mesh, Quaternion, QuaternionKeyframeTrack,
+ AnimationClip, Bone, BufferAttribute, Group, Mesh, NumberKeyframeTrack, Quaternion, QuaternionKeyframeTrack,
  Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
 import {bakeIK,makeIKChains,targetAt,tipPosition} from './ik.js'
-import {bakeEasedKeys,easeProgress} from './easing.js'
+import {bakeEasedKeys} from './easing.js'
+import {RigError,ensureRig,jointProperty,jointValueAt} from './joints.js'
+import {addShapes,bakeWeights,correctiveWeight} from './corrective.js'
 
-export class RigError extends Error{
- constructor(message,details={}){super(message);this.details=details}
-}
-export function ensureRig(condition,message,details={}){
- if(!condition)throw new RigError(message,details)
-}
+export {RigError,ensureRig,jointProperty,jointValueAt}
 const axes={x:0,y:1,z:2}
 const radians=Math.PI/180
 const jointNodeName=(rig,joint)=>'__n3_'+rig.length+'_'+rig+'_'+joint
 const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
-export const jointProperty=joint=>joint.kind==='slide'?'distance':'angle'
 const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
 
 export function makeRig(id,joints,chains=[]){
@@ -86,16 +82,6 @@ export function makeClip(id,rig,duration,keys,targets=[]){
   prepared.push({joint,keys,bakedKeys})
  }
  return {id,rig:rig.id,duration,tracks:prepared,...(baked.reaches.length?{reaches:baked.reaches}:{})}
-}
-
-export function jointValueAt(clip,joint,property,time){
- const track=clip.tracks.find(track=>track.joint===joint)?.keys
- if(!track)return 0
- for(let i=1;i<track.length;i++){
-  const a=track[i-1],b=track[i]
-  if(time<=b.time)return a[property]+(b[property]-a[property])*easeProgress(b.ease,(time-a.time)/(b.time-a.time))
- }
- return track.at(-1)[property]
 }
 
 export function measureReach(clip,chain,reach,time){
@@ -222,6 +208,7 @@ export function animateModel(model,motion){
   allocated.push(geometry)
   geometry.setAttribute('skinIndex',new BufferAttribute(Uint16Array.from(skin.indices),4))
   geometry.setAttribute('skinWeight',new BufferAttribute(Float32Array.from(skin.weights),4))
+  if(skin.correctives)addShapes(geometry,skin.correctives,original.matrixWorld)
   const mesh=new SkinnedMesh(geometry,original.material)
   copyTransform(mesh,original)
   original.parent.add(mesh)
@@ -247,6 +234,11 @@ export function animateModel(model,motion){
    }
    tracks.push(new VectorKeyframeTrack(node.name+'.position',times,values))
   }
+  for(const skin of motion.skins){
+   if(skin.rig!==clip.rig||!skin.correctives)continue
+   const {times,values}=bakeWeights(skin.correctives,clip,motion.rigs.find(rig=>rig.id===clip.rig))
+   if(times)tracks.push(new NumberKeyframeTrack(model.objects.get(skin.part).name+'.morphTargetInfluences',times,values))
+  }
   return new AnimationClip(clip.id,clip.duration,tracks)
  })
  function pose(clipName,time){
@@ -263,6 +255,11 @@ export function animateModel(model,motion){
    const chain=rigs.get(clip.rig).chains.find(value=>value.id===reach.chain)
    if(chain.marker)markers.get(chain.marker).node.position.fromArray(targetAt(reach,time))
   }
+  for(const skin of motion.skins)(skin.correctives||[]).forEach((shape,index)=>{
+   const joint=rigs.get(skin.rig).branches.get(shape.driver).joint
+   const value=skin.rig===clip.rig?jointValueAt(clip,shape.driver,jointProperty(joint),time):0
+   model.objects.get(skin.part).morphTargetInfluences[index]=correctiveWeight(shape,value)
+  })
   model.root.updateMatrixWorld(true)
  }
  function bakeSkinned(){
@@ -274,6 +271,7 @@ export function animateModel(model,motion){
     attr.setXYZ(i,v.x,v.y,v.z)
    }
    geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight')
+   geometry.morphAttributes={}
    geometry.computeVertexNormals()
    const mesh=new Mesh(geometry,source.material)
    copyTransform(mesh,source)

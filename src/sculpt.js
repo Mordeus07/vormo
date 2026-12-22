@@ -146,9 +146,10 @@ function weights(vertex,region){
  if(Math.abs(positive-negative)<1e-12)return {amount:positive,reflected:false,tie:true}
  return {amount:Math.max(positive,negative),reflected:negative>positive}
 }
-export function brush(mesh,region,operation,value,iterations=1){
+// `reference` selects vertices by their position in another pose of the same mesh.
+export function brush(mesh,region,operation,value,iterations=1,reference=mesh.vertices){
  const topology=connect(mesh)
- const selection=mesh.vertices.map(p=>weights(p,region))
+ const selection=reference.map(p=>weights(p,region))
  const editedVertices=selection.filter(s=>s.amount>0).length
  requireMesh(editedVertices>0,'Sculpt region did not contain any vertices',{region:region.id})
  let vertices=mesh.vertices

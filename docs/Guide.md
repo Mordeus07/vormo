@@ -1,4 +1,6 @@
-# N3 0.11
+# N3 0.12
+
+See [Correctives.md](Correctives.md) for skin shapes that respond to a joint and checks on a bent part.
 
 See [Clearance.md](Clearance.md) for collision and clearance checks across an animation clip.
 
@@ -32,12 +34,15 @@ node n3.cjs build reach.n3 --clip=trackEased --time=1.4
 node n3.cjs build drawer.n3 --clip=pull --time=1.5
 node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
 node n3.cjs render limb.n3 --clip=flex --time=1.1
+node n3.cjs build elbow.n3 --clip=flex --time=1.1
 node n3.cjs spec
 node test.cjs
 node test-motion.cjs
 node verify-motion.cjs
 node test-clearance.cjs
 node verify-clearance.cjs
+node test-corrective.cjs
+node verify-corrective.cjs
 ~~~
 
 Build creates a .glb file, an editable .nexus.json scene and a lit CPU-rendered .png in the selected directory. Without --out it replaces the generated outputs of the same name beside the source. Keep the .n3 file as the source of truth. Rebuild after changing it. A failed compilation stops before writing. Use --view=front, side, top or perspective to choose the PNG camera. The earlier Nexus viewer can open compatible .nexus.json files. Scenes using the new per-part detail or cap fields are best opened as GLB in a compatible viewer. Browser edits do not propagate back to source.

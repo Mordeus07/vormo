@@ -10,6 +10,7 @@ const specs={
  reach:{title:'Atlas inspection arm',fit:.333,targetY:.13,camera:[.28,.16,1.31],openAt:1.4,clip:'trackEased'},
  drawer:{title:'Cobalt instrument drawer',fit:.378,targetY:.058,camera:[.65,.72,1.26],openAt:1.5},
  hinge:{title:'Field instrument enclosure',fit:.289,targetY:.084,camera:[.7,.55,1.2],openAt:1.3},
+ elbow:{title:'Corrected character arm',fit:.452,targetY:.181,camera:[.18,.1,1.28],openAt:1.1},
  limb:{title:'Stylized character arm',fit:.452,targetY:.181,camera:[.38,.13,1.25],openAt:1.1}
 }
 async function start(){
@@ -113,7 +114,7 @@ async function start(){
    active=model
    scene.add(model.model)
    fit=spec.fit
-   controls.target.set(id==='limb'?-.047:id==='reach'?.06:0,spec.targetY,id==='drawer'?.07:0)
+   controls.target.set(id==='limb'||id==='elbow'?-.047:id==='reach'?.06:0,spec.targetY,id==='drawer'?.07:0)
    camera.position.fromArray(spec.camera)
    camera.position.add(controls.target)
    camera.zoom=1

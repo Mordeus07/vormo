@@ -94,7 +94,8 @@ async function main(){
   {name:'popup',file:'tall/popup.glb',params:['payload=84mm'],clip:'deploy',samples:100,groups:scanner},
   {name:'drawer',clip:'pull',samples:60,groups:drawer},
   {name:'drawer',file:'wide/drawer.glb',params:['travel=168mm'],clip:'pull',samples:60,groups:drawer},
-  {name:'limb',clip:'flex',samples:60,groups:[[['arm'],['mount']]]}
+  {name:'limb',clip:'flex',samples:60,groups:[[['arm'],['mount']]]},
+  {name:'elbow',clip:'flex',samples:60,groups:[[['arm'],['mount']]]}
  ])models.push(await verify(kernel,job))
  console.log(JSON.stringify({passed:true,playback:'Three.js GLTFLoader and AnimationMixer',distance:'Manifold minGap',models},null,2))
 }

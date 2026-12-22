@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const {rollup}=require('rollup')
 process.chdir(__dirname)
 
-const dist=path.resolve('../../outputs/N3-0.11')
+const dist=path.resolve('../../outputs/N3-0.12')
 const threeRoot=path.resolve('../node_modules/three')
 const manifold=require.resolve('manifold-3d')
 const threeLicense=fs.readFileSync(path.join(threeRoot,'LICENSE'),'utf8')
@@ -36,7 +36,7 @@ async function main(){
  const license='/* Three.js\n'+threeLicense+'*/\n'
  if(process.argv.includes('--playback')){
   const bundleCode=(await bundle('playback.js','iife')).replace(/<\/script/gi,'<\\/script')
-  const models=Object.fromEntries(['hinge','limb','drawer','reach','popup'].map(name=>[name,fs.readFileSync(path.join(dist,name+'.glb')).toString('base64')]))
+  const models=Object.fromEntries(['hinge','limb','drawer','reach','popup','elbow'].map(name=>[name,fs.readFileSync(path.join(dist,name+'.glb')).toString('base64')]))
   const page=fs.readFileSync('playback.html','utf8').replace('/* MODELS */',JSON.stringify(models)).replace('/* PLAYER */',()=>bundleCode)
   fs.writeFileSync(path.join(dist,'Playback.html'),page.replace('<!-- LICENSE -->',()=>'<template>'+threeLicense+'</template>'))
   return
@@ -44,7 +44,9 @@ async function main(){
  const compiler=await bundle('main.js','cjs')
  fs.writeFileSync(path.join(dist,'n3.cjs'),license+'/* Manifold 3.3.2\n'+manifoldLicense+'*/\n'+compiler)
  fs.writeFileSync(path.join(dist,'verify-motion.cjs'),license+await bundle('verify-motion.js','cjs'))
- fs.writeFileSync(path.join(dist,'verify-clearance.cjs'),license+'/* Manifold 3.3.2\n'+manifoldLicense+'*/\n'+await bundle('verify-clearance.js','cjs'))
+ for(const name of ['verify-clearance','verify-corrective']){
+  fs.writeFileSync(path.join(dist,name+'.cjs'),license+'/* Manifold 3.3.2\n'+manifoldLicense+'*/\n'+await bundle(name+'.js','cjs'))
+ }
 }
 main().catch(error=>{console.error(error);process.exitCode=1})
 

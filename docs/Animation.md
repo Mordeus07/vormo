@@ -1,6 +1,6 @@
 # Rigging, inverse kinematics and animation curves
 
-Open **Playback.html** to play or scrub five exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+Open **Playback.html** to play or scrub six exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [reach.n3](reach.n3), [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
 
 ## Build and verify
 
@@ -107,6 +107,8 @@ check weights arm
 The blend uses the vertex's rest world position along X, Y or Z. At and below the start it assigns the first joint. At and above the end it assigns the second. Weights transition smoothly between the two stations. Inspect the final editable mesh with `node n3.cjs topology limb.n3 --part=arm --vertex=120` before overriding a vertex. Vertex IDs for editable cages follow the compiled topology. If you change subdivision or retopologize, review the IDs before reusing overrides.
 
 A weight row can name up to four distinct joints. Weights range from zero to one and must sum to one. With explicit weights only, supply one row for every vertex. The weight check reports mixed vertices, used joints and the largest normalization error.
+
+A skin that bends far loses volume at the joint. See [Correctives.md](Correctives.md) to restore it.
 
 ## Animate and inspect
 

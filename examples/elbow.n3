@@ -1,0 +1,67 @@
+model "Corrected character arm"
+param girth = 1
+look studio
+camera (12,9)
+ground #4c5569
+shadows soft
+ambient .48
+light key #ffdfc1 from (-3,4,5) power 3.1 size .56
+light rim #c2d9ff from (3,2,-4) power 3.8 size .43
+
+mat skinTone matte #c78368 rough .54
+mat sleeveTone matte #285872 rough .59
+mat trim matte #d8ac62 rough .38
+mat mountTone matte #384658 rough .49 metal .2
+
+box mount (143mm,12mm,98mm) mountTone at (0,6mm,0) bevel 5mm
+cage upperSleeve rings 20 [(10mm,40mm*girth,34mm*girth,0),(17mm,49mm*girth,41mm*girth,0),(34mm,49mm*girth,41mm*girth,0),(61mm,40mm*girth,35mm*girth,0),(89mm,39mm*girth,33mm*girth,0),(107mm,38mm*girth,32mm*girth,0)] mat sleeveTone
+subdivide sleeve upperSleeve steps 1
+cage upperTrim rings 20 [(88mm,38mm*girth,32mm*girth,0),(91mm,41mm*girth,35mm*girth,0),(98mm,40mm*girth,34mm*girth,0),(102mm,37mm*girth,31mm*girth,0)] mat trim
+subdivide cuff upperTrim steps 1
+
+cage armGuide rings 24 [(45mm,28mm*girth,24mm*girth,0),(67mm,33mm*girth,29mm*girth,0),(90mm,35mm*girth,28mm*girth,0),(118mm,38mm*girth,32mm*girth,0),(141mm,35mm*girth,28mm*girth,0),(159mm,29mm*girth,25mm*girth,1mm),(176mm,26mm*girth,23mm*girth,2mm),(190mm,25mm*girth,22mm*girth,2mm),(204mm,27mm*girth,22mm*girth,1mm),(218mm,32mm*girth,25mm*girth,0),(238mm,33mm*girth,26mm*girth,0),(258mm,28mm*girth,22mm*girth,1mm),(278mm,23mm*girth,19mm*girth,1mm),(298mm,18mm*girth,15mm*girth,2mm),(311mm,18mm*girth,14mm*girth,2mm),(325mm,24mm*girth,16mm*girth,2mm),(344mm,26mm*girth,14mm*girth,2mm),(358mm,23mm*girth,12mm*girth,2mm),(369mm,16mm*girth,8mm*girth,2mm),(374mm,10mm*girth,5mm*girth,2mm)] mat skinTone
+subdivide smoothArm armGuide steps 1
+region thenar at (22mm,333mm,10mm) radius (16mm,25mm,16mm)
+brushes hand {
+ move thenar by (12mm,-4mm,5mm)
+}
+sculpt arm smoothArm using hand
+
+rig armRig {
+ joint shoulder at (0,27mm,0) axis (0,0,1) limits (-15,30)
+ joint elbow parent shoulder at (0,190mm,0) axis (0,0,1) limits (-10,115)
+}
+attach sleeve to armRig.shoulder
+attach cuff to armRig.shoulder
+skin arm to armRig {
+ blend shoulder elbow along y from 190mm-47mm*girth to 190mm+48mm*girth
+}
+
+// Shape the bent arm as it looks at 100 degrees. Regions select vertices on the straight arm.
+region elbowTip at (31mm*girth,190mm,1mm) radius (20mm,24mm,24mm)
+region biceps at (-34mm*girth,122mm,2mm) radius (30mm,34mm,30mm)
+correct elbowBend on arm drive elbow from 0 to 100 ease in {
+ preserve volume
+ move elbowTip by (3mm,3mm,0)
+ inflate biceps by 3mm
+}
+
+clip flex on armRig duration 2.2 {
+ key shoulder at 0 angle 0
+ key shoulder at 1 angle -14 ease inOut
+ key shoulder at 1.2 angle -14
+ key shoulder at 2.2 angle 0 ease inOut
+ key elbow at 0 angle 0
+ key elbow at 1 angle 100 ease inOut
+ key elbow at 1.2 angle 100
+ key elbow at 2.2 angle 0 ease inOut
+}
+check watertight arm
+check weights arm
+check volume arm in flex at .5 min .99
+check volume arm in flex at 1.1 min .99
+check area arm in flex at 1.1 min .25
+check intersections arm in flex at .5
+check intersections arm in flex at 1.1
+check clearance flex [arm] [mount] min 25mm
+check angle flex elbow at 1.1 equals 100 within .001

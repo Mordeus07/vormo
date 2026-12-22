@@ -1,8 +1,9 @@
 import {Vector3} from 'three'
-import {ensureRig,jointProperty,jointValueAt} from './rig.js'
+import {ensureRig} from './rig.js'
 import {targetAt} from './ik.js'
+import {correctiveWeight,skinPoints} from './corrective.js'
+import {gather,identity,invert,makeStage,multiply,readMesh,span,transform,translation} from './pose.js'
 
-const radians=Math.PI/180
 const leafSize=2
 // Lengths compared by a clearance check share the 0.01 mm tolerance of the static checks.
 export const clearanceTolerance=1e-5
@@ -282,43 +283,7 @@ function proveInterval(a,b,m,slack,target,first,second,work){
  return true
 }
 
-// --- Rigid transforms, row-major 3x4 -----------------------------------------
-const identity=[1,0,0,0,0,1,0,0,0,0,1,0]
-function multiply(a,b){
- const out=new Array(12)
- for(let r=0;r<12;r+=4){
-  for(let c=0;c<4;c++)out[r+c]=a[r]*b[c]+a[r+1]*b[4+c]+a[r+2]*b[8+c]
-  out[r+3]+=a[r+3]
- }
- return out
-}
-const invert=m=>[
- m[0],m[4],m[8],-(m[0]*m[3]+m[4]*m[7]+m[8]*m[11]),
- m[1],m[5],m[9],-(m[1]*m[3]+m[5]*m[7]+m[9]*m[11]),
- m[2],m[6],m[10],-(m[2]*m[3]+m[6]*m[7]+m[10]*m[11])]
-const transform=(m,x,y,z)=>[m[0]*x+m[1]*y+m[2]*z+m[3],m[4]*x+m[5]*y+m[6]*z+m[7],m[8]*x+m[9]*y+m[10]*z+m[11]]
-const translation=([x,y,z])=>[1,0,0,x,0,1,0,y,0,0,1,z]
-function rotation([x,y,z],[px,py,pz],angle){
- const c=Math.cos(angle),s=Math.sin(angle),t=1-c
- const m=[t*x*x+c,t*x*y-s*z,t*x*z+s*y,0,t*x*y+s*z,t*y*y+c,t*y*z-s*x,0,t*x*z-s*y,t*y*z+s*x,t*z*z+c,0]
- const q=transform(m,px,py,pz)
- m[3]=px-q[0];m[7]=py-q[1];m[11]=pz-q[2]
- return m
-}
-const span=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
-
 // --- Parts in motion ---------------------------------------------------------
-function readMesh(mesh){
- const p=mesh.geometry.attributes.position,index=mesh.geometry.index,v=new Vector3()
- const points=new Float64Array(p.count*3)
- for(let i=0;i<p.count;i++)points.set(v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld).toArray(),3*i)
- return {points,index:index?Uint32Array.from(index.array):Uint32Array.from({length:p.count},(_,i)=>i)}
-}
-function gather(points,index){
- const corners=new Float64Array(index.length*3)
- for(let i=0;i<index.length;i++)for(let k=0;k<3;k++)corners[3*i+k]=points[3*index[i]+k]
- return corners
-}
 // One vertex per connected surface component is enough to detect an enclosed part.
 function componentSamples(points,index){
  const parent=new Map(),name=i=>[0,1,2].map(k=>Math.round(points[3*i+k]*1e8)).join()
@@ -347,51 +312,8 @@ function winding(corners,x,y,z){
  return sum/(4*Math.PI)
 }
 
-function makeStage(rig,clip){
- const joints=new Map(rig.joints.map(joint=>[joint.id,joint]))
- const chains=new Map(rig.joints.map(joint=>[joint.id,joint.parent?[...rigPath(joint.parent),joint.id]:[joint.id]]))
- function rigPath(id){const joint=joints.get(id);return joint.parent?[...rigPath(joint.parent),id]:[id]}
- const keyed=new Map(clip.tracks.map(track=>[track.joint,track.keys]))
- const value=(id,time)=>jointValueAt(clip,id,jointProperty(joints.get(id)),time)
- // Easing curves are monotone, so extremes over an interval occur at its ends or at an authored key.
- function change(id,start,middle,end){
-  const keys=keyed.get(id)
-  if(!keys)return 0
-  const property=jointProperty(joints.get(id)),origin=value(id,middle)
-  let result=Math.max(Math.abs(value(id,start)-origin),Math.abs(value(id,end)-origin))
-  let lo=0,hi=keys.length
-  while(lo<hi){const k=(lo+hi)>>1;if(keys[k].time<=start)lo=k+1;else hi=k}
-  for(;lo<keys.length&&keys[lo].time<end;lo++)result=Math.max(result,Math.abs(keys[lo][property]-origin))
-  return property==='angle'?result*radians:result
- }
- const extent=new Map(rig.joints.map(joint=>[joint.id,joint.kind==='slide'?
-  Math.max(0,...(keyed.get(joint.id)||[]).map(key=>Math.abs(key.distance))):0]))
- let cacheTime,cache
- function pose(time){
-  if(cacheTime===time)return cache
-  const matrices=new Map()
-  for(const joint of rig.joints){
-   const amount=value(joint.id,time)
-   const local=joint.kind==='slide'?translation(joint.axis.map(x=>x*amount)):rotation(joint.axis,joint.point,amount*radians)
-   matrices.set(joint.id,joint.parent?multiply(matrices.get(joint.parent),local):local)
-  }
-  cacheTime=time;cache=matrices
-  return matrices
- }
- // Farthest that points carried by `leaf` can lie from the pivot of `id`, in any pose of the clip.
- function reach(id,leaf,radius){
-  if(id===leaf)return radius.axial
-  const path=chains.get(leaf)
-  let total=radius.pivot
-  for(let i=path.indexOf(id)+1;i<path.length;i++)
-   total+=span(joints.get(path[i-1]).point,joints.get(path[i]).point)+extent.get(path[i])
-  return total
- }
- const moves=id=>(keyed.get(id)||[]).some(key=>key[jointProperty(joints.get(id))]!==0)
- return {joints,chains,change,pose,value,reach,moves}
-}
-
-function radiusFrom(joint,points,accept){
+// `extra` covers vertices that a corrective shape can move away from their rest position.
+function radiusFrom(joint,points,accept,extra=0){
  let pivot=0,axial=0
  const [ux,uy,uz]=joint.axis,[px,py,pz]=joint.point
  for(let i=0;i<points.length/3;i++){
@@ -399,7 +321,7 @@ function radiusFrom(joint,points,accept){
   const x=points[3*i]-px,y=points[3*i+1]-py,z=points[3*i+2]-pz,along=x*ux+y*uy+z*uz,all=x*x+y*y+z*z
   pivot=Math.max(pivot,Math.sqrt(all));axial=Math.max(axial,Math.sqrt(Math.max(0,all-along*along)))
  }
- return {pivot,axial}
+ return {pivot:pivot+extra,axial:axial+extra}
 }
 
 function makePart(entry,rig,clip,stage){
@@ -410,31 +332,27 @@ function makePart(entry,rig,clip,stage){
  const part={id,line,tree,closed,corners,samples:componentSamples(points,index),carriers:[],place:()=>identity}
  if(skin&&skin.rig===rig.id){
   // Influences share the indexing of rig.joints and the geometry vertices.
+  const shapes=skin.correctives||[],extra=shapes.reduce((sum,shape)=>sum+shape.maxDisplacementM,0)
   for(const [slot,joint] of rig.joints.entries()){
    const weighted=new Set()
    for(let i=0;i<skin.weights.length;i++)if(skin.indices[i]===slot&&skin.weights[i]>0)weighted.add(i>>2)
-   if(weighted.size)part.carriers.push({joint:joint.id,radius:radiusFrom(joint,points,i=>weighted.has(i))})
+   if(weighted.size)part.carriers.push({joint:joint.id,radius:radiusFrom(joint,points,i=>weighted.has(i),extra)})
   }
   let current
   part.deform=time=>{
    if(current===time)return
    current=time
-   const matrices=rig.joints.map(joint=>stage.pose(time).get(joint.id)),posed=new Float64Array(points.length)
-   for(let i=0;i<points.length/3;i++){
-    let total=0
-    for(let k=4*i;k<4*i+4;k++){
-     const weight=skin.weights[k]
-     if(!weight)continue
-     const q=transform(matrices[skin.indices[k]],points[3*i],points[3*i+1],points[3*i+2])
-     for(let axis=0;axis<3;axis++)posed[3*i+axis]+=weight*q[axis]
-     total+=weight
-    }
-    for(let axis=0;axis<3;axis++)posed[3*i+axis]/=total
-   }
+   const posed=skinPoints(points,skin,rig,stage,time)
    part.corners=gather(posed,index)
    part.posed=posed
    fit(tree,part.corners)
   }
+  // Blended joint matrices never lengthen a vector, so a shape moves the skin by at most its weight change.
+  if(shapes.length)part.slack=(start,middle,end)=>shapes.reduce((sum,shape)=>{
+   const weight=time=>correctiveWeight(shape,stage.value(shape.driver,time)),origin=weight(middle)
+   const times=[start,end,...stage.keyTimes(shape.driver).filter(time=>time>start&&time<end)]
+   return sum+shape.maxDisplacementM*Math.max(...times.map(time=>Math.abs(weight(time)-origin)))
+  },0)
  }else if(attachment&&attachment.rig===rig.id){
   const joint=stage.joints.get(attachment.joint)
   part.carriers.push({joint:joint.id,radius:radiusFrom(joint,points)})

@@ -6,13 +6,13 @@ const path=require('node:path')
 async function main(){
  const browser=await chromium.launch({executablePath:process.argv[2],args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
  try{
-  const out=path.resolve(__dirname,'../../outputs/N3-0.11')
+  const out=path.resolve(__dirname,'../../outputs/N3-0.12')
   const page=await browser.newPage({viewport:{width:1190,height:900}})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
   await page.goto(pathToFileURL(path.join(out,'Playback.html')).href)
-  for(const [model,clip,opened] of [['popup','deploy',2.1],['reach','trackEased',1.4],['drawer','pull',1.5],['hinge','openClose',1.3],['limb','flex',1.1]]){
+  for(const [model,clip,opened] of [['popup','deploy',2.1],['reach','trackEased',1.4],['drawer','pull',1.5],['hinge','openClose',1.3],['limb','flex',1.1],['elbow','flex',1.1]]){
    await page.click('#'+model)
    await page.waitForFunction(({clip,opened})=>document.querySelector('#clip').textContent===clip&&
     Math.abs(Number(document.querySelector('#timeline').value)-opened)<.002,{clip,opened})
@@ -46,7 +46,7 @@ async function main(){
   await page.setViewportSize({width:390,height:748})
   await page.waitForFunction(()=>document.documentElement.scrollWidth===window.innerWidth)
   assert.deepEqual(errors,[])
-  console.log(JSON.stringify({passed:true,browser:await browser.version(),checks:['offline file playback','all five assets selected','linear and eased clip comparison','timeline scrubbing','playhead advancement','changed WebGL frames','restart','mobile viewport']},null,2))
+  console.log(JSON.stringify({passed:true,browser:await browser.version(),checks:['offline file playback','all six assets selected','linear and eased clip comparison','timeline scrubbing','playhead advancement','changed WebGL frames','restart','mobile viewport']},null,2))
  }finally{await browser.close()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1})

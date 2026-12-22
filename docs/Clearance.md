@@ -17,7 +17,7 @@ Name the clip, then two lists of parts, then the required distance. Every part i
 - The minimum must be positive. Use a small value such as `min .2mm` to test for collisions only.
 - Leave out pairs that are meant to touch, such as a turret and the platform that carries it.
 - At least one listed pair must move relative to the other during the clip. Use `check clear` for fixed parts.
-- Attached parts, skinned parts and IK markers are supported. Joints from another rig stay at rest.
+- Attached parts, skinned parts with their corrective shapes, and IK markers are supported. Joints from another rig stay at rest.
 
 ## Read a failure
 
@@ -52,7 +52,7 @@ Compilation stops with `inconclusive: true` if a check uses up its search budget
 ## Limits
 
 - One clip is checked at a time. Clips that play together are not combined.
-- A skinned part is not checked against itself.
+- A skinned part is not checked against itself over time. Use `check intersections part in clip at seconds` for single poses.
 - `openParts` lists parts without a closed surface. Their surfaces are measured, but a part hidden inside them cannot be detected.
 - The check covers the authored geometry and motion. It does not simulate force, flex or manufacturing tolerance.
 
