@@ -1,0 +1,81 @@
+model "Cobalt instrument drawer"
+param travel = 145mm
+look studio
+camera (29,26)
+ground #4c5966
+shadows soft
+ambient .48
+light key #ffe4c7 from (-3,5,5) power 3 size .56
+light rim #c8deff from (4,3,-4) power 3.7 size .42
+
+mat body matte #24334b rough .4 metal .25
+mat cover matte #315e85 rough .42 metal .18
+mat rail matte #a1afb8 rough .31 metal .68
+mat shell matte #283848 rough .49
+mat foam matte #304757 rough .76
+mat brass matte #cc7a44 rough .46 metal .27
+mat screen matte #457d76 rough .35
+mat leg matte #1c2128 rough .66
+
+box bottom (204mm,12mm,260mm) body at (0,12mm,0) bevel 4mm
+box top (204mm,14mm,260mm) cover at (0,64mm,0) bevel 5mm
+box back (193mm,46mm,12mm) body at (0,36mm,-123mm) bevel 2mm
+repeat side in 2 {
+ let sign = side*2-1
+ box frame (15mm,46mm,252mm) body at (sign*94.5mm,36mm,0) bevel 3mm
+ box guide (6mm,6mm,222mm) rail at (sign*84mm,26mm,-1mm) bevel 1.3mm
+ box footing (36mm,7mm,218mm) leg at (sign*71mm,3.5mm,0) bevel 3mm
+}
+box topInset (153mm,2mm,146mm) body at (0,71.7mm,-8mm) bevel .8mm
+box topStripe (94mm,1mm,5mm) brass at (0,73mm,40mm) bevel .4mm
+
+box tray (157mm,8mm,228mm) shell at (0,26mm,11mm) bevel 3mm
+box lining (146mm,3mm,204mm) foam at (0,31mm,13mm) bevel 1.2mm
+box trayBack (156mm,19mm,7mm) shell at (0,34mm,-99mm) bevel 2mm
+box trayLeft (6mm,19mm,218mm) shell at (-76mm,34mm,10mm) bevel 2mm
+box trayRight (6mm,19mm,218mm) shell at (76mm,34mm,10mm) bevel 2mm
+box faceplate (172mm,35mm,13mm) cover at (0,38mm,125mm) bevel 4mm
+box inset (53mm,18mm,4mm) body at (0,41mm,132mm) bevel 1.5mm
+box pullTab (36mm,16mm,6mm) brass at (0,39mm,136mm) bevel 2.3mm
+box meter (75mm,8mm,79mm) brass at (-21mm,36mm,67mm) bevel 3.1mm
+box panel (56mm,2mm,43mm) screen at (-21mm,40.5mm,72mm) bevel .8mm
+repeat i in 2 {
+ box spare (25mm,8mm,37mm) rail at (48mm,36mm,38mm+i*52mm) bevel 3mm
+}
+
+rig drawerRig {
+ slide carriage at (0,31mm,58mm) axis (0,0,2) limits (0,travel)
+ joint latch parent carriage at (0,46mm,136mm) axis (-1,0,0) limits (0,40)
+}
+attach tray to drawerRig.carriage
+attach lining to drawerRig.carriage
+attach trayBack to drawerRig.carriage
+attach trayLeft to drawerRig.carriage
+attach trayRight to drawerRig.carriage
+attach faceplate to drawerRig.carriage
+attach inset to drawerRig.carriage
+attach meter to drawerRig.carriage
+attach panel to drawerRig.carriage
+attach spare_0 to drawerRig.carriage
+attach spare_1 to drawerRig.carriage
+attach pullTab to drawerRig.latch
+
+clip pull on drawerRig duration 3 {
+ key carriage at 0 distance 0
+ key carriage at .3 distance 0
+ key carriage at 1.3 distance travel
+ key carriage at 1.7 distance travel
+ key carriage at 2.7 distance 0
+ key latch at 0 angle 0
+ key latch at .3 angle 35
+ key latch at 2.7 angle 35
+ key latch at 3 angle 0
+}
+assert travel <= 180mm
+check distance pull carriage at .8 equals travel/2 within .01mm
+check distance pull carriage at 1.5 equals travel within .01mm
+check distance pull carriage at 3 equals 0 within .01mm
+check angle pull latch at .15 equals 17.5 within .001
+check angle pull latch at 1.5 equals 35 within .001
+check angle pull latch at 3 equals 0 within .001
+

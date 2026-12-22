@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const {rollup}=require('rollup')
 process.chdir(__dirname)
 
-const dist=path.resolve('../../outputs/N3-0.7')
+const dist=path.resolve('../../outputs/N3-0.8')
 const threeRoot=path.resolve('../node_modules/three')
 const manifold=require.resolve('manifold-3d')
 const threeLicense=fs.readFileSync(path.join(threeRoot,'LICENSE'),'utf8')
@@ -36,7 +36,7 @@ async function main(){
  const license='/* Three.js\n'+threeLicense+'*/\n'
  if(process.argv.includes('--playback')){
   const bundleCode=(await bundle('playback.js','iife')).replace(/<\/script/gi,'<\\/script')
-  const models=Object.fromEntries(['hinge','limb'].map(name=>[name,fs.readFileSync(path.join(dist,name+'.glb')).toString('base64')]))
+  const models=Object.fromEntries(['hinge','limb','drawer'].map(name=>[name,fs.readFileSync(path.join(dist,name+'.glb')).toString('base64')]))
   const page=fs.readFileSync('playback.html','utf8').replace('/* MODELS */',JSON.stringify(models)).replace('/* PLAYER */',()=>bundleCode)
   fs.writeFileSync(path.join(dist,'Playback.html'),page.replace('<!-- LICENSE -->',()=>'<template>'+threeLicense+'</template>'))
   return

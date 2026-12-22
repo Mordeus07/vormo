@@ -20,16 +20,15 @@ function errorFrom(actual,expected,label){
  assert.ok(error<tolerance,label+': '+error+' m error')
  return error
 }
-async function read(name,clipName,duration,channels){
+async function read(name,clipName,duration,paths){
  const file=fs.readFileSync(path.join(dir,name+'.glb'))
  const gltf=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'')
  assert.equal(gltf.animations.length,1)
  assert.equal(gltf.animations[0].name,clipName)
  assert.ok(Math.abs(gltf.animations[0].duration-duration)<1e-6)
  const animation=gltf.parser.json.animations[0]
- assert.equal(animation.channels.length,channels)
+ assert.deepEqual(animation.channels.map(channel=>channel.target.path).sort(),paths.slice().sort())
  for(const channel of animation.channels){
-  assert.equal(channel.target.path,'rotation')
   assert.equal(animation.samplers[channel.sampler].interpolation,'LINEAR')
  }
  gltf.scene.updateMatrixWorld(true)
@@ -46,7 +45,7 @@ function sampler(gltf){
  }
 }
 async function verifyHinge(){
- const model=await read('hinge','openClose',2.6,1),seek=sampler(model)
+ const model=await read('hinge','openClose',2.6,['rotation']),seek=sampler(model)
  const hinge=node(model,'__n3_7_caseRig_hinge'),base=node(model,'base'),pin=node(model,'pivotBar')
  const moving=['lid','inset','badge','latch'].map(name=>node(model,name))
  moving.forEach(mesh=>assert.equal(mesh.parent,hinge))
@@ -69,7 +68,7 @@ async function verifyHinge(){
  return {file:'hinge.glb',clip:'openClose',durationSeconds:2.6,samples:samples.map(([seconds,angleDegrees])=>({seconds,angleDegrees})),fixedNodes:stationary.length,attachedParts:moving.length,maxErrorM:error}
 }
 async function verifyLimb(){
- const model=await read('limb','flex',2.2,2),seek=sampler(model)
+ const model=await read('limb','flex',2.2,['rotation','rotation']),seek=sampler(model)
  const arm=node(model,'arm'),shoulder=node(model,'__n3_6_armRig_shoulder'),elbow=node(model,'__n3_6_armRig_elbow')
  assert.ok(arm.isSkinnedMesh,'Arm loaded as a skinned mesh')
  assert.equal(elbow.parent,shoulder)
@@ -126,7 +125,41 @@ async function verifyLimb(){
  assert.ok(peakDisplacement>.15)
  return {file:'limb.glb',clip:'flex',durationSeconds:2.2,samples:samples.map(([seconds,shoulderDegrees,elbowDegrees])=>({seconds,shoulderDegrees,elbowDegrees})),vertices:p.count,mixedVertices:mixed,upperOnlyVertices:upper,lowerOnlyVertices:lower,maxWeightError:weightError,maxErrorM:error,peakDisplacementM:peakDisplacement,minAreaRatio}
 }
-Promise.all([verifyHinge(),verifyLimb()]).then(models=>{
+async function verifyDrawer(file,travel){
+ const model=await read(file,'pull',3,['translation','rotation']),seek=sampler(model)
+ const carriage=node(model,'__n3_9_drawerRig_carriage'),latch=node(model,'__n3_9_drawerRig_latch')
+ const tray=node(model,'tray'),face=node(model,'faceplate'),tab=node(model,'pullTab'),top=node(model,'top')
+ assert.equal(latch.parent,carriage)
+ assert.equal(tab.parent,latch)
+ assert.equal(tray.parent,carriage)
+ assert.equal(face.parent,carriage)
+ const targets=Object.fromEntries(model.parser.json.animations[0].channels.map(({target})=>[target.path,model.parser.json.nodes[target.node].name]))
+ assert.equal(targets.translation,carriage.name)
+ assert.equal(targets.rotation,latch.name)
+
+ const samples=[[0,0,0],[.15,0,17.5],[.3,0,35],[.8,.5,35],[1.3,1,35],[1.5,1,35],[1.7,1,35],
+  [2.2,.5,35],[2.7,0,35],[2.85,0,17.5],[3,0,0],[3.2,0,0]]
+ const latchPivot=v(0,.046,.136),fixedTop=v(0,.064,0)
+ let maxErrorM=0
+ for(const [seconds,fraction,angle] of samples){
+  seek(seconds)
+  const delta=v(0,0,travel*fraction)
+  const positions=[
+   [carriage,v(0,.031,.058).add(delta)],
+   [latch,latchPivot.clone().add(delta)],
+   [tray,v(0,.026,.011).add(delta)],
+   [face,v(0,.038,.125).add(delta)],
+   [tab,turn(v(0,.039,.136),latchPivot,xAxis,angle).add(delta)],
+   [top,fixedTop]
+  ]
+  for(const [object,point] of positions){
+   maxErrorM=Math.max(maxErrorM,errorFrom(world(object),point,object.name+' at '+seconds))
+  }
+ }
+ return {file:file+'.glb',clip:'pull',durationSeconds:3,travelMm:Math.round(travel*1000),maxErrorM,
+  samples:samples.map(([seconds,fraction,latchDegrees])=>({seconds,distanceM:travel*fraction,latchDegrees}))}
+}
+Promise.all([verifyDrawer('drawer',.145),verifyDrawer('wide/drawer',.168),verifyHinge(),verifyLimb()]).then(models=>{
  console.log(JSON.stringify({passed:true,playback:'Three.js GLTFLoader and AnimationMixer',models},null,2))
 }).catch(error=>{console.error(error);process.exitCode=1})
 

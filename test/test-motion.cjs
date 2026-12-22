@@ -5,7 +5,7 @@ const {spawnSync}=require('node:child_process')
 const {compile,glb,request,initializeBooleans}=require('./n3.cjs')
 
 const input=name=>fs.readFileSync(path.join(__dirname,name+'.n3'),'utf8')
-const hinge=input('hinge'),limb=input('limb')
+const hinge=input('hinge'),limb=input('limb'),drawer=input('drawer')
 function reject(source,message){
  assert.throws(()=>compile(source),error=>error.report?.code==='RIG'&&error.report?.message.includes(message))
 }
@@ -27,9 +27,22 @@ async function main(){
   [limb.replace('blend shoulder','vertex 999999 weights [(shoulder,1)]\n blend shoulder'),'out of range'],
   [limb.replace('blend shoulder','vertex 0 weights [(shoulder,.5),(shoulder,.5)]\n blend shoulder'),'distinct'],
   [limb.replace('143mm to 238mm','238mm to 143mm'),'increasing'],
-  [hinge.replace('clip openClose', 'union joined [lid,inset]\nclip openClose'),'was consumed']
+  [hinge.replace('clip openClose', 'union joined [lid,inset]\nclip openClose'),'was consumed'],
+  [drawer.replace('at 1.3 distance travel','at 1.3 distance 200mm'),'outside its limits'],
+  [drawer.replace('at 1.3 distance travel','at 1.3 angle 30'),'Expected distance key'],
+  [drawer.replace('at .3 angle 35','at .3 distance 35mm'),'Expected angle key'],
+  [drawer.replace('check distance pull carriage','check angle pull carriage'),'requires a distance check'],
+  [drawer.replace('limits (0,travel)','limits (10mm,travel)'),'rest distance']
  ]
  for(const [source,message] of invalid)reject(source,message)
+ const extended=compile(drawer,{travel:.168})
+ const [slide,hingeJoint]=extended.scene.motion.rigs[0].joints
+ assert.equal(slide.kind,'slide')
+ assert.equal(hingeJoint.parent,slide.id)
+ assert.deepEqual(slide.axis,[0,0,1])
+ assert.equal(extended.scene.motion.clips[0].tracks[0].keys[2].distance,.168)
+ assert.equal(extended.checks.find(result=>result.what==='distance pull.carriage'&&result.time===1.5).actual,.168)
+
  const custom=compile(limb.replace('blend shoulder','vertex 0 weights [(shoulder,.75),(elbow,.25)]\n blend shoulder'))
  const [skin]=custom.scene.motion.skins
  assert.equal(skin.summary.overrides,1)
@@ -73,7 +86,7 @@ check angle spin shaft at 2.5 equals 540
  assert.equal(JSON.parse(checked.result.content[0].text).motion.skins,1)
  assert.deepEqual(JSON.parse(rendered.result.content[0].text).pose,{clip:'flex',time:1.1})
  assert.equal(rendered.result.content[1].mimeType,'image/png')
- console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,mcpPose:true},null,2))
+ console.log(JSON.stringify({passed:true,rejectedCases:invalid.length,weightOverride:true,resizedAttachment:true,longRotationAndHold:true,sliderLimitsAndResize:true,mcpPose:true},null,2))
 }
 main().catch(error=>{console.error(error);process.exitCode=1})
 

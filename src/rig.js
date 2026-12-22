@@ -1,6 +1,6 @@
 import {
  AnimationClip, Bone, BufferAttribute, Group, Mesh, Quaternion, QuaternionKeyframeTrack,
- Skeleton, SkinnedMesh, Vector3
+ Skeleton, SkinnedMesh, Vector3, VectorKeyframeTrack
 } from 'three'
 
 export class RigError extends Error{
@@ -13,6 +13,7 @@ const axes={x:0,y:1,z:2}
 const radians=Math.PI/180
 const jointNodeName=(rig,joint)=>'__n3_'+rig.length+'_'+rig+'_'+joint
 const indexOf=(rig,name)=>rig.joints.findIndex(joint=>joint.id===name)
+export const jointProperty=joint=>joint.kind==='slide'?'distance':'angle'
 const turnSteps=(a,b)=>Math.max(1,Math.ceil(Math.abs(b.angle-a.angle)/150))
 
 export function makeRig(id,joints){
@@ -26,7 +27,10 @@ export function makeRig(id,joints){
   ensureRig(point.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000),'Joint position is out of range',where)
   const length=Math.hypot(...axis)
   ensureRig(Number.isFinite(length)&&length>1e-8,'Joint axis must be nonzero',where)
-  ensureRig(limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1]&&Math.max(...limits.map(Math.abs))<=720,'Joint limits must enclose its rest angle of zero and stay within ±720 degrees',where)
+  const slide=joint.kind==='slide',max=slide?10000:720
+  const limitMessage=slide?'Slide limits must enclose its rest distance of zero and stay within ±10000 metres':
+   'Joint limits must enclose its rest angle of zero and stay within ±720 degrees'
+  ensureRig(limits[0]<=0&&limits[1]>=0&&limits[0]<limits[1]&&Math.max(...limits.map(Math.abs))<=max,limitMessage,where)
   known.set(id,{...joint,axis:axis.map(x=>x/length)})
  }
  return {id,joints:[...known.values()]}
@@ -36,16 +40,19 @@ export function makeClip(id,rig,duration,keys){
  ensureRig(Math.fround(duration)>0&&duration<=300,'Clip duration must be greater than zero and at most 300 seconds')
  ensureRig(keys.length>0&&keys.length<=2048,'A clip requires 1 to 2048 keys')
  const tracks=new Map()
- for(const {joint,time,angle,line} of keys){
-  const j=rig.joints.find(j=>j.id===joint),where={joint,keyLine:line,time,angle}
+ for(const key of keys){
+  const {joint,time,line}=key,j=rig.joints.find(j=>j.id===joint)
+  const where={joint,keyLine:line,time}
   ensureRig(j,'Unknown joint '+joint,where)
+  const property=jointProperty(j),value=key[property]
+  ensureRig(value!==undefined,'Expected '+property+' key for '+joint,where)
   ensureRig(time>=0&&time<=duration,'Key time is outside the clip duration',where)
-  ensureRig(angle>=j.limits[0]&&angle<=j.limits[1],'Joint angle is outside its limits',{...where,limits:j.limits})
+  ensureRig(value>=j.limits[0]&&value<=j.limits[1],'Joint '+property+' is outside its limits',{...where,[property]:value,limits:j.limits})
   const track=tracks.get(joint)||[]
   ensureRig(track.length?time>track.at(-1).time:time===0,'Each joint track must start at 0 and use increasing key times',where)
   const prior=track.at(-1)
   if(prior){
-   const steps=turnSteps(prior,{angle})
+   const steps=property==='angle'?turnSteps(prior,key):1
    let previous=Math.fround(prior.time)
    for(let i=1;i<=steps;i++){
     const sample=Math.fround(i===steps?time:prior.time+(time-prior.time)*i/steps)
@@ -53,21 +60,21 @@ export function makeClip(id,rig,duration,keys){
     previous=sample
    }
   }
-  track.push({time,angle})
+  track.push({time,[property]:value})
   tracks.set(joint,track)
  }
  ensureRig([...tracks.values()].some(t=>t.length>=2),'A clip needs at least one joint with two or more keys')
  return {id,rig:rig.id,duration,tracks:[...tracks].map(([joint,keys])=>({joint,keys}))}
 }
 
-export function angleAt(clip,joint,time){
+export function jointValueAt(clip,joint,property,time){
  const track=clip.tracks.find(track=>track.joint===joint)?.keys
  if(!track)return 0
  for(let i=1;i<track.length;i++){
   const a=track[i-1],b=track[i]
-  if(time<=b.time)return a.angle+(b.angle-a.angle)*(time-a.time)/(b.time-a.time)
+  if(time<=b.time)return a[property]+(b[property]-a[property])*(time-a.time)/(b.time-a.time)
  }
- return track.at(-1).angle
+ return track.at(-1)[property]
 }
 
 export function makeSkin(part,rig,mesh,blend,overrides){
@@ -135,6 +142,17 @@ function quaternionTrack(clip,{node,joint},track){
  return new QuaternionKeyframeTrack(node.name+'.quaternion',times,values)
 }
 
+function translationTrack(clip,{node,axis,restPosition},track){
+ const keys=track.keys,times=keys.map(key=>key.time),values=[]
+ const point=new Vector3()
+ for(const key of keys)values.push(...point.copy(restPosition).addScaledVector(axis,key.distance).toArray())
+ if(Math.fround(times.at(-1))<Math.fround(clip.duration)){
+  times.push(clip.duration)
+  values.push(...point.toArray())
+ }
+ return new VectorKeyframeTrack(node.name+'.position',times,values)
+}
+
 // Construct true node hierarchies, skin attributes, inverse binds and animation tracks.
 export function animateModel(model,motion){
  if(!motion)return {animations:[],dispose(){}}
@@ -157,7 +175,7 @@ export function animateModel(model,motion){
    if(parent)node.position.sub(new Vector3(...parent.joint.point))
    const parentNode=parent?.node||root
    parentNode.add(node)
-   branches.set(joint.id,{node,joint})
+   branches.set(joint.id,{node,joint,axis:new Vector3(...joint.axis),restPosition:node.position.clone()})
   }
   rigs.set(rig.id,{branches,bones:[...branches.values()].map(branch=>branch.node)})
  }
@@ -182,15 +200,20 @@ export function animateModel(model,motion){
  model.root.updateMatrixWorld(true)
  const clips=motion.clips.map(clip=>{
   const branches=rigs.get(clip.rig).branches
-  const tracks=clip.tracks.map(track=>quaternionTrack(clip,branches.get(track.joint),track))
+  const tracks=clip.tracks.map(track=>{
+   const branch=branches.get(track.joint)
+   return branch.joint.kind==='slide'?translationTrack(clip,branch,track):quaternionTrack(clip,branch,track)
+  })
   return new AnimationClip(clip.id,clip.duration,tracks)
  })
  function pose(clipName,time){
   const clip=motion.clips.find(c=>c.id===clipName)
   ensureRig(clip,'Unknown clip '+clipName)
   ensureRig(Number.isFinite(time)&&time>=0&&time<=clip.duration,'Pose time lies outside the clip',{duration:clip.duration,time})
-  for(const [id,{branches}] of rigs)for(const [name,{node,joint}] of branches){
-   node.quaternion.setFromAxisAngle(new Vector3(...joint.axis),(id===clip.rig?angleAt(clip,name,time):0)*radians)
+  for(const [id,{branches}] of rigs)for(const [name,{node,joint,axis,restPosition}] of branches){
+   const property=jointProperty(joint),value=id===clip.rig?jointValueAt(clip,name,property,time):0
+   if(property==='distance')node.position.copy(restPosition).addScaledVector(axis,value)
+   else node.quaternion.setFromAxisAngle(axis,value*radians)
   }
   model.root.updateMatrixWorld(true)
  }

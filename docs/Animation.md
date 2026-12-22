@@ -1,10 +1,13 @@
-# Rigging, skinning and animation
+# Rigging, sliding joints and animation
 
-Open **Playback.html** to play or scrub both exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
+Open **Playback.html** to play or scrub three exported GLBs in a WebGL 2 browser. The page embeds the files and works offline. The editable examples are [drawer.n3](drawer.n3), [hinge.n3](hinge.n3) and [limb.n3](limb.n3).
 
 ## Build and verify
 
 ```powershell
+node n3.cjs check drawer.n3 --verbose
+node n3.cjs build drawer.n3 --clip=pull --time=1.5
+node n3.cjs build drawer.n3 travel=168mm --clip=pull --time=1.5 --out=wide
 node n3.cjs check hinge.n3 --verbose
 node n3.cjs build hinge.n3 --clip=openClose --time=1.3
 node n3.cjs check limb.n3 --verbose
@@ -17,7 +20,7 @@ The pose options select a frame for the PNG. Each GLB keeps its rest pose, joint
 
 ## Set up a joint hierarchy
 
-Declare geometry first. Put each pivot at a point in world space in the rest pose. Joint axes are rest-space directions that inherit parent rotation. Use the right-hand rule when deciding the sign of a rotation. Each joint rotates about one axis and its limits must surround the zero-degree rest angle. Declare parents before their children.
+Declare geometry first. Put each pivot at a point in world space in the rest pose. Joint axes are rest-space directions that inherit parent rotation. Use the right-hand rule when deciding the sign of a rotation. A `joint` rotates about one axis. A `slide` travels along one axis. Each joint's limits include zero, its rest value. Declare parents before their children.
 
 ```text
 rig mechanism {
@@ -35,6 +38,31 @@ check angle openClose hinge at .5 equals 47.5 within .001
 ```
 
 Attach each part that should follow the joint. The part's authored placement is preserved at rest. A part can have one rigid attachment or one skin binding. A bound part must remain in the exported model, so bind the final Boolean or sculpt result.
+
+## Slide a part
+
+Declare a slide axis, signed travel limits and distance keys. Use metres or a length suffix such as `mm`. Distances are offsets from the authored pivot. A positive value goes along the axis. Child joints and attached parts follow the slide. When a slide has a rotating parent, the slide axis follows the parent's rotation.
+
+~~~text
+param travel = 145mm
+rig mechanism {
+ slide carriage at (0,31mm,58mm) axis (0,0,1) limits (0,travel)
+ joint latch parent carriage at (0,46mm,136mm) axis (-1,0,0) limits (0,40)
+}
+attach tray to mechanism.carriage
+attach pullTab to mechanism.latch
+clip pull on mechanism duration 2 {
+ key carriage at 0 distance 0
+ key carriage at 1 distance travel
+ key carriage at 2 distance 0
+ key latch at 0 angle 0
+ key latch at .25 angle 35
+ key latch at 2 angle 0
+}
+check distance pull carriage at .5 equals travel/2 within .01mm
+~~~
+
+A clip can mix distances for slides and angles for rotating joints. A distance check measures the authored joint offset at the requested time. Rail engagement, physical clearance and collision need their own checks.
 
 ## Bind a deforming part
 
@@ -56,7 +84,7 @@ A weight row can name up to four distinct joints. Weights range from zero to one
 
 ## Animate and inspect
 
-A clip belongs to one rig and may key several of its joints. Each keyed joint starts at time zero, increases in time and holds its last angle through the clip end. Unkeyed joints stay at rest. Angles interpolate linearly and export as glTF quaternion tracks. Use extra keys to shape timing or hold a pose. Current clips support forward-kinematic rotation and linear blend skinning.
+A clip belongs to one rig and may key several of its joints. Each keyed joint starts at time zero, increases in time and holds its last angle through the clip end. Unkeyed joints stay at rest. Angles and distances interpolate linearly. GLB export uses quaternion rotation channels and vector translation channels. Use extra keys to shape timing or hold a pose. Current clips support forward-kinematic rotation, sliding motion and linear blend skinning.
 
 Call `n3_spec` for the reference and `n3_check` with `verbose: true` for check results. Call `n3_render` with a clip ID and time in seconds to review the rest pose, articulation midpoints and extremes. Use the exported GLB for playback tests. The source angle check samples the authored keys and the source weight check measures normalization. Review rendered poses for collisions and deformation quality.
 

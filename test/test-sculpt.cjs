@@ -143,7 +143,7 @@ async function test(){
   input:[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(2,'tools/call',{name:'n3_topology',arguments:{source,id:'bust',face:720}})].join('\n')+'\n'})
  assert.equal(processResult.status,0,processResult.stderr)
  const [init,reply]=processResult.stdout.trim().split('\n').map(line=>JSON.parse(line))
- assert.equal(init.result.serverInfo.version,'0.7.0')
+ assert.equal(init.result.serverInfo.version,'0.8.0')
  assert.equal(JSON.parse(reply.result.content[0].text).vertices.length,4)
  console.log(JSON.stringify({passed:true,referenceFaces:8272,resultFaces:2068,resultTriangles:low.summary.triangles,
   budget:2150,referenceClosedEdges:before.closedEdges,resultClosedEdges:after.closedEdges,
