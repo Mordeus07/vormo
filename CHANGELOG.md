@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
 ### Panels and textures
 - Computed points in every list: `[(r*cos(i*5),r*sin(i*5)) for i in 72]`.

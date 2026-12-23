@@ -107,7 +107,7 @@ For an MCP client, start the server with the command `npx` and the arguments `-y
 
 ## Status
 
-Vormo is at version 0.15 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
+Vormo is at version 0.16 and the language can still change. [CHANGELOG.md](CHANGELOG.md) lists what changed and [docs/Roadmap.md](docs/Roadmap.md) what comes next. It has not yet been compared with other ways for agents to make 3D models, so this page makes no claim about that.
 
 Work on the compiler starts with [CONTRIBUTING.md](CONTRIBUTING.md).
 
