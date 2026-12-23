@@ -14,7 +14,7 @@ const build=(source,label)=>{
 async function main(){
  await initializeBooleans()
  let blocks=0
- const pages=['README.md',...fs.readdirSync(path.join(root,'docs')).filter(name=>name.endsWith('.md')).map(name=>'docs/'+name)]
+ const pages=['README.md','skill/SKILL.md',...fs.readdirSync(path.join(root,'docs')).filter(name=>name.endsWith('.md')).map(name=>'docs/'+name)]
  for(const page of pages){
   const text=fs.readFileSync(path.join(root,page),'utf8'),name=path.basename(page)
   let before=''
@@ -25,7 +25,8 @@ async function main(){
    try{result=compile(source,{},options)}catch{result=build(before+source,page+' block '+(index+1))}
    assert.ok(result.summary.parts>0);before+=source;blocks++
   }
-  for(const [,target] of text.matchAll(/\]\(([^)#:]+)(?:#[^)]*)?\)/g))assert.ok(fs.existsSync(path.join(root,path.dirname(page),target)),page+' links to missing '+target)
+  // The links of the skill point into its built folder.
+  if(!page.startsWith('skill/'))for(const [,target] of text.matchAll(/\]\(([^)#:]+)(?:#[^)]*)?\)/g))assert.ok(fs.existsSync(path.join(root,path.dirname(page),target)),page+' links to missing '+target)
  }
  assert.ok(blocks>=7)
  const uses={fasteners:['hex_bolt(8mm,30mm)','hex_nut(8mm)','washer(8mm)','cap_screw(6mm,20mm)'],wheels:['wheel(30cm,8cm,7)','gear(4cm,1cm,24,5mm)'],

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1
+
+- The agent skill covers everything new in 0.16 and explains how to reach a realistic picture: edges, detail, materials, setting, light, camera and `--photo`. The compiler is unchanged.
+
 ## 0.16.0
 
 ### Panels and textures
