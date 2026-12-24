@@ -8,7 +8,7 @@ const round=x=>Math.round(x*1e7)/1e7
 // Review a finished model for mistakes that nobody wrote a check for. Warnings never stop a build.
 // Every rule here stays silent on parts that are embedded in each other on purpose.
 export function audit(c,summary){
- const {contacts,warnings,allowed}=c,parts=c.scene.nodes.filter(node=>!node.hidden).map(node=>c.parts.get(node.id)).filter(part=>!['decal','figure','fur','cloth','liquid','smoke'].includes(part.kind)&&!c.prototypes.has(part.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
+ const {contacts,warnings,allowed}=c,parts=c.scene.nodes.filter(node=>!node.hidden).map(node=>c.parts.get(node.id)).filter(part=>(!['decal','overlay','strip','rim','laces','plant','figure','fur','cloth','liquid','smoke'].includes(part.kind)||part.levelM!==undefined)&&!c.prototypes.has(part.id)),index=new Map(parts.map((part,i)=>[part.id,i]))
  const warn=(code,message,hint,details)=>warnings.push({code,...lineOf(details.parts),message,hint,...details})
  const lineOf=ids=>({line:c.parts.get(ids[0]).line})
  const moving=new Set([...c.attachments.keys(),...c.skinBinds.keys()]),markers=new Set([...c.rigs.values()].flatMap(rig=>(rig.ik||[]).map(chain=>chain.marker).filter(Boolean)))
@@ -89,7 +89,7 @@ export function audit(c,summary){
  }
 
  // --- Parts that were left white
- const plain=c.materials.size?c.scene.nodes.filter(node=>node.color===undefined).map(node=>node.id):[]
+ const plain=c.materials.size>c.libraryMaterials.size?c.scene.nodes.filter(node=>node.color===undefined).map(node=>node.id):[]
  if(plain.length)warn('NO_MATERIAL',(plain.length>1?plain.length+' parts have':plain[0]+' has')+' no material and will look white','Put a material name after the dimensions, or mat NAME after a use or group.',{parts:plain.slice(0,limits.listed),...(plain.length>limits.listed?{partCount:plain.length}:{})})
 
  // --- Bare numbers meant as millimetres

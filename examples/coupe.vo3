@@ -1,0 +1,54 @@
+// A sports car from the outlines of its side and its plan. Windows, lamps and seams lie on the body.
+// Render with --photo
+model "Coupe"
+include "std/wheels"
+setting garage
+mat paint lacquer #a01818 rough .12 coat 1
+mat glass lacquer #0a0c0f rough .05 coat 1
+mat black rubber #101113 rough .55
+mat chrome chrome rough .08
+mat lamp #f4f8ff glow 2.5
+mat lens lacquer #20242a rough .05 coat 1
+mat tail #e01a12 glow 1.6
+
+let front = 1.36m
+let rear = -1.28m
+hull shell mat paint ends (22cm,14cm) steps 110 {
+ top [(-2.2m,80cm),(-1.7m,90cm),(-1.2m,102cm),(-.5m,119cm),(.05m,121cm),(.55m,107cm),(1.05m,85cm),(1.6m,74cm),(2.15m,60cm)]
+ bottom [(-2.2m,34cm),(-1.8m,20cm),(-1m,15cm),(1.4m,15cm),(2.15m,22cm)]
+ width [(-2.2m,150cm),(-1.6m,190cm),(-1.2m,195cm),(-.4m,184cm),(.6m,184cm),(1.3m,192cm),(1.8m,180cm),(2.15m,136cm)]
+ belly [(-2.2m,.6),(-1.2m,.45),(0,.36),(1.2m,.58),(2.15m,.5)]
+ lean [(-2.2m,.12),(-1.2m,.34),(-.4m,.46),(.3m,.46),(1m,.2),(2.15m,.08)]
+ square [(-2.2m,.6),(-1m,.5),(.2m,.45),(1.2m,.6),(2.15m,.6)]
+ arch (front,33cm) radius 37cm flare 2cm
+ arch (rear,34cm) radius 38cm flare 3cm
+}
+box floorpan (1.5m,14cm,3.6m) black round 4cm at (0,24cm,0)
+
+// Glass
+overlay side_glass on shell facing sides [(-1.12m,90cm),(-.9m,99cm),(-.45m,111cm),(.12m,112cm),(.5m,102cm),(.8m,89cm)] round 5cm raise 3mm glass
+strip pillar on shell facing sides [(-.52m,88cm),(-.44m,112cm)] width 3.5cm raise 5mm paint
+overlay windshield on shell facing top [(-52cm,24cm),(52cm,24cm),(66cm,92cm),(0,1.02m),(-66cm,92cm)] round 8cm raise 3mm glass
+overlay rear_glass on shell facing top [(-50cm,-66cm),(50cm,-66cm),(56cm,-1.3m),(-56cm,-1.3m)] round 8cm raise 3mm glass
+
+// Lamps, grille and seams
+overlay head_lens on shell facing sides [(1.72m,60cm),(1.78m,67cm),(2.05m,58cm),(2.1m,51cm),(1.98m,50cm)] round 2cm raise 4mm lens
+overlay head_light on shell facing sides [(1.84m,60cm),(1.86m,63cm),(2.03m,56.5cm),(2.04m,54cm)] round 1cm raise 7mm lamp
+overlay grille on shell facing front [(-46cm,27cm),(46cm,27cm),(40cm,41cm),(-40cm,41cm)] round 3cm raise 4mm black
+overlay intake on shell facing sides [(-.74m,44cm),(-.6m,64cm),(-.86m,58cm)] round 3cm raise 4mm black
+overlay tail_strip on shell facing back [(-62cm,64cm),(62cm,64cm),(60cm,69cm),(-60cm,69cm)] round 2cm raise 5mm tail
+overlay diffuser on shell facing back [(-52cm,24cm),(52cm,24cm),(46cm,40cm),(-46cm,40cm)] round 3cm raise 5mm black
+strip door on shell facing sides [(.6m,87cm),(.66m,62cm),(.58m,27cm),(-.42m,27cm),(-.6m,58cm),(-.54m,88cm)] width 6mm raise .6mm smooth black
+strip hood on shell facing top [(-64cm,1m),(-60cm,1.5m),(-46cm,1.98m),(46cm,1.98m),(60cm,1.5m),(64cm,1m)] width 6mm raise .6mm smooth black
+strip handle on shell facing sides [(-.4m,72cm),(-.24m,72.5cm)] width 2.2cm raise 1.4cm chrome
+repeat i in 2 {
+ let s = 1-2*i
+ ellipsoid mirror (16cm,11cm,20cm) paint at (s*92cm,93cm,.56m)
+ box stalk (30cm,2.5cm,6cm) black round 8mm at (s*78cm,89cm,.58m)
+ cylinder pipe (4cm,40cm) chrome turn (90,0,0) at (s*34cm,30cm,-2m)
+}
+
+use fl = car_wheel(33cm,23cm,5) at (85cm,33cm,front)
+use fr = car_wheel(33cm,23cm,5) turn (0,180,0) at (-85cm,33cm,front)
+use rl = car_wheel(34cm,28cm,5) at (85cm,34cm,rear)
+use rr = car_wheel(34cm,28cm,5) turn (0,180,0) at (-85cm,34cm,rear)

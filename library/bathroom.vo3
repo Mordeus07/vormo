@@ -1,0 +1,129 @@
+// Things for the bathroom in true sizes. They stand on the floor at the origin and look toward +Z. The wall is behind them.
+// Replace a material such as std_porcelain by declaring it again in your own file.
+mat std_porcelain ceramic #f6f6f3
+mat std_tap chrome #dcdfe2 rough .08
+mat std_mirror chrome #eef1f2 rough .02
+mat std_cabinet wood #8d6a48 #57391f tile 40cm
+mat std_towel carpet #e9e4da tile 4cm
+mat std_shower_glass glass
+mat std_tray concrete #d9d8d4
+mat std_drain #2a2c2e rough .4
+mat std_liquid lacquer #7fb8c9 rough .3
+
+// Toilet with a cistern, 40 cm wide.
+def toilet() {
+ hull foot mat std_porcelain ends (6cm,4cm) {
+  top [(-20cm,30cm),(24cm,30cm)]
+  bottom [(-20cm,0),(18cm,0),(24cm,4cm)]
+  width [(-20cm,22cm),(0,22cm),(14cm,18cm),(24cm,10cm)]
+  square .5
+ }
+ hull outer mat std_porcelain ends (6cm,3cm) {
+  top [(-22cm,40cm),(34cm,40cm)]
+  bottom [(-22cm,26cm),(-4cm,18cm),(16cm,21cm),(34cm,34cm)]
+  width [(-22cm,30cm),(-4cm,36cm),(16cm,37cm),(28cm,28cm),(34cm,12cm)]
+  square .3
+ }
+ ellipsoid hollow_space (28cm,34cm,38cm) at (0,42cm,10cm)
+ subtract bowl outer [hollow_space]
+ cylinder water (7cm,6mm) std_liquid at (0,27cm,6cm)
+ extrude seat_plate (2cm) [(19cm*cos(i*10)*(1-.12*max(0,sin(i*10))),23cm*sin(i*10)) for i in 36] std_porcelain smooth round 7mm turn (90,0,0) at (0,41.4cm,11cm)
+ extrude seat_hole (6cm) [(12cm*cos(i*10),16cm*sin(i*10)) for i in 36] smooth turn (90,0,0) at (0,41.4cm,11cm)
+ subtract seat seat_plate [seat_hole]
+ extrude lid (1.8cm) [(19cm*cos(i*10)*(1-.12*max(0,sin(i*10))),23cm*sin(i*10)) for i in 36] std_porcelain smooth round 7mm turn (-6,0,0) at (0,66cm,-12.6cm)
+ box tank (38cm,36cm,16cm) std_porcelain round 3cm at (0,58cm,-24cm)
+ box tank_lid (40cm,3.4cm,18cm) std_porcelain round 1.2cm at (0,77cm,-24cm)
+ cylinder button (2.4cm,1cm) std_tap round 3mm at (0,79cm,-24cm)
+ box shelf (30cm,8cm,16cm) std_porcelain round 2cm at (0,37cm,-22cm)
+ allow overlap [*]
+ allow floating [*]
+}
+// Mixer tap for a basin, 17 cm tall.
+def tap() {
+ cylinder rosette (2.8cm,6mm) std_tap round 2mm at (0,3mm,0)
+ cylinder body (2.2cm,11cm) std_tap round 3mm at (0,6cm,0)
+ tube spout (1.15cm) [(0,9cm,0),(0,11.4cm,4cm),(0,11.2cm,9cm),(0,9.4cm,11.6cm)] std_tap cap
+ cylinder neck (1.7cm,2cm) std_tap round 3mm at (0,12.4cm,0)
+ box lever (1.5cm,8mm,9cm) std_tap round 3mm turn (-14,0,0) at (0,14.6cm,2.6cm)
+ allow overlap [*]
+}
+// Washbasin on a wooden cabinet with a tap.
+def washbasin(width) {
+ box cabinet (width*.96,54cm,45cm) std_cabinet round 4mm at (0,51cm,-1cm)
+ repeat i in 2 {
+  box door (width*.47,50cm,1.8cm) std_cabinet round 3mm at ((i-.5)*width*.485,51cm,22.4cm)
+  cylinder grip (6mm,12cm) std_tap at ((i*2-1)*3cm,64cm,25cm)
+  repeat j in 2 {
+   cylinder post (4mm,2.6cm) std_tap turn (90,0,0) at ((i*2-1)*3cm,59.6cm+j*9cm,24cm)
+  }
+ }
+ box plinth (width*.9,24cm,38cm) std_cabinet at (0,12cm,-3cm)
+ box slab (width,9cm,48cm) std_porcelain round 2cm at (0,82cm,0)
+ ellipsoid basin (width*.74,20cm,34cm) at (0,87cm,3cm)
+ subtract bowl slab [basin]
+ cylinder drain (2.2cm,6mm) std_tap round 2mm at (0,77.4cm,3cm)
+ use mixer = tap() at (0,86.4cm,-17cm)
+ allow overlap [*]
+}
+// Bathtub on lion feet, 1.7 m long.
+def bathtub() {
+ hull outer mat std_porcelain ends (30cm,30cm) {
+  top [(-85cm,64cm),(-40cm,58cm),(40cm,58cm),(85cm,64cm)]
+  bottom [(-85cm,40cm),(-60cm,17cm),(60cm,17cm),(85cm,40cm)]
+  width [(-85cm,60cm),(0,74cm),(85cm,60cm)]
+  belly [(-85cm,1),(85cm,1)]
+  square .4
+ }
+ hull inner ends (28cm,28cm) {
+  top [(-80cm,1.2m),(80cm,1.2m)]
+  bottom [(-80cm,46cm),(-54cm,22cm),(54cm,22cm),(80cm,46cm)]
+  width [(-80cm,51cm),(0,65cm),(80cm,51cm)]
+  belly [(-80cm,.4),(80cm,.4)]
+  square .4
+ }
+ subtract shell outer [inner]
+ rim edge on shell near (35cm,58cm,0) width 2.6cm std_porcelain
+ repeat i in 4 {
+  let x = (i%2*2-1)*17cm
+  let z = (floor(i/2)*2-1)*48cm
+  lathe foot [(0,0),(3.4cm,0),(3.8cm,2cm),(2cm,5cm),(2.4cm,11cm),(5cm,18cm),(6cm,24cm),(0,24cm)] std_tap smooth at (x,12.2cm,z)
+ }
+ allow overlap [*]
+}
+// Shower with a tray, a glass wall and a rain head.
+def shower() {
+ box tray (90cm,5cm,90cm) std_tray round 1cm at (0,2.5cm,0)
+ cylinder drain (5cm,4mm) std_tap at (0,5cm,0)
+ box pane (1cm,1.95m,88cm) std_shower_glass at (44cm,1.025m,0)
+ box rail (2cm,2.4cm,90cm) std_tap round 3mm at (44cm,2.0m,0)
+ cylinder pipe (1.1cm,1.25m) std_tap at (0,1.6m,-41cm)
+ tube arm (1.1cm) [(0,2.2m,-41cm),(0,2.27m,-38cm),(0,2.28m,-20cm),(0,2.27m,-6cm),(0,2.23m,-4cm)] std_tap cap
+ cylinder head (12cm,1cm) std_tap round 3mm at (0,2.215m,-4cm)
+ cylinder mixer (2.2cm,26cm) std_tap round 4mm turn (0,0,90) at (0,1.05m,-41cm)
+ repeat i in 2 {
+  cylinder knob (2.6cm,4.4cm) std_tap round 5mm turn (0,0,90) at ((i*2-1)*14cm,1.05m,-41cm)
+  cylinder mount (1cm,5cm) std_tap turn (90,0,0) at (0,1.3m+i*70cm,-43cm)
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Round mirror for the wall. Its centre is at the origin.
+def mirror(wide) {
+ cylinder glass (wide/2,5mm) std_mirror turn (90,0,0) at (0,0,1.2cm)
+ ring frame (wide/2,7mm) std_drain at (0,0,1.1cm)
+ cylinder back (wide*.46,1cm) std_drain turn (90,0,0) at (0,0,5mm)
+ allow overlap [*]
+}
+// Towel on a rail. The wall is behind it and the rail at the origin.
+def towel_rail() {
+ cylinder rail (8mm,60cm) std_tap turn (0,0,90) at (0,0,8cm)
+ repeat i in 2 {
+  cylinder arm (8mm,8cm) std_tap turn (90,0,0) at ((i*2-1)*28cm,0,4cm)
+  cylinder rosette (2.4cm,8mm) std_tap round 2mm turn (90,0,0) at ((i*2-1)*28cm,0,4mm)
+ }
+ box front_side (40cm,46cm,1.2cm) std_towel round 5mm at (0,-22.6cm,9.6cm)
+ box back_side (40cm,34cm,1.2cm) std_towel round 5mm at (0,-16.6cm,6.4cm)
+ cylinder fold (2.2cm,40cm) std_towel round 5mm turn (0,0,90) at (0,-1mm,8cm)
+ allow overlap [*]
+ allow floating [*]
+}

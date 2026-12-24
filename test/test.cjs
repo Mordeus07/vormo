@@ -85,7 +85,7 @@ async function suite(){
  reject('sphere s (1/0)','MATH')
  reject('sphere s (1) at (1,2,3) floor','PLACEMENT')
  reject('box s (1,1,1) round 2','ROUND')
- reject('repeat i in 10000 {\n box a (1,1,1)\n}','REPEAT')
+ reject('repeat i in 10001 {\n box a (1,1,1)\n}','REPEAT')
  reject('repeat i in 2 {\n sphere a (1)','BLOCK')
  reject('box a (1,2,3)\nbox b (1,1,1)\ncheck clear a b','CONSTRAINT')
  reject('box a (1,2,3)\nbox b (1,1,1) on a\ncheck inside b a','CONSTRAINT')

@@ -1,0 +1,261 @@
+// Talab: "realistik eski yozuv mashinkasi"
+// - yozuv mashinkasi: korpus, karetka (valik, tutqichlar, qaytarish richagi), 4 qator tugma, probel, harf richaglari (typebar) yelpig'ichi, lenta g'altaklari, qog'oz tayanchi
+// - eski: 1920-30-yillar uslubi, qora lak, nikel/xrom, shisha tugmalar; eskirgan, chang, tirnalgan (worn/dirt .5)
+// - realistik: haqiqiy o'lchamlar (~45 x 27 x 40 cm), har bir material alohida, mayda detallar: yozuvlar, shkala, oyoqchalar, choklar
+// - sahna: stol ustida, --photo bilan suratga olinadi
+model "Eski yozuv mashinkasi"
+setting table
+camera (-28,22) lens 70
+detail standard
+
+mat lacquer lacquer #0b0b0c rough .22 worn .5 #5a4a3a dirt .45 scratches .5
+mat chrome chrome rough .14 worn .35 dirt .5 scratches .4
+mat nickel brushed #b5b7b8 rough .32 worn .3 dirt .5
+mat rubber rubber #161514 rough .75 dirt .3
+mat keytop lacquer #050505 rough .08 clear 1 worn .2 dirt .3
+mat legend matte #efe4c8 rough .6 dirt .3
+mat gold brass #c8a04c rough .35 worn .4 dirt .3
+mat ribbon woven #5e1512 rough .8 tile 3mm
+mat paper matte #f0e8d4 rough .95 dirt .15
+mat ink matte #22222a rough .9
+mat lever brushed #8f9294 rough .4 dirt .6
+mat felt rubber #241812 rough .9
+
+// ---------- asos va korpus ----------
+box base (31cm,1.4cm,37cm) lacquer round 4mm at (0,1.5cm,3.5cm)
+repeat i in 4 {
+ let fx = (i % 2 == 0 ? -1 : 1) * 13cm
+ let fz = (i < 2 ? -12cm : 19cm)
+ cylinder foot (1.4cm,8mm) felt round 2mm at (fx,4mm,fz)
+}
+hull frame mat lacquer ends (1.2cm,1.2cm) steps 72 {
+ top [(-15cm,15cm),(-13.5cm,17cm),(-6cm,17.2cm),(2cm,17cm),(5cm,15cm),(8cm,12cm),(10cm,10cm)]
+ bottom [(-15cm,2cm),(0,1.9cm),(10cm,2cm)]
+ width [(-15cm,31cm),(0,31cm),(10cm,30.5cm)]
+ square .92
+ belly .5
+}
+// harf richaglari ko'rinadigan teshik
+cylinder hole_cut (7cm,8cm) at (0,17cm,-1cm)
+subtract frame_open frame [hole_cut]
+
+// oltin chiziqlar va nom
+strip pin_side on frame_open facing sides [(-13cm,4cm),(8.5cm,4cm)] width 1.2mm raise .3mm gold
+strip pin_side2 on frame_open facing sides [(-13cm,14.5cm),(-6cm,14.8cm),(2cm,14.6cm),(5cm,12.6cm),(8.5cm,9.2cm)] width 1.2mm raise .3mm smooth gold
+overlay brand_l on frame_open facing left text "ORIENT" size 2.2cm at (-3cm,10cm) raise .3mm gold
+overlay brand_r on frame_open facing right text "ORIENT" size 2.2cm at (-3cm,10cm) raise .3mm gold
+overlay model_l on frame_open facing left text "No 5  STANDARD" size 5mm at (-3cm,7.4cm) raise .3mm gold
+overlay model_r on frame_open facing right text "No 5  STANDARD" size 5mm at (-3cm,7.4cm) raise .3mm gold
+overlay serial on frame_open facing top text "SN 418207" size 4mm at (0,-12.5cm) raise .2mm gold
+
+// ---------- harf richaglari yelpig'ichi ----------
+cylinder segment (5.3cm,1.2cm) nickel at (0,13.6cm,-1cm)
+repeat i in 33 {
+ let a = -80 + i * 5
+ group tb at (0,14.15cm,-1cm) turn (0,a,0) {
+  box bar (2.2mm,1.6mm,5.8cm) nickel turn (-10,0,0) at (0,.55cm,3.4cm)
+  box slug (3mm,3mm,5mm) chrome turn (-10,0,0) at (0,1.1cm,6.35cm)
+ }
+}
+box vibrator (2.2cm,1.6cm,3mm) chrome round .5mm at (0,20.8cm,-6.8cm)
+box vib_arm (6mm,6.6cm,4mm) nickel at (0,17.1cm,-6.68cm)
+
+// ---------- lenta g'altaklari ----------
+repeat i in 2 {
+ let sx = (i == 0 ? -1 : 1) * 11.6cm
+ lathe cup [(0,0),(3.4cm,0),(3.6cm,2mm),(3.6cm,1.4cm),(3.3cm,1.4cm),(3.3cm,3mm),(0,3mm)] chrome at (sx,17.85cm,-2.5cm)
+ cylinder roll (2.9cm,1.0cm) ribbon at (sx,17.95cm,-2.5cm)
+ cylinder hub (6mm,1.5cm) nickel at (sx,18.25cm,-2.5cm)
+}
+tube ribbon_l (1.2mm) [(-9cm,18.6cm,-3.5cm),(-4cm,19.8cm,-6cm),(-1cm,20.6cm,-7.1cm)] ribbon
+tube ribbon_r (1.2mm) [(9cm,18.6cm,-3.5cm),(4cm,19.8cm,-6cm),(1cm,20.6cm,-7.1cm)] ribbon
+
+// ---------- karetka ----------
+box rail (40cm,1.2cm,4cm) nickel round 1mm at (0,17.6cm,-11cm)
+box carr_base (44cm,1.6cm,7cm) lacquer round 2mm at (0,19cm,-10.5cm)
+box scale (34cm,1.1cm,1mm) nickel at (0,19cm,-6.95cm)
+text scale_nums "0   10   20   30   40   50   60   70   80" size 4mm depth .3mm ink front scale
+repeat i in 2 {
+ let ex = (i == 0 ? -1 : 1) * 21.2cm
+ box endplate (6mm,6.2cm,6.5cm) lacquer round 1.5mm at (ex,22.4cm,-10.3cm)
+}
+cylinder platen (2.2cm,40cm) rubber turn (0,0,90) at (0,22.6cm,-10cm)
+cylinder shaft (5mm,50cm) nickel turn (0,0,90) at (0,22.6cm,-10cm)
+repeat i in 2 {
+ let kx = (i == 0 ? -1 : 1) * 25.6cm
+ lathe knob [(0,0),(1.7cm,0),(2.1cm,3mm),(2.1cm,1.7cm),(1.7cm,2.2cm),(6mm,2.4cm),(0,2.4cm)] lacquer turn (0,0,(i == 0 ? 90 : -90)) at (kx,22.6cm,-10cm)
+ repeat j in 6 {
+  ring grip (2.12cm,.8mm) lacquer turn (0,90,0) at (kx + (j - 2.5) * 2.4mm,22.6cm,-10cm)
+ }
+}
+// qog'oz bosuvchi
+cylinder bail (2.5mm,37cm) chrome turn (0,0,90) at (0,24.2cm,-7.6cm)
+repeat i in 2 {
+ let bx = (i == 0 ? -1 : 1) * 7cm
+ cylinder bail_roll (5mm,1.4cm) rubber turn (0,0,90) at (bx,24.2cm,-7.6cm)
+ let ax = (i == 0 ? -1 : 1) * 18.3cm
+ box bail_arm (3mm,5cm,4mm) chrome at (ax,22.3cm,-7.6cm)
+}
+// qog'oz tayanchi
+extrude paper_table (38cm) [(12.0cm,19.7cm),(14cm,24cm),(16cm,28cm),(17.2cm,31.5cm),(17.0cm,31.6cm),(15.8cm,28.1cm),(13.8cm,24.1cm),(11.8cm,19.8cm)] smooth lacquer turn (0,90,0)
+// qaytarish richagi
+tube return_lever (3.5mm) [(-21.8cm,24cm,-7.6cm),(-23cm,25.2cm,-4cm),(-24.5cm,26.6cm,0),(-25.3cm,27cm,2.6cm)] chrome cap
+ellipsoid lever_pad (1cm,4mm,1.8cm) chrome at (-25.4cm,27.1cm,3.4cm)
+
+// ---------- qog'oz ----------
+box sheet (21.6cm,25cm,.3mm) paper turn (-26,0,0) at (0,34.3cm,-17.3cm)
+
+// ---------- tugmalar ----------
+def key(h) {
+ cylinder stem (1.6mm,h) lacquer at (0,h / 2,0)
+ cylinder cap (8mm,3.4mm) keytop at (0,h + 1.6mm,0)
+ ring rim (8.3mm,1.3mm) chrome turn (90,0,0) at (0,h + 1.4mm,0)
+}
+use k0_0 = key(11.50cm - 2.4cm) at (-9.975cm,2.4cm,10.50cm)
+text k0_0_l "2" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_0_cap
+box k0_0_lever (2.5mm,3mm,0.90cm) lever at (-9.975cm,2.35cm,10.05cm)
+use k0_1 = key(11.50cm - 2.4cm) at (-7.925cm,2.4cm,10.50cm)
+text k0_1_l "3" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_1_cap
+box k0_1_lever (2.5mm,3mm,0.90cm) lever at (-7.925cm,2.35cm,10.05cm)
+use k0_2 = key(11.50cm - 2.4cm) at (-5.875cm,2.4cm,10.50cm)
+text k0_2_l "4" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_2_cap
+box k0_2_lever (2.5mm,3mm,0.90cm) lever at (-5.875cm,2.35cm,10.05cm)
+use k0_3 = key(11.50cm - 2.4cm) at (-3.825cm,2.4cm,10.50cm)
+text k0_3_l "5" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_3_cap
+box k0_3_lever (2.5mm,3mm,0.90cm) lever at (-3.825cm,2.35cm,10.05cm)
+use k0_4 = key(11.50cm - 2.4cm) at (-1.775cm,2.4cm,10.50cm)
+text k0_4_l "6" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_4_cap
+box k0_4_lever (2.5mm,3mm,0.90cm) lever at (-1.775cm,2.35cm,10.05cm)
+use k0_5 = key(11.50cm - 2.4cm) at (0.275cm,2.4cm,10.50cm)
+text k0_5_l "7" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_5_cap
+box k0_5_lever (2.5mm,3mm,0.90cm) lever at (0.275cm,2.35cm,10.05cm)
+use k0_6 = key(11.50cm - 2.4cm) at (2.325cm,2.4cm,10.50cm)
+text k0_6_l "8" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_6_cap
+box k0_6_lever (2.5mm,3mm,0.90cm) lever at (2.325cm,2.35cm,10.05cm)
+use k0_7 = key(11.50cm - 2.4cm) at (4.375cm,2.4cm,10.50cm)
+text k0_7_l "9" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_7_cap
+box k0_7_lever (2.5mm,3mm,0.90cm) lever at (4.375cm,2.35cm,10.05cm)
+use k0_8 = key(11.50cm - 2.4cm) at (6.425cm,2.4cm,10.50cm)
+text k0_8_l "0" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_8_cap
+box k0_8_lever (2.5mm,3mm,0.90cm) lever at (6.425cm,2.35cm,10.05cm)
+use k0_9 = key(11.50cm - 2.4cm) at (8.475cm,2.4cm,10.50cm)
+text k0_9_l "-" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k0_9_cap
+box k0_9_lever (2.5mm,3mm,0.90cm) lever at (8.475cm,2.35cm,10.05cm)
+use k1_0 = key(9.50cm - 2.4cm) at (-9.475cm,2.4cm,13.00cm)
+text k1_0_l "Q" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_0_cap
+box k1_0_lever (2.5mm,3mm,3.40cm) lever at (-9.475cm,2.35cm,11.30cm)
+use k1_1 = key(9.50cm - 2.4cm) at (-7.425cm,2.4cm,13.00cm)
+text k1_1_l "W" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_1_cap
+box k1_1_lever (2.5mm,3mm,3.40cm) lever at (-7.425cm,2.35cm,11.30cm)
+use k1_2 = key(9.50cm - 2.4cm) at (-5.375cm,2.4cm,13.00cm)
+text k1_2_l "E" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_2_cap
+box k1_2_lever (2.5mm,3mm,3.40cm) lever at (-5.375cm,2.35cm,11.30cm)
+use k1_3 = key(9.50cm - 2.4cm) at (-3.325cm,2.4cm,13.00cm)
+text k1_3_l "R" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_3_cap
+box k1_3_lever (2.5mm,3mm,3.40cm) lever at (-3.325cm,2.35cm,11.30cm)
+use k1_4 = key(9.50cm - 2.4cm) at (-1.275cm,2.4cm,13.00cm)
+text k1_4_l "T" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_4_cap
+box k1_4_lever (2.5mm,3mm,3.40cm) lever at (-1.275cm,2.35cm,11.30cm)
+use k1_5 = key(9.50cm - 2.4cm) at (0.775cm,2.4cm,13.00cm)
+text k1_5_l "Y" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_5_cap
+box k1_5_lever (2.5mm,3mm,3.40cm) lever at (0.775cm,2.35cm,11.30cm)
+use k1_6 = key(9.50cm - 2.4cm) at (2.825cm,2.4cm,13.00cm)
+text k1_6_l "U" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_6_cap
+box k1_6_lever (2.5mm,3mm,3.40cm) lever at (2.825cm,2.35cm,11.30cm)
+use k1_7 = key(9.50cm - 2.4cm) at (4.875cm,2.4cm,13.00cm)
+text k1_7_l "I" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_7_cap
+box k1_7_lever (2.5mm,3mm,3.40cm) lever at (4.875cm,2.35cm,11.30cm)
+use k1_8 = key(9.50cm - 2.4cm) at (6.925cm,2.4cm,13.00cm)
+text k1_8_l "O" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_8_cap
+box k1_8_lever (2.5mm,3mm,3.40cm) lever at (6.925cm,2.35cm,11.30cm)
+use k1_9 = key(9.50cm - 2.4cm) at (8.975cm,2.4cm,13.00cm)
+text k1_9_l "P" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k1_9_cap
+box k1_9_lever (2.5mm,3mm,3.40cm) lever at (8.975cm,2.35cm,11.30cm)
+use k2_0 = key(7.50cm - 2.4cm) at (-8.975cm,2.4cm,15.50cm)
+text k2_0_l "A" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_0_cap
+box k2_0_lever (2.5mm,3mm,5.90cm) lever at (-8.975cm,2.35cm,12.55cm)
+use k2_1 = key(7.50cm - 2.4cm) at (-6.925cm,2.4cm,15.50cm)
+text k2_1_l "S" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_1_cap
+box k2_1_lever (2.5mm,3mm,5.90cm) lever at (-6.925cm,2.35cm,12.55cm)
+use k2_2 = key(7.50cm - 2.4cm) at (-4.875cm,2.4cm,15.50cm)
+text k2_2_l "D" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_2_cap
+box k2_2_lever (2.5mm,3mm,5.90cm) lever at (-4.875cm,2.35cm,12.55cm)
+use k2_3 = key(7.50cm - 2.4cm) at (-2.825cm,2.4cm,15.50cm)
+text k2_3_l "F" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_3_cap
+box k2_3_lever (2.5mm,3mm,5.90cm) lever at (-2.825cm,2.35cm,12.55cm)
+use k2_4 = key(7.50cm - 2.4cm) at (-0.775cm,2.4cm,15.50cm)
+text k2_4_l "G" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_4_cap
+box k2_4_lever (2.5mm,3mm,5.90cm) lever at (-0.775cm,2.35cm,12.55cm)
+use k2_5 = key(7.50cm - 2.4cm) at (1.275cm,2.4cm,15.50cm)
+text k2_5_l "H" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_5_cap
+box k2_5_lever (2.5mm,3mm,5.90cm) lever at (1.275cm,2.35cm,12.55cm)
+use k2_6 = key(7.50cm - 2.4cm) at (3.325cm,2.4cm,15.50cm)
+text k2_6_l "J" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_6_cap
+box k2_6_lever (2.5mm,3mm,5.90cm) lever at (3.325cm,2.35cm,12.55cm)
+use k2_7 = key(7.50cm - 2.4cm) at (5.375cm,2.4cm,15.50cm)
+text k2_7_l "K" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_7_cap
+box k2_7_lever (2.5mm,3mm,5.90cm) lever at (5.375cm,2.35cm,12.55cm)
+use k2_8 = key(7.50cm - 2.4cm) at (7.425cm,2.4cm,15.50cm)
+text k2_8_l "L" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_8_cap
+box k2_8_lever (2.5mm,3mm,5.90cm) lever at (7.425cm,2.35cm,12.55cm)
+use k2_9 = key(7.50cm - 2.4cm) at (9.475cm,2.4cm,15.50cm)
+text k2_9_l ":" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k2_9_cap
+box k2_9_lever (2.5mm,3mm,5.90cm) lever at (9.475cm,2.35cm,12.55cm)
+use k3_0 = key(5.50cm - 2.4cm) at (-8.475cm,2.4cm,18.00cm)
+text k3_0_l "Z" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_0_cap
+box k3_0_lever (2.5mm,3mm,8.40cm) lever at (-8.475cm,2.35cm,13.80cm)
+use k3_1 = key(5.50cm - 2.4cm) at (-6.425cm,2.4cm,18.00cm)
+text k3_1_l "X" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_1_cap
+box k3_1_lever (2.5mm,3mm,8.40cm) lever at (-6.425cm,2.35cm,13.80cm)
+use k3_2 = key(5.50cm - 2.4cm) at (-4.375cm,2.4cm,18.00cm)
+text k3_2_l "C" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_2_cap
+box k3_2_lever (2.5mm,3mm,8.40cm) lever at (-4.375cm,2.35cm,13.80cm)
+use k3_3 = key(5.50cm - 2.4cm) at (-2.325cm,2.4cm,18.00cm)
+text k3_3_l "V" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_3_cap
+box k3_3_lever (2.5mm,3mm,8.40cm) lever at (-2.325cm,2.35cm,13.80cm)
+use k3_4 = key(5.50cm - 2.4cm) at (-0.275cm,2.4cm,18.00cm)
+text k3_4_l "B" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_4_cap
+box k3_4_lever (2.5mm,3mm,8.40cm) lever at (-0.275cm,2.35cm,13.80cm)
+use k3_5 = key(5.50cm - 2.4cm) at (1.775cm,2.4cm,18.00cm)
+text k3_5_l "N" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_5_cap
+box k3_5_lever (2.5mm,3mm,8.40cm) lever at (1.775cm,2.35cm,13.80cm)
+use k3_6 = key(5.50cm - 2.4cm) at (3.825cm,2.4cm,18.00cm)
+text k3_6_l "M" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_6_cap
+box k3_6_lever (2.5mm,3mm,8.40cm) lever at (3.825cm,2.35cm,13.80cm)
+use k3_7 = key(5.50cm - 2.4cm) at (5.875cm,2.4cm,18.00cm)
+text k3_7_l "," size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_7_cap
+box k3_7_lever (2.5mm,3mm,8.40cm) lever at (5.875cm,2.35cm,13.80cm)
+use k3_8 = key(5.50cm - 2.4cm) at (7.925cm,2.4cm,18.00cm)
+text k3_8_l "." size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_8_cap
+box k3_8_lever (2.5mm,3mm,8.40cm) lever at (7.925cm,2.35cm,13.80cm)
+use k3_9 = key(5.50cm - 2.4cm) at (9.975cm,2.4cm,18.00cm)
+text k3_9_l "/" size 6mm depth .4mm weight .2 legend turn (-90,0,0) on k3_9_cap
+box k3_9_lever (2.5mm,3mm,8.40cm) lever at (9.975cm,2.35cm,13.80cm)
+text typed_0 "Toshkent, 1936-yil 12-mart" size 3.2mm depth .1mm ink turn (-26,0,0) at (-5.50cm,42.847cm,-21.447cm)
+text typed_2 "Hurmatli do'stim!" size 3.2mm depth .1mm ink turn (-26,0,0) at (-6.37cm,41.733cm,-20.903cm)
+text typed_3 "Ushbu maktubni yangi yozuv" size 3.2mm depth .1mm ink turn (-26,0,0) at (-5.50cm,41.176cm,-20.631cm)
+text typed_4 "mashinkamda yozmoqdaman. Har bir" size 3.2mm depth .1mm ink turn (-26,0,0) at (-4.93cm,40.618cm,-20.359cm)
+text typed_5 "harf qog'ozga urilganda butun xona" size 3.2mm depth .1mm ink turn (-26,0,0) at (-4.74cm,40.061cm,-20.088cm)
+text typed_6 "jaranglab ketadi..." size 3.2mm depth .1mm ink turn (-26,0,0) at (-6.18cm,39.504cm,-19.816cm)
+
+// shift va boshqa tugmalar
+use shift_l = key(5.5cm - 2.4cm) at (-12.4cm,2.4cm,18cm)
+text shift_l_t "SHIFT" size 2mm depth .4mm legend turn (-90,0,0) on shift_l_cap
+use shift_r = key(5.5cm - 2.4cm) at (12.4cm,2.4cm,18cm)
+text shift_r_t "SHIFT" size 2mm depth .4mm legend turn (-90,0,0) on shift_r_cap
+use lock = key(7.5cm - 2.4cm) at (-12.2cm,2.4cm,15.5cm)
+text lock_t "LOCK" size 2mm depth .4mm legend turn (-90,0,0) on lock_cap
+use back = key(11.5cm - 2.4cm) at (12.1cm,2.4cm,10.5cm)
+text back_t "BACK" size 2mm depth .4mm legend turn (-90,0,0) on back_cap
+box shift_l_lever (2.5mm,3mm,8.4cm) lever at (-12.4cm,2.35cm,13.8cm)
+box shift_r_lever (2.5mm,3mm,8.4cm) lever at (12.4cm,2.35cm,13.8cm)
+box lock_lever (2.5mm,3mm,5.9cm) lever at (-12.2cm,2.35cm,12.55cm)
+box back_lever (2.5mm,3mm,9mm) lever at (12.1cm,2.35cm,10.05cm)
+
+// probel
+box spacebar (18cm,9mm,1.4cm) nickel round 3.5mm at (0,4.5cm,20.9cm)
+repeat i in 2 {
+ let sx = (i == 0 ? -1 : 1) * 7.5cm
+ box space_arm (3.6mm,2.1cm,3.6mm) nickel at (sx,3.1cm,20.9cm)
+ box space_lever (3mm,3mm,11.3cm) lever at (sx,2.35cm,15.25cm)
+}

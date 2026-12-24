@@ -1,0 +1,146 @@
+// Tools and workshop things in true sizes. They lie or stand at the origin, long ones along Z.
+// Replace a material such as std_steel by declaring it again in your own file.
+mat std_steel brushed #b9bec4 rough .28 worn .15
+mat std_forged #4b4e52 metal .9 rough .42 worn .3
+mat std_ash wood #c89a62 #8a5c30 tile 18cm worn .15
+mat std_grip rubber #b3231c rough .5
+mat std_grip_dark rubber #1b1c1f rough .6
+mat std_paintwork lacquer #1f5f8a rough .35 worn .2
+mat std_yellow lacquer #e2ac12 rough .38 worn .1
+mat std_marks #111214 rough .6
+mat std_brass brass
+
+// Claw hammer, 33 cm long, lying on its side with the head at the front.
+def hammer() {
+ hull shaft mat std_ash ends (1.2cm,1.2cm) {
+  top [(-18cm,2.5cm),(-13cm,2.7cm),(-6cm,2.2cm),(4cm,2.2cm),(12.4cm,2.3cm)]
+  bottom [(-18cm,5mm),(-13cm,3mm),(-6cm,8mm),(4cm,8mm),(12.4cm,7mm)]
+  width [(-18cm,3.2cm),(-13cm,3.6cm),(-6cm,2.6cm),(4cm,2.3cm),(12.4cm,2.6cm)]
+  square .4
+ }
+ cylinder face (1.45cm,1.5cm) std_steel round 1.5mm turn (0,0,90) at (5.6cm,1.5cm,11cm)
+ cylinder neck (1.05cm,2.8cm) std_forged turn (0,0,90) at (3.6cm,1.5cm,11cm)
+ box eye (4cm,2.7cm,3.2cm) std_forged round 5mm at (4mm,1.5cm,11cm)
+ repeat i in 2 {
+  let s = 1-2*i
+  tube claw (4.6mm) [(-1.2cm,1.5cm+s*5mm,11.2cm),(-3.6cm,1.5cm+s*6mm,11.5cm),(-5.8cm,1.5cm+s*8mm,10.7cm),(-7.4cm,1.5cm+s*1.05cm,9.1cm)] std_forged cap
+ }
+ allow overlap [*]
+}
+// Slotted or cross-headed screwdriver, 21 cm long.
+def screwdriver() {
+ extrude grip (10cm) [((1.45cm-(i%2)*1.6mm)*cos(i*30),(1.45cm-(i%2)*1.6mm)*sin(i*30)) for i in 12] std_grip smooth round 4mm at (0,1.45cm,-5cm)
+ cylinder collar (9mm,1.4cm) std_grip_dark round 2mm turn (90,0,0) at (0,1.45cm,5mm)
+ cylinder shaft (3mm,10cm) std_steel turn (90,0,0) at (0,1.45cm,6cm)
+ box tip (6.4mm,1.1mm,7mm) std_steel at (0,1.45cm,11.2cm)
+ taper blade tip to (.9,.5) along z
+ allow overlap [*]
+}
+// Combination wrench for the given width across flats.
+def wrench(size) {
+ let long = size*11
+ let r = size*.95
+ box bar (size*.62,size*.3,long*.86) std_steel round size*.1 at (0,size*.22,0)
+ cylinder jaw_disc (r*1.06,size*.44) std_steel round size*.06 at (0,size*.22,long*.46)
+ box slot (size,size,r*1.6) turn (0,15,0) at (size*.12,size*.22,long*.46+r*.62)
+ cylinder ring_disc (r*.94,size*.5) std_steel round size*.06 at (0,size*.25,-long*.46)
+ extrude hex (size) [(size*.577*cos(i*60),size*.577*sin(i*60)) for i in 6] turn (90,0,0) at (0,size*.25,-long*.46)
+ subtract jaw jaw_disc [slot]
+ subtract eye ring_disc [hex]
+ overlay number on bar facing top text "VORMO" size size*.12 raise .15mm std_marks
+ allow overlap [*]
+}
+// Adjustable pliers, 18 cm long, closed.
+def pliers() {
+ repeat i in 2 {
+  let s = 1-2*i
+  tube handle (6.4mm) [(s*3mm,8mm,1.4cm),(s*1.1cm,8mm,-1cm),(s*2.3cm,8mm,-5cm),(s*2.1cm,8mm,-11cm)] std_grip cap
+  extrude jaw (8mm) [(0,1cm),(s*1.2cm,1.2cm),(s*1.1cm,2.6cm),(s*6mm,5.6cm),(s*2.4mm,6.6cm),(s*.3mm,6.6cm),(s*.3mm,3cm)] std_forged round .8mm turn (90,0,0) at (0,8mm,0)
+ }
+ cylinder rivet (6mm,1.1cm) std_steel round 1mm at (0,8mm,1.5cm)
+ allow overlap [*]
+}
+// Handsaw, 55 cm long, lying flat.
+def saw() {
+ let long = 40cm
+ group flat turn (0,-90,0) {
+  extrude blade (1.1mm) [(0,0),[[(i*5mm,0),(i*5mm+2.5mm,-3mm)] for i in 80],(long,0),(long,5.5cm),(0,11cm)] std_steel turn (90,0,0) at (6cm+long/2,1.1cm,0)
+  extrude plate (2.2cm) [(0,1cm),(4cm,2mm),(9cm,1cm),(11.5cm,3cm),(12cm,9cm),(10cm,12cm),(7cm,11cm),(3cm,11.6cm),(0,10cm)] std_ash smooth round 4mm turn (90,0,0) at (1cm,1.1cm,0)
+  extrude hole (4cm) [(0,0),(3.6cm,0),(4.6cm,2.6cm),(3.8cm,5.4cm),(6mm,5.2cm),(-2mm,2.6cm)] smooth turn (90,0,0) at (6mm,1.1cm,0)
+  subtract grip plate [hole]
+  repeat i in 3 {
+   cylinder screw (5mm,2.4cm) std_brass at (5cm+i%2*8mm,1.1cm,-3.4cm+i*3.4cm)
+  }
+ }
+ allow overlap [*]
+}
+// Tape measure, 8 cm, standing, with its blade pulled out.
+def tape_measure(out) {
+ hull case mat std_yellow ends (1.6cm,1.6cm) {
+  top [(-3.8cm,5cm),(-2cm,7.4cm),(1.6cm,7.4cm),(3.8cm,4.6cm)]
+  bottom [(-3.8cm,0),(3.8cm,0)]
+  width [(-3.8cm,3.2cm),(3.8cm,3.2cm)]
+  square .9
+ }
+ overlay badge on case facing sides ellipse (4.6cm,4.6cm) at (-2mm,3.9cm) raise .8mm std_grip_dark
+ overlay words on case facing right text "5 m" size 1.3cm at (-2mm,3.9cm) raise 1.6mm std_yellow
+ box blade (1.9cm,.4mm,out) std_yellow at (0,5mm,3.6cm+out/2)
+ let marks = floor(out/1cm)
+ repeat i in marks {
+  box mark (i%5 == 0 ? 1.5cm : 8mm,.1mm,.5mm) std_marks at (i%5 == 0 ? 0 : -3.5mm,.75mm,4.2cm+i*1cm)
+ }
+ box stop (2.1cm,1.4cm,1.4mm) std_steel at (0,2mm,3.6cm+out)
+ allow overlap [*]
+ allow floating [*]
+}
+// Electric drill, 21 cm long.
+def drill() {
+ hull motor mat std_paintwork ends (8mm,2.6cm) {
+  top [(-9cm,21.4cm),(-5cm,22.6cm),(4cm,22.4cm),(7cm,21.4cm)]
+  bottom [(-9cm,16.6cm),(-5cm,15.8cm),(4cm,16cm),(7cm,17cm)]
+  width [(-9cm,5.4cm),(-5cm,6.8cm),(4cm,6.4cm),(7cm,4.6cm)]
+  square .4
+ }
+ hull handle mat std_grip_dark ends (1.6cm,1.6cm) {
+  top [(-6.4cm,17cm),(-1cm,17cm)]
+  bottom [(-6.4cm,4cm),(-1cm,4cm)]
+  width [(-6.4cm,3.6cm),(-1cm,3.4cm)]
+  square .5
+ }
+ box battery (7cm,5cm,11.5cm) std_grip_dark round 1cm at (0,2.5cm,-2.6cm)
+ box stripe (7.1cm,8mm,11.6cm) std_paintwork round 3mm at (0,4.4cm,-2.6cm)
+ extrude trigger (1.3cm) [(0,0),(1.4cm,3mm),(1cm,2cm),(1.3cm,3.6cm),(0,3.8cm)] std_grip smooth turn (0,-90,0) at (0,11.6cm,-1.2cm)
+ lathe chuck [(0,0),(2.2cm,0),(2.25cm,6mm),(2.2cm,2.2cm),(1.5cm,3.6cm),(1cm,3.8cm),(0,3.8cm)] std_grip_dark turn (90,0,0) at (0,19.2cm,8.8cm)
+ cylinder bit (3mm,9cm) std_steel turn (90,0,0) at (0,19.2cm,14.4cm)
+ repeat i in 5 {
+  overlay slot on motor facing sides [(-8cm+i*9mm,17.6cm),(-7.6cm+i*9mm,17.6cm),(-7cm+i*9mm,20.4cm),(-7.4cm+i*9mm,20.4cm)] raise .3mm std_marks
+ }
+ overlay words on motor facing right text "VORMO" size 1.2cm at (1.2cm,19.4cm) raise .5mm std_yellow
+ allow overlap [*]
+}
+// Metal toolbox with a carrying handle.
+def toolbox(width) {
+ let deep = width*.46
+ let tall = width*.4
+ box body (width,tall,deep) std_grip_dark round 8mm at (0,tall/2,0)
+ extrude lid (width*1.01) [(-deep*.51,0),(deep*.51,0),(deep*.51,tall*.2),(deep*.28,tall*.44),(-deep*.28,tall*.44),(-deep*.51,tall*.2)] std_grip corner 1cm turn (0,90,0) at (0,tall*1.2,0)
+ tube grip (width*.02) [(-width*.24,tall*1.4,0),(-width*.24,tall*1.62,0),(width*.24,tall*1.62,0),(width*.24,tall*1.4,0)] std_steel cap
+ repeat i in 2 {
+  let s = 1-2*i
+  box latch (width*.08,tall*.34,8mm) std_steel round 2mm at (s*width*.3,tall*.96,deep*.52)
+  box plate (width*.1,tall*.12,6mm) std_brass round 2mm at (s*width*.3,tall*.78,deep*.51)
+ }
+ allow overlap [*]
+}
+// Ladder of aluminium, leaning against nothing.
+def ladder(tall) {
+ let steps = floor(tall/28cm)
+ repeat i in 2 {
+  box rail (6cm,tall,2.4cm) std_steel round 4mm at ((1-2*i)*21cm,tall/2,0)
+  box foot (6.8cm,5cm,3.4cm) std_grip_dark round 6mm at ((1-2*i)*21cm,2.5cm,0)
+ }
+ repeat i in steps {
+  box rung (42cm,3cm,3cm) std_steel round 5mm at (0,28cm*(i+.75),0)
+ }
+ allow overlap [*]
+}

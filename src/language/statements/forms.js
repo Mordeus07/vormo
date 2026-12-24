@@ -63,17 +63,17 @@ function readOptions(s,command){
   seen.add(key)
   if(key==='steps'&&patch){
    options.steps=s.peek()==='('?s.numbers(2):Array(2).fill(s.number())
-   if(options.steps.some(n=>!Number.isInteger(n)||n<1||n>256))s.fail('FORM','Invalid form steps','Use 1 to 256, or a pair such as steps (24,16).',{},t)
+   if(options.steps.some(n=>!Number.isInteger(n)||n<1||n>1000))s.fail('FORM','Invalid form steps','Use 1 to 1000, or a pair such as steps (24,16).',{},t)
   }else if(key==='steps'){
    options.steps=s.number()
-   if(!Number.isInteger(options.steps)||options.steps<1||options.steps>(sweep?256:48)||sweep&&options.steps<2)
-    s.fail('FORM','Invalid form steps','Use 2–256 for a sweep or 1–48 per loft section interval.',{},t)
+   if(!Number.isInteger(options.steps)||options.steps<1||options.steps>(sweep?4000:400)||sweep&&options.steps<2)
+    s.fail('FORM','Invalid form steps','Use 2–4000 for a sweep or 1–400 per loft section interval.',{},t)
   }else if(key==='mat'){
    material=s.peek();s.find(c.materials,'material')
   }else if(sweep&&key==='up')options.up=s.directions()
   else if(sweep&&key==='twist'){
    options.twist=s.angle()
-   if(Math.abs(options.twist)>720)s.fail('FORM','Excessive twist','Use an angle between -720 and 720 degrees.',{},t)
+   if(Math.abs(options.twist)>72000)s.fail('FORM','Excessive twist','Use an angle between -72000 and 72000 degrees.',{},t)
   }else if(sweep&&key==='uncapped')options.caps=false
   else if(sweep&&(key==='closed'||key==='straight'))options[key]=true
   else if(sweep&&key==='scale')options.scale=readScale(s)
@@ -88,7 +88,8 @@ function readOptions(s,command){
    options.thickness=s.length()
    if(s.eat('along')){s.take('normal');options.normal=true}
    if(options.thickness<=0||options.thickness>10000)s.fail('FORM','Invalid shell thickness','Use a positive thickness in metres.',{},t)
-  }else s.fail('FORM','Unknown '+command+' option '+key,'Use steps, mat and the options for this form. See spec.',{},t)
+  }else if(c.materials.has(key))material=key
+  else s.fail('FORM','Unknown '+command+' option '+key,'Use steps, mat and the options for this form. See spec.',{},t)
  }
  if(options.smooth&&options.steps===undefined)options.steps=10
  if(command==='surface'&&options.flip&&options.thickness&&!options.normal)s.failHead('FORM','flip needs a thickness along the normal','Write thickness 2mm along normal flip.')

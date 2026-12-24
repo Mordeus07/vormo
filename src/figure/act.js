@@ -34,7 +34,7 @@ function reach(pose,{upper,lower,foot},target,rotation){
  // The distance shrinks as the joint bends away from its straightest position.
  let straight=0,most=0
  for(let a=hinge.limits[0];a<=hinge.limits[1];a+=1){const d=end(a).length();if(d>most){most=d;straight=a}}
- const bent=Math.abs(hinge.limits[1])>=Math.abs(hinge.limits[0])?hinge.limits[1]:hinge.limits[0]
+ const bent=hinge.limits[1]-straight>=straight-hinge.limits[0]?hinge.limits[1]:hinge.limits[0]
  let low=straight,high=bent
  for(let i=0;i<40;i++){const middle=(low+high)/2;if(end(middle).length()>far)low=middle;else high=middle}
  const angle=far>=most?straight:(low+high)/2,own=end(angle).normalize(),aim=wanted.clone().normalize(),swing=quat().setFromUnitVectors(own,aim)

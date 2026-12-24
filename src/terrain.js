@@ -87,7 +87,8 @@ export const shapes={
  },
  // Rain that carries soil downhill and drops it where the water slows down, after Beyer (2015).
  erode:(field,{drops,seed})=>{
-  const {nx,nz,heights:h,step}=field,unit=(step[0]+step[1])/2,w=nx+1
+  const {nx,nz,heights:h,step}=field,unit=(step[0]+step[1])/2,w=nx+1,brush=[];let whole=0
+  for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++){const share=Math.max(0,2.5-Math.hypot(r,c));brush.push(share);whole+=share}
   for(let d=0;d<drops;d++){
    let x=hash(d,1,seed)*(nx-1),z=hash(d,2,seed)*(nz-1),dx=0,dz=0,speed=1,water=1,soil=0
    for(let life=0;life<48;life++){
@@ -100,14 +101,17 @@ export const shapes={
     const nextX=x+dx,nextZ=z+dz
     if(nextX<0||nextZ<0||nextX>=nx-1||nextZ>=nz-1)break
     const a=Math.floor(nextX),b=Math.floor(nextZ),ux=nextX-a,uz=nextZ-b,q=b*w+a,there=(h[q]*(1-ux)+h[q+1]*ux)*(1-uz)+(h[q+w]*(1-ux)+h[q+w+1]*ux)*uz,drop=(there-here)/unit
-    const room=Math.max(-drop,.01)*speed*water*4,put=amount=>{h[o]+=amount*(1-fx)*(1-fz);h[o+1]+=amount*fx*(1-fz);h[o+w]+=amount*(1-fx)*fz;h[o+w+1]+=amount*fx*fz}
-    if(soil>room||drop>0){const fall=drop>0?Math.min(soil,drop):(soil-room)*.3;soil-=fall;put(fall*unit)}
+    const room=Math.max(-drop,.01)*speed*water*4
+    if(soil>room||drop>0){const fall=drop>0?Math.min(soil,drop):(soil-room)*.3;soil-=fall;const amount=fall*unit;h[o]+=amount*(1-fx)*(1-fz);h[o+1]+=amount*fx*(1-fz);h[o+w]+=amount*(1-fx)*fz;h[o+w+1]+=amount*fx*fz}
     else{
      const take=Math.min((room-soil)*.3,-drop);soil+=take
      // Take from a wider patch than one cell, otherwise deep needles appear. Water never digs below its next step.
-     let total=0
-     for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++){const k=o+r*w+c;if(j+r<0||j+r>nz||i+c<0||i+c>nx)continue;total+=Math.max(0,2.5-Math.hypot(r,c))}
-     for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++){const k=o+r*w+c;if(j+r<0||j+r>nz||i+c<0||i+c>nx)continue;h[k]=Math.max(Math.min(h[k],there),h[k]-take*unit*Math.max(0,2.5-Math.hypot(r,c))/total)}
+     let total=whole
+     if(j<2||i<2||j+2>nz||i+2>nx){total=0;for(let r=-2,q=0;r<=2;r++)for(let c=-2;c<=2;c++,q++)if(j+r>=0&&j+r<=nz&&i+c>=0&&i+c<=nx)total+=brush[q]}
+     for(let r=-2,q=0;r<=2;r++){
+      if(j+r<0||j+r>nz){q+=5;continue}
+      for(let c=-2;c<=2;c++,q++){if(i+c<0||i+c>nx)continue;const k=o+r*w+c,now=h[k],low=now-take*unit*brush[q]/total,top=now<there?now:there;h[k]=top>low?top:low}
+     }
     }
     speed=Math.min(3,Math.sqrt(Math.max(0,speed*speed-drop*4)));water*=.985;x=nextX;z=nextZ
    }
@@ -159,21 +163,29 @@ export function fieldMesh(field,base){
  return {position,normal,uv,index}
 }
 // Paint the ground from above. Later covers lie over earlier ones, with ragged borders.
-export function paintField(field,covers,size=1024){
- const rgb=Buffer.alloc(size*size*3),linear=covers.map(({color})=>[1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255)**2.2)),unit=Math.max(field.width,field.depth)
+export function paintField(field,covers,size=field.nx*field.nz>40000?1536:1024){
+ // Ridges are worn pale and gullies collect dark, wet soil. Both are read from how far the ground lies above its surroundings.
+ const w=field.nx+1,high=field.nz+1,blur=(from,r)=>{const mid=new Float64Array(from.length),out=new Float64Array(from.length);for(let j=0;j<high;j++)for(let i=0;i<w;i++){let sum=0;for(let k=-r;k<=r;k++)sum+=from[j*w+clamp(i+k,0,w-1)];mid[j*w+i]=sum/(2*r+1)}for(let j=0;j<high;j++)for(let i=0;i<w;i++){let sum=0;for(let k=-r;k<=r;k++)sum+=mid[clamp(j+k,0,high-1)*w+i];out[j*w+i]=sum/(2*r+1)}return out},cell=(field.step[0]+field.step[1])/2
+ const stand=[1,4].map(r=>{const mean=blur(field.heights,r);return {...field,heights:mean.map((m,o)=>(field.heights[o]-m)/(cell*(r===1?.32:.9)))}})
+ const rgb=Buffer.alloc(size*size*3),fine=new Float32Array(size*size),linear=covers.map(({color})=>[1,3,5].map(i=>(parseInt(color.slice(i,i+2),16)/255)**2.2)),unit=Math.max(field.width,field.depth)
  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
   const x=field.x0+(i+.5)/size*field.width,z=field.z0+(j+.5)/size*field.depth,h=heightAt(field,x,z),{angle}=slopeAt(field,x,z)
   const ragged=grain(i/size,j/size,37,37)*.6+grain(i/size,j/size,113,113)*.4-.5,color=[0,0,0]
+  const lift=clamp(.5*heightAt(stand[0],x,z)+.5*heightAt(stand[1],x,z),-1,1),relief=1+.34*lift
   covers.forEach((cover,k)=>{
    let share=1
    if(cover.above!==undefined)share*=ease((h-cover.above+ragged*cover.blend*2)/cover.blend+.5)
    if(cover.below!==undefined)share*=ease((cover.below-h+ragged*cover.blend*2)/cover.blend+.5)
    if(cover.slope!==undefined)share*=ease((angle-cover.slope+ragged*14)/8+.5)
    if(cover.line)share*=ease((cover.width/2-alongLine(cover.line,x,z).distance)/Math.max(cover.width*.12,unit/size*1.5)+.5)
-   const tone=.86+.28*(grain(i/size,j/size,211+k,197)*.5+grain(i/size,j/size,29,31+k)*.5)
-   for(let c=0;c<3;c++)color[c]+=(linear[k][c]*tone-color[c])*share
+   // Growth is never one color: tufts, dry places and lush ones. Bare ground has stones and dust instead.
+   const [red,green,blue]=linear[k],lush=clamp((green-Math.max(red,blue))/(green+1e-3)*3),tuft=grain(i/size,j/size,size*.37|0,size*.35|0)*.5+grain(i/size,j/size,size*.17|0,size*.19|0)*.5,wide=grain(i/size,j/size,17+k,19)*.5+grain(i/size,j/size,53,47+k)*.5,tone=(.66+.34*wide+.34*grain(i/size,j/size,211+k,197))*(1+(.5+.45*lush)*(tuft-.5)),dry=lush*clamp((wide-.52)*3.4)
+   fine[j*size+i]+=(tuft*(.6+.6*lush)-fine[j*size+i])*share
+   for(let c=0;c<3;c++)color[c]+=(linear[k][c]*tone*(1+dry*[.55,.12,-.1][c])-color[c])*share
   })
-  for(let c=0;c<3;c++)rgb[3*(j*size+i)+c]=Math.round(255*clamp(color[c])**(1/2.2))
+  for(let c=0;c<3;c++)rgb[3*(j*size+i)+c]=Math.round(255*clamp(color[c]*relief)**(1/2.2))
  }
- return {width:size,height:size,rgb}
+ // The same tufts and stones as a relief, for light that falls on them from the side.
+ const relief=Buffer.alloc(size*size*3),row=j=>clamp(j,0,size-1)*size;for(let j=0;j<size;j++)for(let i=0;i<size;i++){const a=(fine[row(j)+clamp(i-1,0,size-1)]-fine[row(j)+clamp(i+1,0,size-1)])*.9,b=(fine[row(j-1)+i]-fine[row(j+1)+i])*-.9,l=127.5/Math.hypot(a,b,1),o=3*(j*size+i);relief[o]=Math.round(127.5+a*l);relief[o+1]=Math.round(127.5+b*l);relief[o+2]=Math.round(127.5+l)}
+ return {width:size,height:size,rgb,relief}
 }

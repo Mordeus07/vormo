@@ -1,6 +1,6 @@
 import {hash,noise,png} from './pixels.js'
 import {physical} from './looks.js'
-import {encoded,hasMaps,materialMaps} from './maps.js'
+import {encoded,hasMaps,materialMaps,timber} from './maps.js'
 const clamp=x=>Math.max(0,Math.min(1,x))
 const uint=x=>{const b=Buffer.alloc(4);b.writeUInt32LE(x);return b}
 const tiles=new Map(),pi=Math.PI
@@ -18,11 +18,7 @@ export function texture(style,settings={}){
   const u=i/N,v=j/N,t=hash(i,j)
   let k=1
   if(wood){
-   let warp=u+.043*noise(u,v,5,2)+.009*noise(u,v,16,4)+.0014*noise(u,v,100,9)
-   const rings=Math.sin(2*pi*warp*37+noise(warp,v,25,3)*7)
-   const vein=noise(warp,v,92,7),fiber=noise(warp,v,205,16)
-   k=.39+.36*noise(warp,v,19,2)+.2*vein+.098*fiber+.071*t-.145*Math.pow(Math.max(0,rings),5)
-   if(style==='oak')k=.41+.59*k
+   const {mix,shade}=timber(v,u,style==='oak'?2:0);k=(style==='oak'?.52+.48*mix:.4+.6*mix)*shade
   }else if(style==='brushed')k=.65+.129*t+.22*noise(u,v,6,426)
   else if(style==='rubber')k=.78+.22*t
   else if(style==='woven'){
@@ -130,6 +126,8 @@ export function finishGLB(raw,scene,rig,withLights=false){
      if(maps.normal&&pbr.bump!==0)m.normalTexture={...picture(maps.normal,name+' normal'),scale:pbr.bump??1}
      // Patterns already contain their colors and roughness.
      if(pbr.pattern){body.baseColorFactor=[1,1,1,1];body.roughnessFactor=1}
+     // The bright parts of a glowing pattern give its light.
+     if(maps.color&&m.emissiveFactor?.some(x=>x>0)){m.emissiveFactor=[1,1,1];m.emissiveTexture=body.baseColorTexture}
      if(pbr.decal&&maps.color?.alpha)m.alphaMode='BLEND'
     }
     const anisotropy=pbr.anisotropy??(style==='brushed'?.6:0)

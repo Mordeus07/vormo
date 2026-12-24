@@ -1,10 +1,11 @@
 import {Euler,Quaternion,Vector3} from 'three'
 import {makeRibbon} from '../../forms.js'
+import {nameOf,recall} from '../../memory.js'
 import {png} from '../../pixels.js'
 import {alongLine,fieldMesh,heightAt,makeField,paintField,pointOn,shapes,thinField,slopeAt,smoothLine} from '../../terrain.js'
 
-export const topLevel=['terrain','road','place','scatter']
-const maxCopies=400000
+export const topLevel=['terrain','road','stream','place','scatter']
+const maxCopies=3000000
 
 // --- Ground ----------------------------------------------------------------------
 const flatPoints=s=>s.series(()=>s.lengths(2),256)
@@ -38,7 +39,8 @@ function terrainRow(s,command,editing){
   if(row.along){if(!row.width)s.failHead('TERRAIN','A cover along a line needs its width','Add width 6m.');row.line=row.along}
   row.blend??=editing.field.width*.01
   editing.covers.push(row)
- }else shapes[command](editing.field,row)
+ }else if(command==='erode')editing.field.heights.set(recall(nameOf('erode',editing.field.heights,editing.field.nx,editing.field.nz,editing.field.step,row.drops,row.seed),()=>{shapes.erode(editing.field,row);return editing.field.heights}))
+ else shapes[command](editing.field,row)
 }
 function terrain(s){
  const {c}=s,id=c.newId(s),size=s.lengths(2)
@@ -49,6 +51,8 @@ function terrain(s){
   const t=s.tok(),key=s.name()
   if(key==='cells'){cells=s.number();if(!Number.isInteger(cells)||cells<8||cells>640)s.fail('RANGE','Invalid number of cells','Use 8 to 640 cells along the longer side.',{},t)}
   else if(key==='base'){base=s.length();if(base<=0)s.fail('RANGE','The base must be positive','It is the depth of solid ground below the lowest point.',{},t)}
+  else if(key==='mat'){material=s.peek();s.find(c.materials,'material')}
+  else if(c.materials.has(key))material=key
   else s.fail('CLAUSE','Unknown terrain option '+key,'Use a material, cells or base.',{},t)
  }
  const editing={mode:'terrain',field:makeField(size,cells),covers:[]}
@@ -62,9 +66,10 @@ function terrain(s){
  Object.defineProperty(v,'field',{value:field})
  c.addPart(s,node,v)
  if(material)c.paint(id,{material})
- else{
-  const name='terrain:'+id,picture=paintField(field,covers.length?covers:[{color:'#6f8248'}])
-  c.images.set(name,png(picture.width,picture.height,picture.rgb));c.surfaceSettings[id]={image:name,fit:true}
+ // Covers paint the ground, and the material then only says how it feels.
+ if(!material||covers.length){
+  const name='terrain:'+id,list=covers.length?covers:[{color:'#6f8248'}],picture=recall(nameOf('ground',field.heights,field.nx,field.nz,field.step,list),()=>paintField(field,list))
+  c.images.set(name,png(picture.width,picture.height,picture.rgb));c.images.set(name+':relief',png(picture.width,picture.height,picture.relief));if(material){node.color='#ffffff';node.metal=0;c.painted&&delete c.painted[id]}c.surfaceSettings[id]={image:name,normal:name+':relief',fit:true}
  }
 }
 export function groundOf(s,part,token){
@@ -232,4 +237,42 @@ function scatter(s){
  register(s,id,sources,items)
 }
 export const rows={terrain:terrainRow,place:copyRow}
-export const commands={terrain,road,place,scatter}
+// stream lava on land from (0,200m) width 40m [length 2km] [thickness 5m] mat melt
+// Lava, water, mud or ice that finds its own way downhill. It fills the hollows it runs through and widens toward its end.
+function stream(s){
+ const {c}=s,id=c.newId(s);let field=null,material=null,from=null,width=null,far=Infinity,thick=null,seed=1
+ while(s.peek()){
+  const t=s.tok(),key=s.name()
+  if(key==='on'){const token=s.tok();field=groundOf(s,s.ref(),token)}else if(key==='from')from=s.lengths(2);else if(key==='width')width=s.length();else if(key==='length')far=s.length();else if(key==='thickness')thick=s.length();else if(key==='seed')seed=s.number()
+  else if(key==='mat'){material=s.peek();s.find(c.materials,'material')}else if(c.materials.has(key))material=key
+  else s.fail('CLAUSE','Unknown stream option '+key,'Use on, from, width, length, thickness, seed or mat.',c.suggest(key,['on','from','width','length','thickness','seed','mat']),t)
+ }
+ if(!field||!from||!(width>0))s.failHead('ROAD','A stream needs its ground, its source and a width','Write stream '+id+' on land from (0,200m) width 40m mat melt.');thick??=width*.12
+ const cell=Math.min(...field.step),reach=Math.max(cell*1.2,width*.35),half=[field.width/2,field.depth/2],inside=(x,z)=>Math.abs(x)<half[0]-cell&&Math.abs(z)<half[1]-cell
+ if(!inside(...from))s.failHead('ROAD','The source lies outside the ground','Use a point on the terrain.')
+ // Downhill over a patch as wide as the stream, with some of the way it already goes. A shallow hollow is filled and passed.
+ const mean=(x,z)=>(heightAt(field,x,z)*2+heightAt(field,x+reach,z)+heightAt(field,x-reach,z)+heightAt(field,x,z+reach)+heightAt(field,x,z-reach))/6,step=Math.max(cell*.8,width*.3),line=[from];let [x,z]=from,dx=0,dz=0,run=0,low=mean(x,z),stuck=0
+ while(run<far&&line.length<3000){
+  const gx=mean(x+reach,z)-mean(x-reach,z),gz=mean(x,z+reach)-mean(x,z-reach),l=Math.hypot(gx,gz)||1;dx=dx*.72-gx/l*.42;dz=dz*.72-gz/l*.42;const n=Math.hypot(dx,dz)||1;dx/=n;dz/=n;x+=dx*step;z+=dz*step;if(!inside(x,z))break
+  const h=mean(x,z);stuck=h<low-1e-6?0:stuck+1;low=Math.min(low,h);if(stuck>6||h>low+thick*2.5+cell*.1)break;run+=step;line.push([x,z])
+ }
+ if(line.length-stuck>4)line.length-=stuck;if(line.length<4)s.failHead('ROAD','Nothing runs downhill from there','Start on a slope, or higher up.')
+ for(let pass=0;pass<3;pass++)for(let i=1;i<line.length-1;i++)line[i]=[0,1].map(k=>(line[i-1][k]+2*line[i][k]+line[i+1][k])/4)
+ const across=12,mesh={position:[],normal:[],uv:[],index:[]},count=line.length,wave=(at,k)=>{const i=Math.floor(at),f=at-i,q=j=>{const v=Math.sin((j+k*17.3+seed*5.1)*127.1)*43758.5453;return v-Math.floor(v)},u=f*f*(3-2*f);return q(i)+(q(i+1)-q(i))*u};let length=0
+ line.forEach(([px,pz],i)=>{
+  const [ax,az]=line[Math.max(0,i-1)],[bx,bz]=line[Math.min(count-1,i+1)],l=Math.hypot(bx-ax,bz-az)||1,ex=(bx-ax)/l,ez=(bz-az)/l,share=i/(count-1);if(i)length+=Math.hypot(px-line[i-1][0],pz-line[i-1][1])
+  const end=Math.sqrt(Math.max(0,1-Math.max(0,1-(1-share)*count*step/(width*1.1))**2)),middle=heightAt(field,px,pz)
+  for(let k=0;k<=across;k++){
+   const side=k/across*2-1,edge=width/2*(.8+.55*share)*(.72+.56*wave(length/width*.55,side<0?1:2))*Math.max(.06,end),qx=px+ez*side*edge,qz=pz-ex*side*edge,ground=heightAt(field,qx,qz),dome=Math.sqrt(Math.max(0,1-side*side))
+   mesh.position.push(qx,Math.max(ground,ground+(middle-ground)*.55*dome)+thick*(1.25*dome*Math.max(.2,end)-.35),qz);mesh.normal.push(0,1,0);mesh.uv.push(length,side)
+  }
+ })
+ const w=across+1;for(let i=0;i<count-1;i++)for(let k=0;k<across;k++){const a=i*w+k;mesh.index.push(a,a+w,a+1,a+1,a+w,a+w+1)}
+ // Directions of the faces, summed at the corners.
+ const p=mesh.position,sum=new Float64Array(p.length);for(let i=0;i<mesh.index.length;i+=3){const [a,b,d]=[0,1,2].map(k=>3*mesh.index[i+k]),u=[0,1,2].map(k=>p[b+k]-p[a+k]),v=[0,1,2].map(k=>p[d+k]-p[a+k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const o of [a,b,d])for(let k=0;k<3;k++)sum[o+k]+=n[k]}
+ let up=0;for(let i=1;i<sum.length;i+=3)up+=sum[i];if(up<0){for(let i=0;i<sum.length;i++)sum[i]*=-1;for(let i=0;i<mesh.index.length;i+=3)[mesh.index[i+1],mesh.index[i+2]]=[mesh.index[i+2],mesh.index[i+1]]}
+ for(let i=0;i<sum.length;i+=3){const l=Math.hypot(sum[i],sum[i+1],sum[i+2])||1;for(let k=0;k<3;k++)mesh.normal[i+k]=sum[i+k]/l}
+ const node={kind:'mesh',id,mesh,...(c.materials.get(material)||{color:'#3b6f86',metal:0,rough:.08}),doubleSided:true};c.count(s,mesh.index.length/3,'Use a shorter stream.')
+ const box=c.withModel([node],model=>c.boundsOf(model.box(model.root))),v={id,line:s.head.line,kind:'road',lengthM:length,...box};Object.defineProperty(v,'track',{value:{line,width}});c.addPart(s,node,v);c.paint(id,{material})
+}
+export const commands={terrain,road,stream,place,scatter}

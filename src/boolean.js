@@ -74,7 +74,7 @@ export function booleanMesh(operation,meshes){
       result=keep(operation==='union'?kernel.Manifold.union(solids):kernel.Manifold.intersection(solids))
       verify(result)
     }
-    if(result.numTri()>200000)throw new BooleanError('Boolean result exceeds 200000 triangles',{triangles:result.numTri()})
+    if(result.numTri()>1500000)throw new BooleanError('Boolean result exceeds 1500000 triangles',{triangles:result.numTri()})
     const output=result.getMesh(0)
     const position=[],normal=[],uv=[]
     for(let i=0;i<output.vertProperties.length;i+=output.numProp){

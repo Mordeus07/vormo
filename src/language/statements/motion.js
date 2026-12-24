@@ -71,7 +71,7 @@ function clip(s){
  s.take('duration')
  const duration=s.number()
  s.end()
- if(c.clips.size>=64)s.failHead('LIMIT','Clip budget exceeded','Use at most 64 clips.')
+ if(c.clips.size>=512)s.failHead('LIMIT','Clip budget exceeded','Use at most 512 clips.')
  const editing=c.edit(s,{mode:'clip',rig:target,keys:[],targets:[]}),value=makeClip(id,target,duration,editing.keys,editing.targets)
  s.bind(id)
  c.clips.set(id,value)

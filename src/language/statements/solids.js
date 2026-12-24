@@ -16,9 +16,9 @@ function readBase(s){
 }
 function boolean(s,command){
  const {c}=s,id=c.newId(s),base=command==='subtract'?[readBase(s)]:[],operands=base.concat(s.partList())
- if(operands.length<2||operands.length>96||new Set(operands.map(a=>a.id)).size!==operands.length)
-  s.failHead('BOOLEAN','Expected 2 to 96 distinct operands','Use distinct closed parts and avoid overlapping prefix selectors.')
- if((c.booleanOperands+=operands.length)>512)s.failHead('LIMIT','Boolean operand budget exceeded','Reduce the number of Boolean features.')
+ if(operands.length<2||operands.length>1000||new Set(operands.map(a=>a.id)).size!==operands.length)
+  s.failHead('BOOLEAN','Expected 2 to 1000 distinct operands','Use distinct closed parts and avoid overlapping prefix selectors.')
+ if((c.booleanOperands+=operands.length)>10000)s.failHead('LIMIT','Boolean operand budget exceeded','Reduce the number of Boolean features.')
  s.end()
  const [first]=operands
  let assembly
@@ -45,7 +45,7 @@ export function finishSolid(s,id,mesh,source,fields,inputs){
  }
  if(!report.watertight)s.failHead('BOOLEAN_TOPOLOGY','The generated triangles failed the watertight check','Move near-coincident surfaces apart or simplify the operands.',{topology:report})
  c.count(s,report.triangles,'Reduce tessellation or Boolean steps.')
- c.addPart(s,node,{id,line:s.head.line,kind:'boolean',...fields,...bounds})
+ c.addPart(s,node,{id,line:s.head.line,kind:'boolean',...(source.folds?{folds:true}:{}),...fields,...bounds})
  c.meshReports.set(id,report)
  for(const input of inputs)c.consumed.add(input.id)
  c.paint(id,{source:source.id})

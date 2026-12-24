@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {build,dropHidden} from './core.js'
+import {viewedFrom,withSetting} from './setting.js'
 import {drawVolumes,readVolume} from './volume.js'
 import {animateModel,ensureRig} from './rig.js'
 import {png} from './pixels.js'
@@ -195,12 +196,12 @@ function camera(cam,angle){
  let [a,b]=cam.map(x=>x*pi/180)
  return vec(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b))
 }
-function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null,eye=null,volumes=[]){
+function gbuffer(list,w,h,cam,floor,focus,surfaces,drawn=null,eye=null,volumes=[],room=1){
  const length=w*h,g={w,h,cam}
  for(let s of ['depth','nx','ny','nz','tx','ty','tz','hand','u','v','x','y','z','ao'])g[s]=new Float32Array(length)
  g.id=new Int16Array(length).fill(-1)
  const whole=project([...list,...volumes],cam),{left,right,top,bottom}=focus?project([...list,...volumes].filter(item=>focus.includes(item.name)),cam):whole
- let k=Math.min(w*.78/(right-left),h*.79/(top-bottom)),ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
+ let k=Math.min(w*.78/(right-left),h*.79/(top-bottom))/room,ox=w*.5-k*(left+right)*.5,oy=h*.484+k*(top+bottom)*.5
  // A camera inside the scene: the preview has no perspective, but shows what that camera sees around its target.
  if(eye){const [from,to]=eye.points;k=w/(from.distanceTo(to)*36/eye.lens);ox=w*.5-k*to.dot(cam.x);oy=h*.5+k*to.dot(cam.y)}
  g.k=k
@@ -449,13 +450,14 @@ function glaze(list,surfaces,g,cam,stage,lights,pixels){
  }
 }
 const levels={draft:[480,388,1,5,448,12],standard:[800,640,1,18,864,30],final:[1200,960,1.5,36,1464,48]}
-export function studio(r,angle='perspective',quality='standard',overrides={},pose=null){
+export function studio(given,angle='perspective',quality='standard',overrides={},pose=null){
+ const r=withSetting(given,viewedFrom(given.stage,{angle,camera:overrides.camera}));if(r.subject&&!overrides.focus&&!(given.stage.eye&&!overrides.camera))overrides={...overrides,focus:r.subject}
  if(!Object.hasOwn(levels,quality))throw Error('Choose draft, standard or final.')
  if(!['perspective','top','front','side'].includes(angle))throw Error('Unknown angle '+angle)
  const [width,height,sup,samples,res,occ]=levels[quality],w=width*sup,h=height*sup
  const stage={...r.stage,...overrides}
  const {list,surfaces,volumes,floor,center,unit}=meshData(r.scene,pose)
- const cam=basis(camera(stage.camera,angle)),solid=list.filter(item=>!(surfaces[item.id].clear>0)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces,solid.length<list.length?solid:null,stage.eye&&angle==='perspective'&&!overrides.focus&&!overrides.camera?{points:stage.eye.map(p=>vec(...p).sub(center).multiplyScalar(unit)),lens:stage.lens||85}:null,volumes)
+ const cam=basis(camera(stage.camera,angle)),solid=list.filter(item=>!(surfaces[item.id].clear>0)),g=gbuffer(list,w,h,cam,floor,overrides.focus,surfaces,solid.length<list.length?solid:null,stage.eye&&angle==='perspective'&&!overrides.focus&&!overrides.camera?{points:stage.eye.map(p=>vec(...p).sub(center).multiplyScalar(unit)),lens:stage.lens||85}:null,volumes,stage.room)
  const clearParts=list.filter(item=>surfaces[item.id].clear>0)
  for(const item of list)if(surfaces[item.id].maps)surfaces[item.id].footprint=textureDensity(item)/g.k
  const ao=stage.ao??(stage.shadows==='off'?0:1)

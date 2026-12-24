@@ -35,7 +35,7 @@ export function makeBlob(kernel,pieces,{blend,detail}){
   for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]-r[k]);hi[k]=Math.max(hi[k],p[k]+r[k])}
  const extent=hi.map((x,k)=>x-lo[k]),edge=detail??Math.max(...extent)/56,pad=edge*2+blend/4
  const cells=extent.reduce((product,x)=>product*(x+2*pad)/edge,1)
- if(cells>1200000)throw new BlobError('Detail is too fine for this size',{cells:Math.round(cells),limit:1200000,suggestedDetailM:edge*Math.cbrt(cells/900000)})
+ if(cells>4000000)throw new BlobError('Detail is too fine for this size',{cells:Math.round(cells),limit:4000000,suggestedDetailM:edge*Math.cbrt(cells/3000000)})
  const fields=pieces.map(piece=>({carve:piece.carve,k:Math.max(piece.blend??(piece.carve?blend/2:blend),1e-7),field:piece.kind==='ball'?ball(piece):limb(piece)}))
  const distance=(x,y,z)=>{
   let d=fields[0].field(x,y,z)
@@ -49,7 +49,7 @@ export function makeBlob(kernel,pieces,{blend,detail}){
   const mesh=manifold.getMesh(),vertices=[],faces=[]
   for(let i=0;i<mesh.vertProperties.length;i+=mesh.numProp)vertices.push(Array.from(mesh.vertProperties.slice(i,i+3)))
   for(let i=0;i<mesh.triVerts.length;i+=3)faces.push(Array.from(mesh.triVerts.slice(i,i+3)))
-  if(faces.length>60000)throw new BlobError('The blob has too many faces',{faces:faces.length,limit:60000,suggestedDetailM:edge*Math.sqrt(faces.length/50000)})
+  if(faces.length>600000)throw new BlobError('The blob has too many faces',{faces:faces.length,limit:600000,suggestedDetailM:edge*Math.sqrt(faces.length/50000)})
   return {vertices:relax(vertices,faces,distance,edge),faces,metadata:{detailM:edge,blendM:blend,pieces:pieces.length,shells:pieceCount}}
  }finally{manifold.delete()}
 }

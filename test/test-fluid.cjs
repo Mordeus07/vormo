@@ -59,6 +59,19 @@ async function gases(){
  for(const {data} of files){assert.equal(data.readUInt32LE(0),0x56444220);assert.equal(data.readUInt32LE(8),224);assert.ok(data.includes('Tree_float_5_4_3'))}
  assert.equal(failure('smoke a at (0,0,0) radius 1cm height 1m width 1m').code,'SMOKE');assert.match(JSON.stringify(failure('smoke a at (0,0,0) radius 5cm fier 1')),/fire/)
 }
+function streams(){
+ // Falling 10 cm from .15 m/s the speed grows to sqrt(.15^2+2*9.81*h), and the flow stays the same.
+ const model=compile('box b (4cm,1cm,4cm) at (0,.5cm,0)\nliquid jet from (0,11cm,0) onto b width 3mm\nliquid side from (0,11cm,0) onto b width 3mm speed (.1,0,0)\ncheck watertight jet\ncheck watertight side\n',{},quiet),jet=model.parts.get('jet'),{position:p,index}=nodeOf(model,'jet').mesh
+ near(jet.landingSpeed,Math.sqrt(.15**2+2*9.81*.1),.02);near(jet.flowMlPerSecond,Math.PI*.0015**2*.15*1e6,.01);assert.ok(volume({position:p,index})>0)
+ // Half the width of a slice. The stream also sways a little.
+ const wide=y=>{let lo=1,hi=-1;for(let i=0;i<p.length;i+=3)if(Math.abs(p[i+1]-y)<.0015){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}return (hi-lo)/2}
+ const thinner=Math.sqrt(.15/Math.sqrt(.15**2+2*9.81*.05));near(wide(.06)/.0015,thinner,.05,'Half way');near(model.parts.get('side').landsAt[0],.1*Math.sqrt(2*.1/9.81),.0005)
+ assert.match(failure('box b (4cm,1cm,4cm) at (0,.5cm,0)\nliquid jet from (0,0,0) onto b').message,/below/)
+ // Steam rises from the middle of its part and is gone at the top.
+ const steam=compile('cylinder cup (4cm,8cm) floor\nsteam vapor on cup\n',{},quiet),{volume:grid}=nodeOf(steam,'vapor'),part=steam.parts.get('vapor');assert.ok(part.bottom>.07&&part.top>.12&&part.top<.3);near(part.x,0,.012)
+ const [nx,ny,nz]=grid.size,bytes=Buffer.from(grid.density.data,'base64'),row=j=>{let sum=0;for(let k=0;k<nz;k++)for(let i=0;i<nx;i++)sum+=bytes[(k*ny+j)*nx+i];return sum};assert.ok(row(Math.floor(ny*.9))<row(Math.floor(ny*.3))*.6,'Steam thins out')
+ assert.equal(failure('cylinder cup (4cm,8cm) floor\nsteam vapor on cup fire 1').code,'SMOKE')
+}
 async function light(){
  // White fog in even light is invisible: every ray that it turns finds the same light.
  const model=compile('cloud puff (2m,2m,2m) at (0,2m,0) cells 24 density .6\n',{},quiet),middle=async change=>{
@@ -67,4 +80,4 @@ async function light(){
  const white=await middle();assert.ok(white>.86&&white<1.01,'White fog '+white)
  const black=await middle(scene=>{for(const gas of scene.volumes){gas.color=[0,0,0];gas.density.fill(1);gas.sigma=.5/((gas.hi[2]-gas.lo[2]))}});assert.ok(black>.5&&black<.75,'exp(-.5) for a straight way: '+black)
 }
-initializeBooleans().then(async()=>{for(const run of [still,moving,gases,light])await run();console.log(JSON.stringify({passed:true},null,2))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1).slice(0,3000):error);process.exitCode=1})
+initializeBooleans().then(async()=>{for(const run of [still,streams,moving,gases,light])await run();console.log(JSON.stringify({passed:true},null,2))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1).slice(0,3000):error);process.exitCode=1})

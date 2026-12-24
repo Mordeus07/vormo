@@ -14,8 +14,8 @@ const permute=(x,seed)=>{
 }
 const scramble=(x,seed)=>reverse(permute(reverse(x),seed))
 export const mix=(a,b)=>{let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^b;h=Math.imul(h^h>>>15,0x2c1b3c6d);h=Math.imul(h^h>>>12,0x297a2d39);return h^h>>>15}
-const second=new Int32Array(32)
-for(let i=0,v=1<<31;i<32;i++){second[i]=v;v^=v>>>1}
+// The second dimension of the Sobol sequence, with its bits in reverse order: a product with Pascal's triangle.
+const pascal=x=>{x^=x>>>16;x^=(x&0xff00ff00)>>>8;x^=(x&0xf0f0f0f0)>>>4;x^=(x&0xcccccccc)>>>2;return x^(x&0xaaaaaaaa)>>>1}
 const scale=1/4294967296
 export function makeSampler(){
  let seed=0,index=0,dimension=0
@@ -25,9 +25,8 @@ export function makeSampler(){
   // Fill `pair` with the next two numbers in [0,1).
   next(){
    const key=mix(seed,dimension++),i=scramble(index,key)
-   let y=0
-   for(let n=i,k=0;n;n>>>=1,k++)if(n&1)y^=second[k]
-   pair[0]=(scramble(reverse(i),mix(key,1))>>>0)*scale
-   pair[1]=(scramble(y,mix(key,2))>>>0)*scale
+   // Reversing the bits twice does nothing, so only one reversal per number is left.
+   pair[0]=(reverse(permute(i,mix(key,1)))>>>0)*scale
+   pair[1]=(reverse(permute(pascal(i),mix(key,2)))>>>0)*scale
   }}
 }

@@ -16,7 +16,7 @@ export const empty=(name='Untitled')=>({format:'vormo/1',name,units:'m',nodes:[]
 export const defaults={pos:[0,0,0],rot:[0,0,0],scale:[1,1,1],size:[1,1,1],color:'#dbe2ed',metal:.2,rough:.4,glow:0,radius:0}
 export function validate(s){
  check(obj(s)&&s.format==='vormo/1'&&s.units==='m'&&typeof s.name==='string'&&s.name.length<100&&Array.isArray(s.nodes),'Expected a vormo/1 scene in metres')
- check(s.nodes.length<=6000,'Limit 6000 objects')
+ check(s.nodes.length<=30000,'Limit 30000 objects')
  let map=new Map(),cost=0
  for(let n of s.nodes){
  check(obj(n)&&typeof n.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,69}$/.test(n.id),'Use a short ID starting with a letter')
@@ -37,7 +37,7 @@ export function validate(s){
   const data=n.mesh
   ok(obj(data)&&Array.isArray(data.position)&&Array.isArray(data.normal)&&Array.isArray(data.uv)&&Array.isArray(data.index),'invalid derived mesh')
   const count=data.position.length/3
-  ok(Number.isInteger(count)&&count>2&&count<=600000&&data.normal.length===3*count&&data.uv.length===2*count&&data.index.length>0&&data.index.length%3===0&&data.index.length<=3000000,'invalid derived mesh dimensions')
+  ok(Number.isInteger(count)&&count>2&&count<=3000000&&data.normal.length===3*count&&data.uv.length===2*count&&data.index.length>0&&data.index.length%3===0&&data.index.length<=15000000,'invalid derived mesh dimensions')
   ok(data.position.every(Number.isFinite)&&data.normal.every(Number.isFinite)&&data.uv.every(Number.isFinite)&&data.index.every(i=>Number.isInteger(i)&&i>=0&&i<count),'invalid mesh data')
  }else ok(!('mesh'in n),'mesh data applies only to derived meshes')
  if('parent'in n)ok(typeof n.parent==='string','invalid parent')
@@ -50,7 +50,7 @@ export function validate(s){
  }else ok(!('points'in n),'points only apply to lathe, tube and extrude')
  cost+=triangleEstimate(n)
  }
- check(cost<1500000,'Geometry budget exceeded')
+ check(cost<5000000,'Geometry budget exceeded')
  for(let n of s.nodes){
  let p=n,depth=0
  while(p.parent!==undefined){p=map.get(p.parent);check(p,n.id+' — missing parent');check(++depth<=24,'Cycle or hierarchy deeper than 24 levels');check(p.kind==='group','Parent must be a group')}
@@ -65,7 +65,7 @@ function triangleEstimate(n){
  case 'group':return 0
  case 'box':return n.radius?12*(2*(d.box||(n.radius>.065?3:1))+1)**2:12
  case 'sphere':return 2*d.sphere[0]*(d.sphere[1]-1)
- case 'cylinder':return 4*d.circle
+ case 'cylinder':return 4*d.circle*(n.radius?1+2*d.bevel:1)
  case 'torus':return 2*d.torus[0]*d.torus[1]
  case 'lathe':return 2*d.circle*(n.points.length-1)
  case 'extrude':return 2*n.points.length*(2+2*(n.radius?d.bevel:0))
@@ -108,6 +108,20 @@ function removeLathePoles(g,points){
  g.setIndex(keep)
  return g
 }
+// A cylinder whose two edges are quarter circles. The flat ends keep the layout of a plain cylinder.
+function roundCylinder(x,y,z,r,{circle,bevel}){
+ const position=[],normal=[],uv=[],index=[],a=x/2,b=z/2,h=y/2,rows=[]
+ for(const s of [1,-1]){
+  const first=position.length/3,ra=a-r,rb=b-r;position.push(0,s*h,0);normal.push(0,s,0);uv.push(.5,.5)
+  if(ra<1e-9||rb<1e-9)continue
+  for(let i=0;i<circle;i++){const t=i/circle*2*Math.PI,p=Math.sin(t),q=Math.cos(t);position.push(p*ra,s*h,q*rb);normal.push(0,s,0);uv.push(.5+.5*q*ra/a,.5+.5*p*s*rb/b);const u=first+1+i,v=first+1+(i+1)%circle;index.push(first,...(s>0?[u,v]:[v,u]))}
+ }
+ for(const s of [1,-1])for(let k=0;k<=bevel;k++){const t=(s>0?k:bevel-k)/bevel*Math.PI/2;rows.push([r*(1-Math.sin(t)),s*(h-r+r*Math.cos(t)),Math.sin(t),s*Math.cos(t)])}
+ const start=position.length/3
+ for(const [inset,at,side,up] of rows)for(let i=0;i<=circle;i++){const t=i/circle*2*Math.PI,p=Math.sin(t),q=Math.cos(t),nx=p/(a||1),nz=q/(b||1),l=Math.hypot(nx,nz)||1;position.push(p*(a-inset),at,q*(b-inset));normal.push(nx/l*side,up,nz/l*side);uv.push(i/circle,.5+at/y)}
+ for(let j=0;j<rows.length-1;j++){if(rows[j][1]-rows[j+1][1]<1e-12)continue;for(let i=0;i<circle;i++){const u=start+j*(circle+1)+i,v=u+circle+1;if(a-rows[j][0]>1e-9)index.push(u,v,u+1);if(a-rows[j+1][0]>1e-9)index.push(v,v+1,u+1)}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(position,3));g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index);return g
+}
 function geometry(n){
  let [x,y,z]=n.size||defaults.size,r=n.radius||0,g
  const d=detailLevels[n.detail||'standard']
@@ -121,7 +135,7 @@ function geometry(n){
  }
  case 'box':return r?new RoundedBoxGeometry(x,y,z,d.box||(r>.065?3:1),r):new T.BoxGeometry(x,y,z)
  case 'sphere':return new T.SphereGeometry(1,...d.sphere).scale(x/2,y/2,z/2)
- case 'cylinder':return new T.CylinderGeometry(1,1,y,d.circle).scale(x/2,1,z/2)
+ case 'cylinder':if(r)return roundCylinder(x,y,z,Math.min(r,x/2,y/2,z/2),d);return new T.CylinderGeometry(1,1,y,d.circle).scale(x/2,1,z/2)
  case 'torus':return new T.TorusGeometry(x/2,r||x*.07,...d.torus)
  case 'lathe':g=removeLathePoles(new T.LatheGeometry(n.points.map(p=>new T.Vector2(...p)),d.circle),n.points);break
  case 'extrude':{let shape=new T.Shape(n.points.map(p=>new T.Vector2(...p)));shape.closePath();g=new T.ExtrudeGeometry(shape,{depth:z,bevelEnabled:!!r,bevelSegments:d.bevel,bevelSize:r,bevelThickness:r});break}
@@ -187,7 +201,7 @@ export function build(s){
  let g=shapes.get(k)
  const triangles=(g.index||g.attributes.position).count/3
  count+=triangles;if(!n.hidden)drawn+=triangles*(n.copies?.count||1)
- check(count<=1500000,'Too many triangles')
+ check(count<=5000000,'Too many triangles')
  o=n.copies?copied(n,g,mats.get(key),shapes):new T.Mesh(g,mats.get(key));o.receiveShadow=o.castShadow=true
  }
  o.name=n.id;o.userData.id=n.id

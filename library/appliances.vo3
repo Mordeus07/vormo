@@ -1,0 +1,175 @@
+// Household appliances in true sizes. They stand at the origin and look toward +Z.
+// Replace a material such as std_enamel by declaring it again in your own file.
+mat std_enamel lacquer #f1f1ee rough .16 coat 1
+mat std_inox brushed #c2c6ca rough .3
+mat std_black lacquer #101114 rough .12 coat 1
+mat std_matte #1c1d20 rough .5
+mat std_window glass #aeb6b8
+mat std_print #3a3d42 rough .6
+mat std_glow #58d8ff glow 1.6
+mat std_mint lacquer #8fc4b4 rough .2 coat 1
+mat std_water_jug glass
+mat std_seal rubber #3a3b3e
+mat std_iron_cast #1f2023 metal .5 rough .6
+mat std_toast #b8793e rough .95
+mat std_drum chrome #b9bec3 rough .25
+
+// Refrigerator with a freezer below.
+def fridge(tall) {
+ box body (60cm,tall-4cm,58cm) std_inox round 8mm at (0,tall/2+2cm,-2cm)
+ let split = tall*.36
+ box door_top (59.6cm,tall-split-6mm,5.6cm) std_inox round 1.2cm at (0,(tall+split)/2+3mm,30cm)
+ box door_low (59.6cm,split-6.6cm,5.6cm) std_inox round 1.2cm at (0,(split+5cm)/2+2mm,30cm)
+ box gap (58cm,tall-8cm,2cm) std_seal at (0,tall/2+2cm,27.4cm)
+ box handle_top (1.8cm,46cm,1.8cm) std_inox round 7mm at (-26cm,split+36cm,36.6cm)
+ box handle_low (1.8cm,34cm,1.8cm) std_inox round 7mm at (-26cm,split-26cm,36.6cm)
+ repeat i in 2 {
+  box post_top (1.4cm,1.4cm,4cm) std_inox at (-26cm,split+16cm+i*40cm,34.4cm)
+  box post_low (1.4cm,1.4cm,4cm) std_inox at (-26cm,split-40cm+i*28cm,34.4cm)
+  cylinder foot (2.4cm,4cm) std_matte at ((1-2*i)*25cm,2cm,22cm)
+  cylinder foot_back (2.4cm,4cm) std_matte at ((1-2*i)*25cm,2cm,-26cm)
+ }
+ box panel (13cm,3.4cm,3mm) std_black round 1mm at (0,tall-16cm,32.9cm)
+ text degrees "4 C" size 1.5cm depth .5mm std_glow at (0,tall-16cm,33.06cm)
+ allow overlap [*]
+}
+// Cooker with an oven, four gas burners and knobs.
+def stove() {
+ box body (60cm,80cm,58cm) std_enamel round 6mm at (0,45cm,0)
+ box top (60.4cm,3cm,60cm) std_inox round 8mm at (0,86.5cm,0)
+ box plinth (56cm,8cm,50cm) std_matte at (0,4cm,-1cm)
+ repeat i in 4 {
+  let x = (i%2*2-1)*14.5cm
+  let z = (floor(i/2)*2-1)*13.5cm
+  cylinder dish (8.4cm,1.4cm) std_matte round 5mm at (x,88.4cm,z)
+  cylinder burner (4.4cm+i%3*8mm,1.6cm) std_iron_cast round 5mm at (x,89.6cm,z)
+  repeat j in 4 {
+   box prong (1cm,1.2cm,9cm) std_iron_cast round 3mm turn (0,j*90,0) at (x+7cm*sin(j*90),90.8cm,z+7cm*cos(j*90))
+  }
+ }
+ repeat i in 3 {
+  box bar_z (1cm,3cm,55cm) std_iron_cast round 3mm at ((i-1)*28.4cm,89.4cm,0)
+  box bar_x (57.6cm,3cm,1cm) std_iron_cast round 3mm at (0,89.4cm,(i-1)*27cm)
+ }
+ box panel (59cm,10cm,2cm) std_inox round 4mm at (0,78cm,30cm)
+ repeat i in 5 {
+  cylinder knob (2.1cm,2.6cm) std_matte round 5mm turn (90,0,0) at ((i-2)*10.4cm,78cm,32cm)
+  box mark (2.4mm,1.4cm,3mm) std_enamel turn (0,0,i*24-30) at ((i-2)*10.4cm,78cm,33.3cm)
+ }
+ box door (58cm,46cm,3cm) std_black round 8mm at (0,46cm,30.4cm)
+ box glass (42cm,24cm,4mm) std_window round 1.6mm at (0,43cm,32cm)
+ box glass_frame (44cm,26cm,3mm) std_matte at (0,43cm,31.8cm)
+ cylinder handle (1.1cm,50cm) std_inox turn (0,0,90) at (0,65cm,36cm)
+ repeat i in 2 {
+  cylinder post (8mm,5cm) std_inox turn (90,0,0) at ((1-2*i)*21cm,65cm,33.6cm)
+ }
+ box drawer (58cm,12cm,2.4cm) std_enamel round 5mm at (0,15.4cm,30cm)
+ allow overlap [*]
+}
+// Front-loading washing machine with a glass door.
+def washing_machine() {
+ box raw (60cm,84cm,56cm) std_enamel round 1cm at (0,43cm,0)
+ cylinder hole (17.5cm,42cm) turn (90,0,0) at (0,40cm,16cm)
+ subtract body raw [hole]
+ lathe drum [(0,0),(17cm,0),(17cm,34cm),(17.4cm,34cm),(17.4cm,-4mm),(0,-4mm),(0,0)] std_drum turn (90,0,0) at (0,40cm,11cm)
+ repeat i in 3 {
+  box paddle (3cm,5cm,28cm) std_drum round 1.2cm turn (0,0,i*120) at (-15cm*sin(i*120),40cm+15cm*cos(i*120),10cm)
+ }
+ ring rim (18.4cm,2.2cm) std_inox at (0,40cm,28.4cm)
+ lathe door [(0,3cm),(9cm,2cm),(14cm,-1cm),(16.6cm,-4cm),(17.4cm,-3.6cm),(14.4cm,2mm),(9cm,3cm),(0,4cm)] std_window smooth turn (90,0,0) at (0,40cm,28cm)
+ box latch (3cm,7cm,2cm) std_matte round 7mm at (20.4cm,40cm,30cm)
+ box panel (59cm,12cm,1.6cm) std_enamel round 5mm at (0,78cm,28.6cm)
+ box drawer (17cm,9cm,1.6cm) std_enamel round 5mm at (-19.6cm,78cm,29.4cm)
+ cylinder knob (3.4cm,2.6cm) std_inox round 5mm turn (90,0,0) at (4cm,78cm,30.4cm)
+ box screen (11cm,4.4cm,3mm) std_black round 1mm at (18cm,79cm,29.5cm)
+ text time "1:20" size 2.2cm depth .5mm std_glow at (18cm,79cm,29.66cm)
+ repeat i in 4 {
+  cylinder button (7mm,6mm) std_inox round 2mm turn (90,0,0) at (13.4cm+i*3cm,75cm,29.6cm)
+ }
+ box flap (12cm,7cm,6mm) std_enamel round 2mm at (20cm,8cm,28.2cm)
+ repeat i in 4 {
+  cylinder foot (2.4cm,2.4cm) std_matte at ((i%2*2-1)*25cm,1.2cm,(floor(i/2)*2-1)*23cm)
+ }
+ allow overlap [*]
+}
+def microwave() {
+ box raw (48cm,27cm,34cm) std_inox round 8mm at (0,14.5cm,0)
+ box room (31cm,20cm,30cm) at (-6.4cm,14.6cm,4cm)
+ subtract body raw [room]
+ box inside (30.8cm,3mm,28cm) std_enamel at (-6.4cm,4.9cm,3cm)
+ cylinder plate (12.6cm,6mm) std_water_jug round 2mm at (-6.4cm,6.4cm,2cm)
+ cylinder pin (2cm,1.4cm) std_matte at (-6.4cm,5.6cm,2cm)
+ box door (34.6cm,26cm,2cm) std_window round 5mm at (-6.4cm,14.5cm,18cm)
+ box door_low (34.6cm,3.6cm,2.4cm) std_black round 4mm at (-6.4cm,3.4cm,18cm)
+ box door_top (34.6cm,3.6cm,2.4cm) std_black round 4mm at (-6.4cm,25.6cm,18cm)
+ box panel (12.4cm,26cm,2.4cm) std_black round 4mm at (17.6cm,14.5cm,18cm)
+ text time "12:45" size 1.9cm depth .5mm std_glow at (17.6cm,23.4cm,19.22cm)
+ repeat i in 12 {
+  box key (2.6cm,1.7cm,2mm) std_matte round .8mm at (14.4cm+i%3*3.2cm,18.6cm-floor(i/3)*2.6cm,19.2cm)
+ }
+ box open_key (9cm,2.6cm,3mm) std_inox round 1mm at (17.6cm,5.6cm,19.2cm)
+ cylinder handle (8mm,20cm) std_inox at (9.4cm,14.5cm,22cm)
+ repeat i in 2 {
+  cylinder post (6mm,4cm) std_inox turn (90,0,0) at (9.4cm,14.5cm+(1-2*i)*8cm,20.4cm)
+  cylinder foot (1.6cm,1.2cm) std_matte at ((1-2*i)*19cm,6mm,12cm)
+ }
+ allow overlap [*]
+}
+// Electric kettle on its base, 25 cm tall.
+def kettle() {
+ cylinder base (8.6cm,2cm) std_matte round 6mm at (0,1cm,0)
+ lathe body [(0,1.9cm),(7.8cm,1.9cm),(8.2cm,3cm),(8cm,8cm),(6.8cm,17cm),(6cm,20.4cm),(0,20.4cm)] std_inox smooth detail high
+ lathe lid [(0,20.2cm),(6cm,20.2cm),(5.7cm,21cm),(3cm,22cm),(0,22.3cm)] std_matte smooth
+ cylinder knob (1.1cm,1.8cm) std_matte round 5mm at (0,23cm,0)
+ extrude spout (3.6cm) [(0,0),(3cm,0),(5.4cm,4.4cm),(4.6cm,4.6cm),(0,3cm)] std_inox corner 5mm turn (0,180,0) at (-7.4cm,18cm,0)
+ tube handle (1.25cm) [(5.6cm,19.6cm,0),(9.6cm,20.2cm,0),(12cm,17cm,0),(11.6cm,10cm,0),(8cm,5.6cm,0)] std_matte cap
+ overlay gauge on body facing front rect (1.4cm,9cm) at (0,10cm) round 6mm raise .8mm std_window
+ box switch (1.6cm,2.4cm,6mm) std_glow round 2mm turn (0,90,0) at (9.6cm,5.2cm,0)
+ allow overlap [*]
+}
+// Toaster with two slices of bread.
+def toaster() {
+ hull raw mat std_mint ends (3cm,3cm) {
+  top [(-9cm,17cm),(-7cm,19cm),(7cm,19cm),(9cm,17cm)]
+  bottom [(-9cm,1.4cm),(9cm,1.4cm)]
+  width [(-9cm,27cm),(9cm,27cm)]
+  square .8
+ }
+ repeat i in 2 {
+  box slot (19cm,14cm,2.8cm) at (0,14cm,(i*2-1)*3.4cm)
+  hull toast mat std_toast ends (2mm,2mm) at (0,0,(i*2-1)*3.4cm) {
+   top [(-8mm,22.4cm),(8mm,22.4cm)]
+   bottom [(-8mm,7.4cm),(8mm,7.4cm)]
+   width [(-8mm,12cm),(8mm,12cm)]
+   square .8
+  }
+ }
+ subtract body raw [slot_*]
+ box base (25cm,2cm,17cm) std_matte round 6mm at (0,1cm,0)
+ box lever (1.6cm,1.4cm,5cm) std_inox round 5mm at (14.2cm,12cm,0)
+ box track (5mm,9cm,1cm) std_matte round 2mm at (13.4cm,11cm,0)
+ cylinder dial (1.7cm,1.4cm) std_inox round 4mm turn (0,0,90) at (13.8cm,5cm,4cm)
+ strip band on body facing front [(-11cm,5cm),(11cm,5cm)] width 4mm raise .6mm std_inox
+ allow overlap [*]
+ allow floating [*]
+}
+// Steam iron, 27 cm long, standing on its sole.
+def iron() {
+ hull sole mat std_inox ends (2mm,2mm) {
+  top [(-12cm,1cm),(14cm,1cm)]
+  bottom [(-12cm,0),(14cm,0)]
+  width [(-12cm,10cm),(0,11cm),(8cm,7.4cm),(14cm,8mm)]
+  square .9
+ }
+ hull body mat std_enamel ends (2.4cm,5mm) {
+  top [(-11.6cm,6cm),(-6cm,7cm),(4cm,6.4cm),(10cm,3.6cm),(13.4cm,1.6cm)]
+  bottom [(-11.6cm,9mm),(13.4cm,9mm)]
+  width [(-11.6cm,9.4cm),(0,10.2cm),(8cm,6.8cm),(13.4cm,1cm)]
+  square .5
+ }
+ tube handle (1.5cm) [(0,5.4cm,8cm),(0,10.4cm,6cm),(0,12cm,0),(0,11.6cm,-7cm),(0,6cm,-10.4cm)] std_matte cap
+ cylinder dial (2.6cm,1cm) std_glow round 3mm at (0,7.2cm,-1cm)
+ cylinder steam (8mm,1.4cm) std_matte round 3mm turn (24,0,0) at (0,11.4cm,6.6cm)
+ cable cord (3.4mm) [(0,11cm,-9cm),(0,13cm,-14cm),(3cm,8cm,-19cm),(7cm,5mm,-24cm)] std_matte
+ allow overlap [*]
+}

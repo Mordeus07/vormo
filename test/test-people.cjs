@@ -41,8 +41,8 @@ function young(){
 }
 function old(young){
  const model=compile('person p height 1.7m age 78 beard .6 haircut short detail standard\n',{},quiet),beard=points(nodeOf(model,'p_beard').mesh),lips=model.parts.get('p_mouth')
- assert.ok(beard.length>10000);const xs=beard.map(p=>p[0]);near(Math.max(...xs),-Math.min(...xs),.012,'The beard has two sides')
- assert.ok(Math.min(...beard.map(p=>p[1]))<lips.bottom-.02)
+ assert.ok(beard.length>10000);const xs=beard.map(p=>p[0]);near(xs.reduce((a,b)=>Math.max(a,b)),-xs.reduce((a,b)=>Math.min(a,b)),.012,'The beard has two sides')
+ assert.ok(beard.reduce((low,p)=>Math.min(low,p[1]),9)<lips.bottom-.02)
  const a=roughness(young,'p_head'),b=roughness(model,'p_head');assert.equal(a.size,1024);assert.ok(a.average>.03&&a.average<.3,'Pores '+a.average);assert.ok(b.average>a.average*1.25,'Wrinkles '+b.average+' against '+a.average)
 }
 function folds(){
@@ -54,4 +54,50 @@ function folds(){
  const wide=studio(plain,'perspective','draft').metrics,close=studio(compile('camera from (0,1.6m,1.2m) to (0,1.6m,0) lens 85\nperson p height 1.7m haircut bald detail low',{},quiet),'perspective','draft').metrics
  assert.ok(close.coverage===undefined||close.coverage>wide.coverage*.8)
 }
-initializeBooleans().then(()=>{old(young());folds();console.log(JSON.stringify({passed:true},null,2))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1).slice(0,3000):error);process.exitCode=1})
+// Hats and sweaters are cut to the person who wears them.
+function clothes(){
+ const bare=compile('person p height 1.8m age 40 haircut short sleeves 1\n',{},quiet),model=compile('person p height 1.8m age 40 haircut short sleeves 1 top rollneck shirt #20304a hat captain\n',{},quiet),head=points(nodeOf(bare,'p_head').mesh),part=id=>model.parts.get(id)
+ for(const id of ['p_hat','p_hat_band','p_hat_visor','p_hat_cord','p_hat_badge','p_collar'])assert.ok(nodeOf(model,id),id)
+ // The hat sits on the head: it covers the crown, leaves the eyes free, and the band is hardly wider than the skull.
+ const crown=Math.max(...head.map(p=>p[1])),eye=(part('p_eye_left').lo[1]+part('p_eye_left').hi[1])/2,band=points(nodeOf(model,'p_hat_band').mesh);assert.ok(part('p_hat').hi[1]>crown+.005);assert.ok(Math.min(...band.map(p=>p[1]))>eye+.005)
+ const skull=head.filter(p=>p[1]>eye+.03),wide=Math.max(...skull.map(p=>p[0]));assert.ok(part('p_hat_band').hi[0]>wide&&part('p_hat_band').hi[0]<wide+.012,'Band '+part('p_hat_band').hi[0]+' skull '+wide)
+ assert.ok(part('p_hat_visor').hi[2]>Math.max(...head.map(p=>p[2])),'The visor stands out over the face')
+ // No hair of a short haircut is left above the band, and the hat moves with the head.
+ assert.ok(Math.max(...points(nodeOf(model,'p_hair').mesh).map(p=>p[1]))<crown);assert.equal(model.scene.motion.attachments.find(a=>a.part==='p_hat').joint,'head')
+ // The collar closes around the neck below the chin and reaches into the sweater.
+ const collar=part('p_collar');assert.ok(collar.hi[1]<eye-.06&&collar.lo[1]<part('p_shirt').hi[1]-.01);near((collar.lo[0]+collar.hi[0])/2,0,.004);const wideAt=(list,y)=>{const x=list.filter(p=>Math.abs(p[1]-y)<.005).map(p=>p[0]);return Math.max(...x)-Math.min(...x)}
+ // Two layers of wool on each side of the neck, at every height that is seen.
+ for(const down of [.01,.02,.03,.04]){const y=collar.hi[1]-down,more=wideAt(points(nodeOf(model,'p_collar').mesh),y)-wideAt(head,y);assert.ok(more>.012&&more<.04,'Collar '+more)}
+ const settings=model.scene.presentation.surfaces;assert.equal(settings.p_shirt.pattern.style,'knit');assert.equal(settings.p_collar.pattern.color,'#20304a');assert.ok(nodeOf(model,'p_shirt').mesh.uv.some(x=>x))
+ for(const hat of ['cap','beanie','brim','chef','hard'])assert.ok(nodeOf(compile('person p detail low hat '+hat+' hat_color #334455\n',{},quiet),'p_hat').color==='#334455',hat)
+ assert.throws(()=>compile('person p hat captian\n',{},quiet),error=>/captain/.test(JSON.stringify(error.report)))
+}
+// Jackets, coats, vests, ties and aprons lie over the shirt and move with the body.
+function outerwear(){
+ const kinds=['jacket','coat','vest','chef'],model=compile(kinds.map((kind,i)=>'person '+kind+' height 1.8m detail low wear '+kind+' #304050'+(kind==='jacket'?' tie #a01c20':kind==='chef'?' apron #222222 hat chef':'')+' at ('+i*2+'m,0,0)').join('\n')+'\n',{},quiet),part=(who,id)=>model.parts.get(who+'_'+id)
+ for(const kind of kinds){
+  const own=part(kind,kind),shirt=part(kind,'shirt');for(const id of [kind,kind+'_trim',kind+'_buttons',kind+'_edge'])assert.ok(points(nodeOf(model,kind+'_'+id).mesh).every(p=>p.every(Number.isFinite)),kind+' '+id);assert.equal(nodeOf(model,kind+'_'+kind).color,'#304050')
+  // It hangs outside the shirt in front and behind, and the trim lies on it.
+  assert.ok(own.lo[2]<shirt.lo[2]&&own.hi[2]>shirt.hi[2]-.004,kind);const trim=part(kind,kind+'_buttons');assert.ok(trim.hi[2]>own.lo[2]+.1&&trim.hi[2]<own.hi[2]+.03,kind+' buttons');assert.ok(model.scene.motion.skins.some(skin=>skin.part===kind+'_'+kind),kind+' follows the bones')
+ }
+ // Hems: a coat reaches below the hands, a vest ends at the belt and leaves the arms to the shirt.
+ assert.ok(part('coat','coat').lo[1]<.62*1.02&&part('jacket','jacket').lo[1]>.75);assert.ok(part('vest','vest').width<part('vest','shirt').width-.08);assert.ok(Math.abs(part('jacket','jacket').width-part('jacket','shirt').width)<.09)
+ // The tie shows in the opening, and the apron covers the front.
+ assert.ok(part('jacket','tie').width<.1&&part('jacket','tie').height>.35);assert.ok(part('jacket','shirt_collar'));const apron=part('chef','apron');assert.ok(apron.hi[2]>part('chef','chef').hi[2]&&apron.height>.7);assert.ok(part('chef','hat').hi[1]>part('chef','head').hi[1]+.08)
+ assert.throws(()=>compile('person p wear jaket\n',{},quiet),error=>/jacket/.test(JSON.stringify(error.report)))
+}
+// Ready poses keep the feet on the ground and the bones as long as they are.
+function poses(){
+ const all=['stand','sit','kneel','walk','run','wave','cheer','point','hips','hold','ride'],model=compile(all.map((pose,i)=>'person '+pose+' height 1.8m detail low pose '+pose+' at ('+i*2+'m,0,0)').join('\n')+'\n',{},quiet),part=(who,id)=>model.parts.get(who+'_'+id),tops={}
+ for(const [i,who] of all.entries()){
+  const own=[...model.parts.values()].filter(p=>p.figure===who),low=Math.min(...own.map(p=>p.bottom));near(low,0,who==='stand'?.004:1e-6,who);tops[who]=part(who,'head').top
+  for(const id of ['shirt','trousers','hand_left','shoe_right'])assert.ok(points(nodeOf(model,who+'_'+id).mesh).every(p=>p.every(Number.isFinite)),who+' '+id);near(part(who,'head').width,part('stand','head').width,.012,who+' '+i)
+ }
+ assert.ok(tops.sit<tops.stand-.35&&tops.sit>1.2,'Sitting '+tops.sit);assert.ok(tops.kneel<tops.stand-.3);near(tops.wave,tops.stand,.01)
+ assert.ok(part('wave','hand_left').bottom>part('wave','head').lo[1]);assert.ok(part('wave','hand_right').top<1.05);assert.ok(part('cheer','hand_right').bottom>1.6);assert.ok(part('point','hand_right').hi[2]>.55);assert.ok(part('hold','hand_left').hi[2]>.35)
+ // The seat lies about .27 of the height above the feet.
+ const seat=points(nodeOf(model,'sit_trousers').mesh).filter(p=>p[2]<.05).reduce((m,p)=>Math.min(m,p[1]),9);near(seat/1.8,.27,.03,'Seat')
+ assert.throws(()=>compile('person p detail low pose sit\nact a on p duration 1 {\n idle\n}\n',{},quiet),error=>/already holds the pose/.test(error.report.message))
+ const dressed=compile('person p detail low glasses sun gloves #202020 top sweater\n',{},quiet),lens=dressed.parts.get('p_lenses'),eye=dressed.parts.get('p_eye_left');assert.ok(lens.back>eye.hi[2]-.012&&lens.bottom<eye.y&&lens.top>eye.y&&lens.hi[0]>eye.hi[0]);assert.equal(nodeOf(dressed,'p_hand_left').color,'#202020');assert.ok(dressed.parts.get('p_shirt').width>model.parts.get('stand_shirt').width+.02,'Long sleeves')
+}
+initializeBooleans().then(()=>{old(young());folds();clothes();outerwear();poses();console.log(JSON.stringify({passed:true},null,2))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1).slice(0,3000):error);process.exitCode=1})

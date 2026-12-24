@@ -51,7 +51,7 @@ function clearance(s){
  if(!first.length||!second.length||new Set(all.map(part=>part.id)).size!==all.length)s.failHead('CLEARANCE','Clearance needs two part lists without repeated parts','List the moving parts first and the parts to avoid second.')
  if(minimum<=0||minimum>10000)s.failHead('CLEARANCE','Clearance must be a positive distance','Use a small distance such as .2mm to test for collisions only.',{minimum})
  if(start<0||finish>clip.duration||start>=finish)s.failHead('CLEARANCE','Invalid clearance interval','Use increasing times within the clip.',{duration:clip.duration})
- if(++c.poseChecks>64)s.failHead('LIMIT','Clearance check budget exceeded','Use at most 64 clearance checks. Group parts in lists.')
+ if(++c.poseChecks>400)s.failHead('LIMIT','Clearance check budget exceeded','Use at most 400 clearance checks. Group parts in lists.')
  c.defer(s,()=>{
   const hidden=all.find(part=>c.consumed.has(part.id))
   if(hidden)s.failHead('CLEARANCE','Part '+hidden.id+' was consumed by another operation','Check the final visible part.',{part:hidden.id})
@@ -79,7 +79,7 @@ function pose(s,verb){
  if(time<0||time>clip.duration||minimum<=0)s.failHead('RIG','Invalid pose time or minimum ratio','Use a clip time and a positive ratio such as .98.',{duration:clip.duration})
  const skin=c.skinBinds.get(part.id)
  if(skin?.rig!==clip.rig)s.failHead('RIG','Part is not skinned to the rig of this clip','Bind the part with skin first.',{part:part.id})
- if(++c.poseChecks>64)s.failHead('LIMIT','Pose check budget exceeded','Use at most 64 clearance and pose checks.')
+ if(++c.poseChecks>400)s.failHead('LIMIT','Pose check budget exceeded','Use at most 400 clearance and pose checks.')
  c.defer(s,()=>{
   if(verb==='volume'&&!c.report(part).watertight)s.failHead('RIG','Volume needs a closed part','Run check watertight first.',{partLine:part.line})
   const measured=c.withModel([c.nodes.get(part.id)],model=>measureSkin({mesh:model.objects.get(part.id),skin,rig:c.rigs.get(clip.rig),clip,time}))
@@ -191,7 +191,7 @@ function intersections(s){
 }
 function probe(s,verb){
  const {c}=s,part=s.ref()
- if(++c.probeCount>256)s.failHead('LIMIT','Probe budget exceeded','Use at most 256 clearance and solid checks.')
+ if(++c.probeCount>2000)s.failHead('LIMIT','Probe budget exceeded','Use at most 2000 clearance and solid checks.')
  const outside=p=>p.some(x=>Math.abs(x)>10000),place=(p,frame)=>frame?new Vector3(...p).applyMatrix4(frame).toArray():p
  let run
  if(verb==='solid'){
@@ -293,8 +293,8 @@ function contact(s,verb){
  different(s,a,b)
  let minimum=0,maximum=Infinity
  if(verb==='gap'){
-  s.take('min');minimum=s.length()
-  if(s.eat('max'))maximum=s.length()
+  if(s.eat('max')){maximum=s.length();if(s.eat('min'))minimum=s.length()}
+  else{s.take('min');minimum=s.length();if(s.eat('max'))maximum=s.length()}
   if(minimum<0||maximum<minimum)s.failHead('CHECK','Invalid gap range','Use nonnegative distances with min below max.')
  }
  c.defer(s,()=>{

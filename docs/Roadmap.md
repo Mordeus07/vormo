@@ -13,6 +13,7 @@ Vormo is a language in which AI agents write, check and render 3D models. Each m
 | 0.13 | A language agents get right sooner | Automatic review, all errors at once, images of broken models, units, conditions, placed groups, includes, exact contact, edge rounding, blobs, automatic weights, images and unwrapping |
 | 0.15 | A name of its own | Renamed from N3 to Vormo |
 | 0.16 | From toys to films and factories | Panels with even walls, images, traced light, exact STEP, landscapes and cities, people and animals, hair, fur, cloth, liquids, smoke and fire |
+| 0.17 | Anything from one sentence | Smooth bodies from outlines, real windows, letters, springs, threads, rivets, trees, birds and fish, 44 patterns, 45 finishes, places for the picture, 17 libraries with more than 100 things, import of GLB, STL and OBJ, a page to turn each model, an editor extension, and photos twice as fast |
 | next | Evidence | Comparison with Blender Python |
 
 ## Next: comparison with Blender Python
@@ -22,9 +23,8 @@ Give the same model identical briefs and follow-up edits in both workflows, with
 ## Candidates after that
 
 - Clips that play together, and a part that touches itself during a clip
-- Import of GLB parts as fixed geometry
 - People: more face types, ethnic variety and clothes such as jackets, and quicker building
 - Exact STEP faces where several large fillets meet
 - Vessels that move while a liquid is in them
 - Faster checks through reuse of unchanged parts
-- An editor extension with highlighting and live errors
+- An editor extension that completes names and sizes

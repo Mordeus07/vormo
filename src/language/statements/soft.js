@@ -2,6 +2,7 @@ import {Euler,Matrix3,Quaternion,Vector3} from 'three'
 import {makeCollider,makeSheet,sheetMesh} from '../../cloth.js'
 import {makeRig} from '../../rig.js'
 import {dice} from '../../figure/hair.js'
+import {addExtra} from './hull.js'
 
 export const topLevel=['fur','cloth']
 const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1],a[2]+k*b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const n=Math.hypot(...a)||1;return a.map(x=>x/n)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
@@ -21,6 +22,13 @@ function fur(s){
  }
  if(!(o.length>0))s.failHead('FUR','Fur needs a length','Add length 2cm.')
  if(!(o.lean>=0&&o.lean<=1)||!(o.curl>=0&&o.curl<=1)||!(o.vary>=0&&o.vary<=1))s.failHead('RANGE','lean, curl and vary go from 0 to 1','Use lean 0 for hair that stands up and 1 for hair that lies flat.')
+ // The coat that an animal comes with makes room for the one that is written.
+ const own=target.figure&&c.parts.get(target.id.replace(/_[a-z]+$/,'')+{body:'_fur',ruff:'_ruff_fur',mane:'_mane_fur'}[target.id.split('_').at(-1)]);if(own?.auto){c.consumed.add(own.id);c.skinBinds.delete(own.id)}
+ growFur(s,{id,target,o,material})
+}
+// Grow hair on a part. `extra` parts belong to a statement that makes more than the hair.
+export function growFur(s,{id,target,o,material=null,extra=false}){
+ const {c}=s
  const node=c.nodes.get(target.id),figure=target.figure&&c.figures.get(target.figure)
  const mesh=c.withModel([node],model=>{
   const object=model.objects.get(target.id),{position,normal,uv}=object.geometry.attributes,index=object.geometry.index,turn=new Matrix3().getNormalMatrix(object.matrixWorld),v=new Vector3(),out={p:[],n:[],uv:[],index:index?Array.from(index.array):Array.from({length:position.count},(_,i)=>i)}
@@ -30,7 +38,7 @@ function fur(s){
  const sums=[0]
  for(let i=0;i<mesh.index.length;i+=3){const [a,b,d]=[0,1,2].map(k=>mesh.p[mesh.index[i+k]]);sums.push(sums.at(-1)+Math.hypot(...cross(add(b,a,-1),add(d,a,-1)))/2)}
  const area=sums.at(-1),count=o.count??Math.round(Math.min(40000,Math.max(500,area/(o.length*.055)**2/2.5)))
- if(!Number.isInteger(count)||count<1||count>150000)s.failHead('RANGE','Invalid number of hairs','Use 1000 to 150000.')
+ if(!Number.isInteger(count)||count<1||count>600000)s.failHead('RANGE','Invalid number of hairs','Use 1000 to 600000.')
  const width=o.width??Math.min(o.length*.11,Math.sqrt(area/count)*.5),random=dice(o.seed),segments=o.curl||o.length>.06?5:3,skin=c.skinBinds.get(target.id),out={position:[],normal:[],uv:[],index:[]},indices=[],weights=[]
  const comb=o.comb?unit(o.comb):figure?.legs.length===4?unit([0,-.35,-1]):[0,-1,0],top=target.top,low=target.bottom
  for(let k=0;k<count;k++){
@@ -56,7 +64,7 @@ function fur(s){
  const made={kind:'mesh',id,mesh:out,doubleSided:true,...(material?c.materials.get(material):{...c.finishOf(target.id),rough:.8,metal:0})}
  c.count(s,out.index.length/3,'Use a smaller count.')
  const box=c.withModel([made],model=>c.boundsOf(model.box(model.root))),part={id,line:s.head.line,kind:'fur',on:target.id,hairs:count,lengthM:o.length,...box}
- c.addPart(s,made,part)
+ if(extra){part.auto=true;part.figure=target.figure;addExtra(c,made,part)}else c.addPart(s,made,part)
  // The hair takes its color from the skin right below it.
  if(material)c.paint(id,{material})
  else if(c.surfaceSettings[target.id]){const {scatter,coat,...rest}=c.surfaceSettings[target.id];c.surfaceSettings[id]=rest}

@@ -1,20 +1,27 @@
-import {FluidError,fillVessel,liquidSkin,makeLiquid,solidField} from '../../fluid.js'
+import {FluidError,fillVessel,liquidSkin,makeLiquid,solidField,streamMesh} from '../../fluid.js'
 import {finishes} from '../../looks.js'
+import {nameOf,recall} from '../../memory.js'
 import {makeRig} from '../../rig.js'
 
 export const topLevel=['liquid']
 const vesselParts=s=>(s.peek()==='['?s.partList():[s.ref({group:true})]).flatMap(part=>part.group?s.c.visibleMembers(part):part)
+const filled=(c,vessel,want)=>{const nodes=vessel.map(part=>c.nodes.get(part.id));return recall(nameOf('fill',nodes,want),()=>c.withModel(nodes,model=>fillVessel(vessel.map(part=>model.objects.get(part.id)),want)))}
 const milli=x=>Math.round(x*1e8)/100
 // liquid tea in cup volume 200ml mat tea
 // liquid wave box (20cm,30cm,10cm) at (0,15cm,0) over tank clip dam duration 2
 // liquid stream pour 250ml at (0,30cm,0) radius 6mm speed (0,-.8,0) seconds 1.5 over glass clip serve duration 3
+// liquid jet from (0,12cm,0) onto coffee width 2.5mm mat coffee
 function liquid(s){
- const {c}=s,id=c.newId(s),o={sources:[],solids:[],speed:null,floor:null,points:9000,thick:.05,clip:null,fill:null},words=['in','volume','level','full','box','ball','pour','at','radius','speed','seconds','over','fill','floor','points','thick','clip','mat']
- let material=null,vessel=null,want=null
+ const {c}=s,id=c.newId(s),o={sources:[],solids:[],speed:null,floor:null,points:9000,thick:.05,clip:null,fill:null},words=['in','from','onto','width','volume','level','full','box','ball','pour','at','radius','speed','seconds','over','fill','floor','points','thick','clip','mat']
+ let material=null,vessel=null,want=null,jet=null
  const source=t=>o.sources.at(-1)||s.fail('LIQUID','Name the liquid first','Write box (w,h,d), ball r or pour 250ml before its place and speed.',{},t)
  while(s.peek()){
   const t=s.tok(),key=s.name()
   if(key==='in')vessel=vesselParts(s)
+  else if(key==='from')jet={from:s.lengths(3),speed:[0,-.15,0],width:.0025}
+  else if(jet&&key==='onto'){const part=s.ref();jet.bottom=part.top;jet.onto=part.id}
+  else if(jet&&key==='width')jet.width=s.length()
+  else if(jet&&key==='speed')jet.speed=s.tuple(3)
   else if(key==='volume')want={volume:s.volume()}
   else if(key==='level')want={level:s.length()}
   else if(key==='full')want={share:s.number()}
@@ -45,12 +52,21 @@ function liquid(s){
   return part
  }
  try{
+  if(jet){
+   // A stream that runs on and on, such as coffee into a cup or water from a tap. It needs no simulation.
+   if(vessel||o.sources.length||o.clip)s.failHead('LIQUID','from ... onto draws one steady stream','Use pour ... clip for liquid that moves, and in for liquid that stands.')
+   if(jet.bottom===undefined)s.failHead('LIQUID','Where the stream lands is missing','Add onto and the part below, such as onto coffee.')
+   if(!(jet.width>=.0002&&jet.width<=1))s.failHead('RANGE','Invalid width','Use the width where the stream leaves, such as 2.5mm.')
+   if(!(jet.from[1]-jet.bottom>jet.width))s.failHead('LIQUID','The stream starts below its target','Start it above '+jet.onto+', whose top is at '+Math.round(jet.bottom*1e4)/10+'mm.',{topM:jet.bottom})
+   const {mesh,flow,landingSpeed,end,lastWidth}=streamMesh({...jet,bottom:jet.bottom-Math.min(.0008,jet.width*.4)})
+   add(id,mesh,{flowMlPerSecond:Math.round(flow*1e8)/100,landsAt:end,landingSpeed:Math.round(landingSpeed*100)/100,footWidthM:lastWidth});return
+  }
   if(vessel){
    if(o.sources.length||o.clip)s.failHead('LIQUID','in is for liquid that stands still','For moving liquid write over '+vessel[0].id+' instead of in.')
    if(!want)s.failHead('LIQUID','How much liquid is missing','Add volume 200ml, level 5cm or full .8.')
    if(!((want.volume??want.level??want.share)>0)||want.share>1)s.failHead('RANGE','Invalid amount of liquid','Use a positive volume or level, or full with a share up to 1.')
    closed(vessel)
-   const {mesh,volume,capacity,level,depth,rim}=c.withModel(vessel.map(part=>c.nodes.get(part.id)),model=>fillVessel(vessel.map(part=>model.objects.get(part.id)),want))
+   const {mesh,volume,capacity,level,depth,rim}=filled(c,vessel,want)
    add(id,mesh,{volumeMl:milli(volume),capacityMl:milli(capacity),levelM:level,depthM:depth,belowRimM:rim-level});return
   }
   if(!o.sources.length)s.failHead('LIQUID','No liquid','Write in cup volume 200ml for still liquid, or box, ball or pour for moving liquid.')
@@ -71,7 +87,7 @@ function flow(s,id,o,add){
    if(!(quick<8))s.failHead('RANGE','The liquid would leave at '+Math.round(quick*10)/10+' m/s','Use a wider radius or more seconds.')}
  }
  let pool=null
- if(o.fill){if(!o.solids.length)s.failHead('LIQUID','fill needs a vessel','Add over with the parts of the vessel.');pool=c.withModel(o.solids.map(part=>c.nodes.get(part.id)),model=>fillVessel(o.solids.map(part=>model.objects.get(part.id)),{volume:o.fill}))}
+ if(o.fill){if(!o.solids.length)s.failHead('LIQUID','fill needs a vessel','Add over with the parts of the vessel.');pool=filled(c,o.solids,{volume:o.fill})}
  const total=sizes.reduce((a,b)=>a+b,0)+(pool?.volume||0),spacing=Math.cbrt(total/o.points)
  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],reach=(p,r)=>{for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[k]-r[k]);hi[k]=Math.max(hi[k],p[k]+r[k])}}
  for(const part of o.solids)reach([0,1,2].map(k=>(part.lo[k]+part.hi[k])/2),[0,1,2].map(k=>(part.hi[k]-part.lo[k])/2))

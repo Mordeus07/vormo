@@ -2,9 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {isMainThread} from 'node:worker_threads'
 import {createInterface} from 'node:readline'
+import {advise} from './advice.js'
 import {build,glb} from './core.js'
 import {initializeBooleans} from './boolean.js'
 import {simplifyFar} from './lod.js'
+import {makePage} from './page.js'
 import {compile,CompileError} from './language/compiler.js'
 import {reference,specification} from './language/reference.js'
 import version from 'vormo-version'
@@ -38,6 +40,7 @@ Options
  --photo               trace light rays for a realistic picture   --samples=n  rays per pixel
  --quality=draft|standard|final   --view=perspective|front|side|top   --flat
  --look=studio|daylight|dusk|neon   --lights   --lod also build lighter files for distant views
+ --page                build also writes an HTML page that shows the model in any browser, to turn and play
  --camera=azimuth,elevation       direction in degrees, 0 looks at the front
  --focus=part,group               fill the frame with these parts
  --clip=name --time=seconds       pose of the image
@@ -71,6 +74,17 @@ const flat=(result,angle='perspective')=>{
  if(!angles.includes(angle))throw Error('Choose '+angles.join(', '))
  const m=build(result.scene)
  try{return render(m,angle)}finally{m.dispose()}
+}
+// Long pictures say on stderr how far they are and how long it still takes. The result on stdout stays plain JSON.
+function tellProgress(quality){
+ const live=process.stderr.isTTY;let said=-1e9,warned=false
+ return ({done,total,known,seconds,finished})=>{
+  if(finished){if(live&&said>0)process.stderr.write('\r'+' '.repeat(60)+'\r');return}
+  if(!known||seconds<2||done/total<.02||seconds-said<(live?1:15))return
+  said=seconds;const share=Math.min(.99,done/total),left=seconds/share-seconds,text='photo '+Math.round(share*100)+'%, about '+(left<90?Math.max(1,Math.round(left/5)*5)+' s':Math.round(left/60)+' min')+' left'
+  process.stderr.write(live?'\r'+text.padEnd(60):text+'\n')
+  if(!warned&&left>300){warned=true;process.stderr.write((live?'\n':'')+(quality==='final'?'This takes long. Without --quality=final the picture is smaller and ready about six times sooner.':'This takes long. --quality=draft gives a small picture quickly.')+'\n')}
+ }
 }
 // Another camera direction, and the parts that fill the frame. A name also stands for its group or its copies.
 function viewpoint(result,camera,focus){
@@ -193,7 +207,7 @@ function fileAccess(input,root){
  }
  return {
   readFile(name,from){const found=resolve(name,from,'.vo3');return found&&{id:found.id,text:fs.readFileSync(found.file,'utf8')}},
-  readBytes(name,from){const found=['.png','.jpg','.jpeg','.hdr'].map(extension=>resolve(name,from,extension)).find(Boolean);return found&&{id:found.id,data:fs.readFileSync(found.file)}}
+  readBytes(name,from){const found=['.png','.jpg','.jpeg','.hdr','.glb','.stl','.obj'].map(extension=>resolve(name,from,extension)).find(Boolean);return found&&{id:found.id,data:fs.readFileSync(found.file)}}
  }
 }
 async function cli(){
@@ -205,12 +219,13 @@ async function cli(){
  }
  if(!verb||[verb,input,...args].includes('--help'))return console.log(usage)
  if(!input||!['check','build','inspect','render','topology','export','section'].includes(verb))throw Error(usage)
- let cutAt='z=0',formats=['step'],real=false,samples,quality='standard',look,flatMode=false,lights=false,lod=false,vertex,face,clip,time
+ let cutAt='z=0',formats=['step'],real=false,samples,quality='standard',look,flatMode=false,lights=false,lod=false,page=false,vertex,face,clip,time
  let set=Object.create(null),part,angle='perspective',dest=path.dirname(input),verbose=false,audit=true,mark=true,camera,focus,root=path.dirname(input)
  for(let arg of args){
   if(arg==='--flat')flatMode=true
   else if(arg==='--lights')lights=true
   else if(arg==='--lod')lod=true
+  else if(arg==='--page')page=true
   else if(arg.startsWith('--quality='))quality=arg.slice(10)
   else if(arg==='--photo')real=true
   else if(arg.startsWith('--at='))cutAt=arg.slice(5)
@@ -231,7 +246,7 @@ async function cli(){
   else if(arg==='--no-mark')mark=false
   else if(arg.startsWith('--root='))root=arg.slice(7)
   else{
-   const m=/^([a-zA-Z][a-zA-Z0-9_]*)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?:mm|cm|m|deg)?)$/.exec(arg)
+   const m=/^([a-zA-Z][a-zA-Z0-9_]*)=([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?:mm|cm|m|deg)?|#[\da-fA-F]{6})$/.exec(arg)
    if(!m&&arg.startsWith('--'))throw Error('Unknown option '+arg+'. Options: '+[...new Set(usage.match(/--[a-z-]+/g))].join(', '))
    if(!m||m[1] in set)throw Error('Invalid or duplicate argument: '+arg+'. Write parameters as name=value')
    set[m[1]]=m[2]
@@ -265,12 +280,14 @@ async function cli(){
   if(time!==undefined&&(!Number.isFinite(time)||time<0))throw Error('Pose time must be a nonnegative number')
   if(clip&&flatMode)throw Error('Posed previews use studio shading')
   if(samples&&!real)throw Error('--samples belongs to --photo')
-  const image=real?await photo(r,angle,quality,{...viewpoint(r,camera,focus),samples},clip?{clip,time:time??0}:null):flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,viewpoint(r,camera,focus),clip?{clip,time:time??0}:null)
+  const image=real?await photo(r,angle,quality,{...viewpoint(r,camera,focus),samples,progress:tellProgress(quality)},clip?{clip,time:time??0}:null):flatMode?{png:flat(r,angle),metrics:{mode:'flat'}}:studio(r,angle,quality,viewpoint(r,camera,focus),clip?{clip,time:time??0}:null)
   out.image=image.metrics
+  if(real&&!drawn.report){const advice=advise(r);if(advice.length)out.advice=advice}
   const files=[[base+'.png',image.png]]
   if(verb==='build'){
    const bin=finishGLB(await glb(r.scene),r.scene,r.stage,lights)
    files.push([base+'.scene.json',JSON.stringify(r.scene,null,2)+'\n'],[base+'.glb',bin])
+   if(page)files.push([base+'.html',await makePage(r,bin,path.parse(input).name)])
    if(lod)for(const [level,far,tolerance] of [[1,'low',.004],[2,'far',.02]]){
     const light=simplifyFar(compile(fs.readFileSync(input,'utf8'),set,{audit:false,far,...fileAccess(input,root)}),tolerance),data=finishGLB(await glb(light.scene),light.scene,light.stage,lights)
     files.push([base+'.lod'+level+'.glb',data]);(out.lod??=[]).push({level,triangles:build(light.scene).summary.triangles})
@@ -293,7 +310,14 @@ if(isMainThread&&require.main===module)cli().catch(e=>{(e instanceof CompileErro
 export * as poseTools from './pose.js'
 export {geometryKernel as kernel} from './boolean.js'
 export {decodeJPEG} from './jpeg.js'
+import {handlers} from './language/statements/index.js'
+import {functions} from './language/quantities.js'
+import {finishes} from './looks.js'
+import {patterns} from './maps.js'
+// The words of the language, for editors.
+export const words={control:['repeat','if','else','fn','group','use','include','model'],commands:[...handlers.keys()].filter(name=>!['repeat','if','group','use','param','let','fn','def','mat','curve','profile','section','check','assert','allow'].includes(name)),finishes:Object.keys(finishes),patterns:Object.keys(patterns),functions:[...functions.keys()]}
 export {exportCad,exportSection,exportVolumes,parsePlane} from './cad/index.js'
 export {photo,prepare,traceScene} from './photo/index.js'
-export {compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
+export {denoise} from './photo/denoise.js'
+export {advise,compile,reference,specification,view,request,glb,studio,finishGLB,flat,initializeBooleans}
 

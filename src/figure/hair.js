@@ -7,6 +7,8 @@ export function hairline(angle,{female=0,age=30}={}){
  const a=Math.abs(angle),i=Math.max(1,line.findIndex(([x])=>x>=a)),[x0,y0]=line[i-1],[x1,y1]=line[i],recede=(1-female)*ease(25,75,age)
  return y0+(y1-y0)*(a-x0)/(x1-x0||1)+recede*2.4*Math.exp(-(((a-26)/16)**2))+recede*.8*Math.exp(-((a/14)**2))
 }
+// How dense hair grows near its edge: it thins out over a finger's breadth, more unevenly than the line itself.
+export const hairDensity=([x,y,z],o)=>{const angle=Math.atan2(x,z+1)*180/Math.PI,off=y-hairline(angle,o)+.42*Math.sin(angle*.31+1)+.3*Math.sin(angle*.83)+.2*Math.sin(angle*1.9+2);return ease(-.75,1.15,off)**1.5}
 export const scalpShare=([x,y,z],o)=>ease(-.35,.35,y-hairline(Math.atan2(x,z+1)*180/Math.PI,o))
 // length: of the top, of the sides. lift: distance from the skin. part: side of the parting. curl: size of the waves.
 export const haircuts={
@@ -58,7 +60,7 @@ export function growHair({roots,style,length=1,curl=0,count,segments,surface,sca
  const groups=Math.max(12,Math.round(count/22))
  for(let g=0;g<groups;g++){const {p,n,side}=roots(random);guides.push({p,points:grow(p,n,(style.top+(style.sides-style.top)*side)*length,random()),phase:random()*6.28,turn:.8+random()*.5})}
  for(let s=0;s<count;s++){
-  const {p,n,side}=roots(random),own=random(),total=(style.top+(style.sides-style.top)*side)*length*(.82+.3*random()),points=grow(p,n,total,own)
+  const {p,n,side,fine=1}=roots(random),own=random(),total=(style.top+(style.sides-style.top)*side)*length*(.82+.3*random())*(longest>9&&fine<.6&&own<.45?.16:1),points=grow(p,n,total,own)
   let guide=null,best=Infinity
   for(const g of guides){const far=(g.p[0]-p[0])**2+(g.p[1]-p[1])**2+(g.p[2]-p[2])**2;if(far<best){best=far;guide=g}}
   const phase=guide.phase+(random()-.5)*.9,wild=(random()-.5)*2,frizz=(random()-.5)
@@ -72,7 +74,7 @@ export function growHair({roots,style,length=1,curl=0,count,segments,surface,sca
   }
   // Leave out hairs that an ear bent away from the head, and those that would cross the throat.
   if(longest>9&&!wave&&!style.tie&&points.some(q=>q[1]>-7&&surface(q).distance>3||q[1]<-9&&q[2]>-.5&&Math.abs(q[0])<3.8))continue
-  strands.push({points,normal:n,shade:own,width:style.width*(.75+.6*random())})
+  strands.push({points,normal:n,shade:own,width:style.width*(.75+.6*random())*fine})
  }
  return strands
 }

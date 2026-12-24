@@ -5,7 +5,7 @@ const lerp=(a,b,t)=>a+(b-a)*t,add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),mix=(a,b,t)=
 export function bodyPoints({female=0,weight=.4,child=0}={}){
  const m=1-female,narrow=1-.17*child,arm=43*Math.PI/180,points={root:[0,0,0],pelvis:[0,95,0],spine:[0,105,-1],chest:[0,118,-1.5],neck:[0,146.5,-1.5],head:[0,154.5,1]}
  for(const [name,s] of [['left',1],['right',-1]]){
-  const shoulder=[s*lerp(14.9,16.6,m)*narrow,140,-1.2],d=[s*Math.sin(arm),-Math.cos(arm),0],elbow=add(add(shoulder,d,29.5),[0,0,-1.6]),wrist=add(add(elbow,d,25.5),[0,0,2.8])
+  const shoulder=[s*lerp(14.6,16,m)*narrow,140,-1.2],d=[s*Math.sin(arm),-Math.cos(arm),0],elbow=add(add(shoulder,d,29.5),[0,0,-1.6]),wrist=add(add(elbow,d,25.5),[0,0,2.8])
   Object.assign(points,{['clavicle_'+name]:[s*2.6,141.5,1.5],['shoulder_'+name]:shoulder,['elbow_'+name]:elbow,['wrist_'+name]:wrist,
    ['hip_'+name]:[s*9*(1-.08*child),92,0],['knee_'+name]:[s*9.3*(1-.08*child),50,.9],['ankle_'+name]:[s*8.7,8.2,-1.6],['toes_'+name]:[s*9.4,2.2,12.6]})
   // --- Hand: `along` the fingers, `across` toward the thumb, `inward` out of the palm.

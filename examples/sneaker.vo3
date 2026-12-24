@@ -1,0 +1,71 @@
+// A running shoe: a smooth upper with patches and stitches, a padded collar and real laces.
+// Render with --photo
+model "Sneaker"
+setting table #a9805a
+camera (52,20) lens 85 aperture 11
+mat knit woven #dfe3e6 rough .85 tile 3mm
+mat suede #27365a rough .95
+mat trim leather #f4f2ec #e6e3da rough .5 tile 2cm
+mat foam #f3f1ea rough .6
+mat rubber rubber #202226 rough .75
+mat accent #e2572b rough .55
+mat lining woven #2b2f38 rough .95 tile 2mm
+mat cotton woven #f7f6f2 rough .85 tile 2mm
+mat thread #c9cfd6 rough .9
+mat metal brushed #aeb3b8
+
+// Sole
+hull tread mat rubber ends (1.6cm,2.2cm) {
+ top [(-14.4cm,1.5cm),(0,1.2cm),(9cm,1.2cm),(14.8cm,2.6cm)]
+ bottom [(-14.4cm,6mm),(-12.5cm,0),(8cm,0),(12cm,6mm),(14.8cm,1.9cm)]
+ width [(-14.4cm,5.2cm),(-9cm,6.7cm),(-2cm,6.2cm),(5cm,8.9cm),(10cm,8.7cm),(14.8cm,5cm)]
+ square .85
+ bend [(-14.4cm,0),(-2cm,-3mm),(6cm,2mm),(14.8cm,-8mm)]
+}
+hull midsole mat foam ends (1.8cm,2.4cm) {
+ top [(-14.8cm,4.3cm),(-10cm,3.7cm),(-3cm,3.1cm),(6cm,2.8cm),(12cm,3cm),(14.6cm,3.7cm)]
+ bottom [(-14.8cm,1.6cm),(-12cm,9mm),(8cm,9mm),(12cm,1.3cm),(14.6cm,2.4cm)]
+ width [(-14.8cm,5.4cm),(-9cm,7.1cm),(-2cm,6.5cm),(5cm,9.2cm),(10cm,8.9cm),(14.6cm,5cm)]
+ square .75
+ belly .3
+ bend [(-14.8cm,0),(-2cm,-3mm),(6cm,2mm),(14.6cm,-8mm)]
+}
+strip flex on midsole facing sides [(-13.5cm,2.7cm),(-7cm,2.3cm),(0,1.9cm),(7cm,1.8cm),(12.5cm,2.2cm)] width 1.4mm raise .4mm smooth rubber
+
+// Upper with the opening for the foot
+hull form mat knit ends (2.6cm,4cm) steps 130 {
+ top [(-14.2cm,9.2cm),(-13cm,10.6cm),(-9.5cm,9.2cm),(-6.5cm,9cm),(-3cm,10.2cm),(0,9.6cm),(5cm,7.6cm),(9cm,6.2cm),(12.5cm,5.4cm),(14cm,4.8cm)]
+ bottom [(-14.2cm,3cm),(-3cm,2.4cm),(6cm,2.1cm),(14cm,2.8cm)]
+ width [(-14.2cm,5cm),(-10cm,6.8cm),(-3cm,6.6cm),(5cm,8.7cm),(10cm,8.3cm),(14cm,4.4cm)]
+ square [(-14.2cm,.35),(4cm,.3),(14cm,.45)]
+ belly .22
+ lean [(-14.2cm,.3),(-3cm,.3),(6cm,.25),(14cm,.1)]
+ bend [(-14.2cm,0),(-2cm,-3mm),(6cm,2mm),(14cm,-8mm)]
+}
+hull foot ends (2.4cm,2.6cm) {
+ top [(-12.6cm,14cm),(-3cm,14cm)]
+ bottom [(-12.6cm,4.4cm),(-3cm,4.4cm)]
+ width [(-12.6cm,3.6cm),(-10cm,4.9cm),(-6cm,4.7cm),(-3cm,3.4cm)]
+ square .3
+}
+subtract upper form [foot]
+rim collar on upper near (2.3cm,9cm,-8cm) width 9mm lining
+hull tongue mat knit ends (1cm,1.4cm) {
+ top [(-6cm,12.4cm),(-3.5cm,11.2cm),(0,9.9cm)]
+ bottom [(-6cm,11.7cm),(-3.5cm,10cm),(0,8.4cm)]
+ width [(-6cm,4.6cm),(0,4.2cm)]
+ square .8
+}
+overlay label on tongue facing top rect (1.8cm,1cm) at (0,-4.6cm) round 2mm raise .6mm accent
+
+// Patches and their stitches
+overlay toe on upper facing sides [(8.8cm,0),(9.8cm,3.6cm),(11.6cm,4.9cm),(13.4cm,5.3cm),(16cm,5.4cm),(16cm,0)] round 1cm raise .9mm suede
+overlay heel on upper facing sides [(-16cm,0),(-16cm,8.6cm),(-12.6cm,8.4cm),(-10.6cm,6.6cm),(-8.6cm,0)] round 1.4cm raise .9mm suede
+overlay facing_l on upper facing top [(1.3cm,-3.4cm),(1.4cm,5.4cm),(2.4cm,6.4cm),(3.2cm,4.6cm),(3cm,-3cm)] round 5mm raise .9mm trim
+overlay facing_r on upper facing top [(-1.3cm,-3.4cm),(-1.4cm,5.4cm),(-2.4cm,6.4cm),(-3.2cm,4.6cm),(-3cm,-3cm)] round 5mm raise .9mm trim
+overlay wave on upper facing sides [(-9.4cm,3.2cm),(-5cm,4.6cm),(1cm,5.9cm),(5.4cm,6.6cm),(3cm,5.1cm),(-3cm,3.6cm),(-7cm,2.8cm)] smooth raise 1.1mm accent
+strip toe_seam on upper facing sides [(9.4cm,3.1cm),(10.2cm,4.2cm),(11.8cm,5.2cm)] width .8mm raise 1.3mm smooth dash (2.4mm,1.4mm) thread
+strip heel_seam on upper facing sides [(-13.4cm,8.1cm),(-12.4cm,7.9cm),(-11cm,6.4cm),(-9.4cm,2.8cm)] width .8mm raise 1.3mm smooth dash (2.4mm,1.4mm) thread
+laces lace on [upper,tongue] facing top [(2.2cm,5cm),(2.2cm,3.5cm),(2.2cm,2cm),(2.2cm,.5cm),(2.2cm,-1cm),(2.2cm,-2.5cm)] width 6.5mm raise 1.8mm bow 9cm eyelets metal mat cotton
+check ground tread
+allow floating [tongue]

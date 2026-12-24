@@ -1,0 +1,14 @@
+// A music room: instruments, a stool and a rug from the libraries.
+model "Music room"
+include "std/instruments"
+include "std/furniture"
+include "std/decor"
+setting room
+camera (14,9) lens 50
+
+use grand = piano() at (-1.0m,0,-.35m)
+use seat = stool(48cm) at (-1.0m,0,.45m)
+use kit = drum_kit() at (1.05m,0,0)
+use acoustic = guitar() turn (-8,14,0) at (.08m,1cm,.05m)
+use carpet = rug(2.2m,1.4m) at (-1.0m,0,.5m)
+allow floating [*]

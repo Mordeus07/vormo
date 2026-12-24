@@ -1,6 +1,6 @@
 import {noise} from '../pixels.js'
 import {beardShare,browAt} from './details.js'
-import {scalpShare} from './hair.js'
+import {hairDensity,scalpShare} from './hair.js'
 import {eyeCenter,lidLines,lipHeights,lipLine} from './head.js'
 
 const colors=new Map(),linear=hex=>{if(!colors.has(hex))colors.set(hex,[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255)**2.2));return colors.get(hex)},clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,ease=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
@@ -20,7 +20,9 @@ function creases([x,y,z],old,wave){
   if(y<-7.6&&y>-10.4)depth+=line(far-(2.75+.12*(y+9)),.1)*ease(-7.6,-8.2,y)*ease(-10.4,-9.4,y)*.035*old
  }
  if(y<-12)for(let k=0;k<3;k++)depth+=line(y-(-14-k*1.9+.25*Math.cos(x*.5)+.3*wave),.09)*(.004+.03*old)*ease(-2,1,z)
- return depth
+ // The cheeks of old skin sink into long bowed lines that run beside the mouth, broken by the uneven ground.
+ if(old>.35&&front>0){const bow=far-.055*(y+4)**2,cheek=ease(2.9,3.8,far)*ease(7,5.6,far)*ease(-10.5,-8.6,y)*ease(-.4,-2,y);depth+=(old-.35)*.03*front*cheek*Math.max(0,Math.sin(bow*4.1+wave*6))**7*clamp(.55+wave*2.4)}
+ return depth*(1+.85*ease(.4,1,old))
 }
 // Lay the head out around a vertical axis, with the seam at the back, and paint every pixel from its place on the face.
 export function paintHead(mesh,{unplace,skin,lips,brows,beard,scalp=0,female,age,size,relief=false,strands=false,full=1,eyes=1}){
@@ -39,9 +41,9 @@ export function paintHead(mesh,{unplace,skin,lips,brows,beard,scalp=0,female,age
   blend(red,.4*near(p,[3.9,-3,6.3],[1.9,1.6,3])+.42*near(p,[.4,-4,10],[1.2,1.1,1.6])+.4*near(p,[7.8,-1.3,-.8],[.9,2.8,1.8])+.18*near(p,[0,-10.2,8],[1.6,1.2,2])+.2*near(p,[3.15,.75,8],[1.5,.4,1.4]))
   blend([base[0]*.78,base[1]*.64,base[2]*.68],(.26+.2*old)*near(p,[2.5,-1.3,7.9],[1.25,.5,1.6])+.22*near(p,[3.1,1.05,8],[1.6,.45,1.6]))
   blend([base[0]*1.05,base[1]*1.05,base[2]*.98],.3*near(p,[0,5,8],[4,2.4,3]))
-  const tone=.94+.08*noise(u,v,23,19)+.05*noise(u,v,90,80)-.02*noise(u,v,300,260);for(let k=0;k<3;k++)c[k]*=tone
+  const tone=.9+.11*noise(u,v,23,19)+.1*noise(u,v,90,80)-.05*noise(u,v,300,260);for(let k=0;k<3;k++)c[k]*=tone
   // Blood below the skin is uneven, and older skin has darker spots.
-  const flush=(noise(u,v,47,41)-.5)*.1+(noise(u,v,170,150)-.5)*.09;c[1]*=1-flush;c[2]*=1-flush*1.15
+  const flush=(noise(u,v,47,41)-.5)*.17+(noise(u,v,170,150)-.5)*.17;c[1]*=1-flush;c[2]*=1-flush*1.15
   if(old)blend([base[0]*.62,base[1]*.5,base[2]*.42],old*.42*ease(.74,.86,noise(u+.13,v+.4,150,130))*ease(-6,2,p[1]))
   if(relief&&front>.5)for(const [mx,my,r] of moles)if(Math.abs(p[0]-mx)<r&&Math.abs(p[1]-my)<r)blend([base[0]*.3,base[1]*.2,base[2]*.17],.75*grown*ease(r,r*.6,Math.hypot(p[0]-mx,p[1]-my)))
   const deep=creases(p,old,noise(u,v,9,13)-.5);if(deep){const k=1-Math.min(.45,deep*(relief?5:9));c[0]*=1-(1-k)*.7;c[1]*=k;c[2]*=k}
@@ -49,13 +51,13 @@ export function paintHead(mesh,{unplace,skin,lips,brows,beard,scalp=0,female,age
   const mouth=lipShare(p);if(mouth)blend(lip.map(q=>q*(.9+.2*noise(u,v,700,60))),mouth*(female>.5?.92:.55)*(lips?1:.6+.4*grown))
   if(p[2]>5&&Math.abs(p[0])<2.75&&Math.abs(p[1]-lipLine(p[0]))<.3)blend([base[0]*.2,base[1]*.06,base[2]*.06],.75*Math.exp(-(((p[1]-lipLine(p[0]))/.055)**2))*ease(2.75,2.3,Math.abs(p[0])))
   // Skin between the hairs takes on their color.
-  if(scalp){const share=scalpShare(p,{female,age});if(share&&!(x>7.4&&p[1]<2.6))blend(brow,share*.86)}
+  if(scalp){const share=hairDensity(p,{female,age})*(.55+.45*noise(u,v,900,60))+.35*scalpShare(p,{female,age});if(share>.01&&!(x>7.4&&p[1]<2.6))blend(brow,Math.min(1,share)*.8)}
   // Short shadow of a beard, and brows drawn as fine strokes along an arch.
   if(beard)blend([base[0]*.35,base[1]*.33,base[2]*.33],beard*.75*beardShare(p)*(.55+.45*noise(u,v,420,380))*(1-mouth))
   const t=(x-1.35)/3.35
   if(front>0&&t>-.05&&t<1.08){
    const {y,half}=browAt(t,{female:female>.5?1:0,old}),off=Math.abs(p[1]-y)/half,stroke=.62+.38*noise(u*1+p[1]*.05,v,520,190)
-   blend(brow,front*ease(1.15,.55,off)*ease(-.05,.06,t)*ease(1.08,.92,t)*stroke*(strands?.5:.92))
+   blend(brow,front*ease(1.45,.35,off)*ease(-.08,.16,t)*ease(1.08,.9,t)*stroke*(strands?.38:.9))
   }
   return c
  }
@@ -65,7 +67,7 @@ export function paintHead(mesh,{unplace,skin,lips,brows,beard,scalp=0,female,age
   out.relief=()=>fillRelief(mesh,local,uv,size,(p,u,v)=>{
    const mouth=lipShare(p),fine=noise(u,v,760,520),grain=noise(u+.31,v+.17,1130,790)
    let h=-creases(p,old,noise(u,v,9,13)-.5)-.05*fold(p)+.004*(noise(u,v,260,190)-.5)*(1+old)
-   h-=(1-mouth)*.0075*pores(p,u,v)*ease(.55,.95,fine)+(1-mouth)*.003*grain
+   h-=(1-mouth)*.013*pores(p,u,v)*ease(.55,.95,fine)+(1-mouth)*.006*grain
    if(mouth)h+=mouth*(.012+.011*Math.abs(Math.sin(p[0]*7.5+noise(u,v,160,40)*3))**.7*(1+old))
    return h
   })
@@ -93,13 +95,13 @@ function cover(mesh,local,uv,size,visit){
  }
  return done
 }
-function fillPicture(mesh,local,uv,size,base,color){
+export function fillPicture(mesh,local,uv,size,base,color){
  const rgb=Buffer.alloc(size*size*3),done=cover(mesh,local,uv,size,(o,p,u,v)=>{const c=color(p,u,v);for(let k=0;k<3;k++)rgb[3*o+k]=encode(c[k])})
  for(let o=0;o<size*size;o++)if(!done[o])for(let k=0;k<3;k++)rgb[3*o+k]=encode(base[k])
  return {width:size,height:size,rgb}
 }
 // Heights in centimetres become directions of the surface, measured with the true size of each pixel on the figure.
-function fillRelief(mesh,local,uv,size,height){
+export function fillRelief(mesh,local,uv,size,height){
  const h=new Float32Array(size*size),place=new Float32Array(3*size*size),done=cover(mesh,local,uv,size,(o,p,u,v)=>{h[o]=height(p,u,v);place.set(p,3*o)}),rgb=Buffer.alloc(size*size*3)
  const slope=(o,a,b)=>{if(!done[a]||!done[b])return 0;const far=Math.hypot(place[3*a]-place[3*b],place[3*a+1]-place[3*b+1],place[3*a+2]-place[3*b+2]);return far>1e-6&&far<1?(h[a]-h[b])/far:0}
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
@@ -154,26 +156,37 @@ function closeSeam(mesh,uv,local){
  }
 }
 // A body laid out around its length axis, painted by a function of the place.
-export function paintAround(mesh,{size,axis:[x0,y0],paint}){
- const local=mesh.rest,uv=[],low=local.reduce((m,p)=>Math.min(m,p[2]),Infinity)-1,high=local.reduce((m,p)=>Math.max(m,p[2]),-Infinity)+1
+// `axis` gives the middle at a place along the length, and `along` how far a point lies along the picture.
+export function paintAround(mesh,{size,axis:[x0,yAt],along=p=>p[2],paint,height=null}){
+ const local=mesh.rest,uv=[],middle=typeof yAt==='function'?yAt:()=>yAt,low=local.reduce((m,p)=>Math.min(m,along(p)),Infinity)-1,high=local.reduce((m,p)=>Math.max(m,along(p)),-Infinity)+1
  // The seam runs along the belly.
- for(const [x,y,z] of local)uv.push(.5+Math.atan2(x-x0,y-y0)/(2*Math.PI),(z-low)/(high-low))
+ for(const p of local)uv.push(.5+Math.atan2(p[0]-x0,p[1]-middle(p))/(2*Math.PI),(along(p)-low)/(high-low))
  const same=mesh.rest;closeSeam(mesh,uv,{push(){}})
  const tools={noise,ease,linear}
- return {uv,picture:()=>fillPicture(mesh,same,uv,size,paint(local[0],tools),p=>paint(p,tools))}
+ return {uv,picture:()=>fillPicture(mesh,same,uv,size,paint(local[0],tools),p=>paint(p,tools)),...(height?{relief:()=>fillRelief(mesh,same,uv,size,p=>height(p,tools))}:{})}
 }
 const eyes=new Map()
-export function paintEye(iris,size=512){
- const key=iris+size
+// The eye of an animal: the iris fills most of what is seen, the pupil is large and round, or a slit.
+function animalEye(iris,size,{dark,slit,flat,white}){
+ const rgb=Buffer.alloc(size*size*3),tint=linear(iris),R=.78-white
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const px=(x+.5)/size*2-1,py=(y+.5)/size*2-1,r=Math.hypot(px,py),a=Math.atan2(py,px)/(2*Math.PI)+.5,t=r/R,fiber=.6+.7*noise(a,t*.4,90,3)*(.6+.4*noise(a,t,31,6)),lid=1-.45*ease(.1,.75,-py)
+  let c=white?[.6*lid,.55*lid,.5*lid]:[.03,.022,.018];const inside=ease(R+.03,R-.03,r),disc=tint.map(q=>q*fiber*(1-.9*ease(.72,.98,t))*(1+.5*ease(.75,.45,t))*lid*(dark?.7:.8)),pupil=slit||flat?ease(1.05,.8,Math.hypot((slit?px:py)/(R*.17),(slit?py:px)/(R*.72))):ease(.56,.5,t)
+  c=c.map((q,k)=>q+((disc[k]*(1-pupil)+.003*pupil)-q)*inside);for(let k=0;k<3;k++)rgb[3*(y*size+x)+k]=encode(clamp(c[k]))
+ }
+ return {width:size,height:size,rgb}
+}
+export function paintEye(iris,size=512,animal){
+ const key=iris+size+JSON.stringify(animal||0);if(animal){if(!eyes.has(key))eyes.set(key,animalEye(iris,size,animal));return eyes.get(key)}
  if(eyes.has(key))return eyes.get(key)
  const rgb=Buffer.alloc(size*size*3),pure=linear(iris),gray=(pure[0]+pure[1]+pure[2])/3,tint=pure.map(x=>x*.72+gray*.28),R=.43
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
   const px=(x+.5)/size*2-1,py=(y+.5)/size*2-1,r=Math.hypot(px,py),a=Math.atan2(py,px)/(2*Math.PI)+.5,vein=clamp((r-.55)*1.6)*Math.max(0,noise(a,r,46,5)-.62)*1.5
-  let c=[.86-.1*r-vein*.2,.83-.17*r-vein*1.1,.8-.17*r-vein*1.1]
+  const lid=1-.42*ease(.12,.62,-py);let c=[.74-.12*r-vein*.2,.69-.18*r-vein*1.1,.65-.18*r-vein*1.1].map(q=>q*lid)
   const inside=ease(R+.02,R-.02,r)
   if(inside>0){
-   const t=r/R,fiber=.55+.75*noise(a,t*.4,90,3)*(.6+.4*noise(a,t,31,6)),ring=1-.75*ease(.8,1,t),inner=1+.7*ease(.62,.4,t),disc=tint.map(x=>x*fiber*ring*inner*.8)
-   const pupil=ease(.4,.36,t);c=c.map((x,k)=>x+((disc[k]*(1-pupil)+.004*pupil)-x)*inside)
+   const t=r/R,fiber=.55+.75*noise(a,t*.4,90,3)*(.6+.4*noise(a,t,31,6)),ring=1-.88*ease(.74,.98,t),inner=1+.55*ease(.68,.46,t),disc=tint.map(x=>x*fiber*ring*inner*.5*lid)
+   const pupil=ease(.47,.43,t);c=c.map((x,k)=>x+((disc[k]*(1-pupil)+.004*pupil)-x)*inside)
   }
   for(let k=0;k<3;k++)rgb[3*(y*size+x)+k]=encode(c[k])
  }

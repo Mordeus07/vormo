@@ -88,4 +88,13 @@ function joints(){
  assert.equal(dial.scene.motion.clips[0].tracks.length,3)
  assert.equal(failure(body+'rig r {\n joint a at (0,0,0) ball limit 20\n}\nclip c on r duration 1 {\n key a at 0 turn (0,0,0)\n key a at 1 turn (0,0,45)\n}\n').code,'RIG')
 }
-initializeBooleans().then(async()=>{const model=person();placing();characters();await animals();joints();console.log(JSON.stringify({passed:true,walkSlipMm:checkOf(model,'feet stroll').maxSlipM*1000,triangles:model.summary.triangles}))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1):error);process.exitCode=1})
+// Every kind stands on its four feet, walks without sliding and is closed.
+function wild(){
+ const heights={lion:1.1,tiger:1,bear:1.05,zebra:1.3,sheep:.7,goat:.75,pig:.8,elephant:3.1,rhino:1.7,giraffe:3,camel:1.9}
+ for(const [kind,height] of Object.entries(heights)){
+  const model=compile('animal a '+kind+' detail low\nact go on a duration 1.2 {\n walk\n}\ncheck watertight a_body\ncheck feet go within 4mm\n',{},quiet),part=id=>model.parts.get('a_'+id),low=Math.min(...[...model.parts.values()].map(p=>p.bottom));near(low,0,.012*height,kind)
+  assert.ok(part('body').top>height*.92,kind+' '+part('body').top);assert.ok(part('eye_left')&&part('eye_right'));near(part('eye_left').x,-part('eye_right').x,1e-3,kind);assert.ok(part('eye_left').z>part('body').z,kind+' looks ahead')
+ }
+ const has=(kind,id)=>compile('animal a '+kind+' detail low\n',{},quiet).parts.has('a_'+id);assert.ok(has('elephant','tusk_left')&&!has('elephant','nose')&&has('lion','ruff')&&has('rhino','horns')&&has('goat','horn_left'))
+}
+initializeBooleans().then(async()=>{wild();const model=person();placing();characters();await animals();joints();console.log(JSON.stringify({passed:true,walkSlipMm:checkOf(model,'feet stroll').maxSlipM*1000,triangles:model.summary.triangles}))}).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1):error);process.exitCode=1})

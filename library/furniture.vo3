@@ -1,0 +1,155 @@
+// Furniture in true sizes. Every piece stands on the floor at the origin and looks to +Z.
+// Replace a material such as std_fabric by declaring it again in your own file.
+mat std_wood wood #a8794c #54341c rough .45 tile 60cm
+mat std_fabric linen #8c9294 rough .95 tile 4cm
+mat std_accent linen #b4643c rough .95 tile 4cm
+mat std_leather leather #5b3421 #2e180e rough .42 tile 9cm
+mat std_linen linen #ece7dc rough .95 tile 4cm
+mat std_steel brushed #b9bdc2 rough .28
+mat std_black #1b1c1e metal .4 rough .45
+mat std_brass brass #c89a4e rough .28
+mat std_shade #f3e6cc glow .9 rough .9
+
+// Dining chair with splayed legs and a bent back.
+def chair() {
+ box seat (46cm,3.4cm,43cm) std_wood round 1.4cm at (0,44.5cm,1cm)
+ repeat i in 2 {
+  let s = 1-2*i
+  tube leg_front (1.7cm) [(s*18cm,43.5cm,18cm),(s*19.5cm,22cm,20cm),(s*21cm,0,22cm)] std_wood cap
+  tube post (1.7cm) [(s*20cm,0,-23cm),(s*18.5cm,24cm,-20cm),(s*18cm,45cm,-18cm),(s*18.5cm,64cm,-20cm),(s*19cm,84cm,-24cm)] std_wood cap
+ }
+ box plank (42cm,12cm,1.8cm) std_wood round 8mm at (0,76cm,-22.4cm)
+ bend rest plank angle 24deg along x toward front
+ box plank_low (38cm,4cm,1.6cm) std_wood round 7mm at (0,60cm,-19.6cm)
+ allow overlap [seat,leg_front_*,post_*,rest,plank_low]
+}
+def stool(tall) {
+ cylinder seat (17cm,4cm) std_wood round 1.4cm at (0,tall-2cm,0)
+ repeat i in 4 {
+  let a = 45+i*90
+  tube leg (1.5cm) [(12cm*cos(a),tall-3cm,12cm*sin(a)),(17cm*cos(a),0,17cm*sin(a))] std_wood cap
+ }
+ ring foot_ring (14.6cm,8mm) std_steel turn (90,0,0) at (0,tall*.42,0)
+ allow overlap [seat,leg_*,foot_ring]
+}
+def table(width,depth,tall) {
+ box top (width,3.6cm,depth) std_wood round 1cm at (0,tall-1.8cm,0)
+ box apron_front (width-22cm,8cm,2.4cm) std_wood at (0,tall-7.6cm,depth/2-9cm)
+ box apron_back (width-22cm,8cm,2.4cm) std_wood at (0,tall-7.6cm,-depth/2+9cm)
+ box apron_left (2.4cm,8cm,depth-22cm) std_wood at (-width/2+9cm,tall-7.6cm,0)
+ box apron_right (2.4cm,8cm,depth-22cm) std_wood at (width/2-9cm,tall-7.6cm,0)
+ repeat i in 4 {
+  box raw (6cm,tall-3.6cm,6cm) std_wood round 6mm at ((1-2*(i%2))*(width/2-9cm),(tall-3.6cm)/2,(1-2*floor(i/2))*(depth/2-9cm))
+ }
+ allow overlap [raw_*,apron_front,apron_back,apron_left,apron_right]
+}
+def desk(width) {
+ box top (width,3cm,68cm) std_wood round 6mm at (0,73.5cm,0)
+ box case (40cm,46cm,60cm) std_linen round 5mm at (width/2-24cm,49cm,0)
+ repeat i in 3 {
+  box drawer (38.4cm,14cm,1.8cm) std_linen round 4mm at (width/2-24cm,33.6cm+i*15.2cm,30.6cm)
+  tube pull (4mm) [(width/2-29cm,34.6cm+i*15.2cm,31.4cm),(width/2-29cm,34.6cm+i*15.2cm,33.6cm),(width/2-19cm,34.6cm+i*15.2cm,33.6cm),(width/2-19cm,34.6cm+i*15.2cm,31.4cm)] std_brass cap
+ }
+ repeat i in 4 {
+  cylinder leg (1.8cm,72cm) std_black round 3mm at ((1-2*(i%2))*(width/2-5cm),36cm,(1-2*floor(i/2))*28cm)
+ }
+ allow overlap [case,leg_*,drawer_*,pull_*]
+}
+// Armchair with a buttoned back and rolled arms.
+def armchair() {
+ box base (64cm,18cm,62cm) std_leather round 3cm at (0,27cm,2cm)
+ box back_shell (90cm,66cm,15cm) std_leather round 6cm at (0,57cm,-32cm)
+ box pad (66cm,52cm,16cm) std_leather round 6cm at (0,65cm,-22cm)
+ tuft back_pad on pad facing front diamond (4,3) depth 3.6cm button 2.6cm
+ box cushion (62cm,15cm,58cm) std_leather round 6cm at (0,43cm,7cm)
+ rim piping on base near (0,18cm,33cm) width 8mm std_leather
+ repeat i in 2 {
+  let s = 1-2*i
+  box arm (15cm,38cm,66cm) std_leather round 3cm at (s*39cm,37cm,1cm)
+  cylinder roll (9cm,66cm) std_leather round 2cm turn (90,0,0) at (s*39.6cm,56cm,2cm)
+  repeat j in 2 {
+   lathe foot [(0,0),(1.6cm,0),(2.8cm,18cm),(0,18cm)] std_wood at (s*34cm,9cm,(1-2*j)*27cm)
+  }
+ }
+ allow overlap [base,back_shell,back_pad,cushion,arm_*,roll_*,foot_*,piping]
+}
+def sofa(width) {
+ let count = max(2,round((width-36cm)/68cm))
+ let each = (width-36cm)/count
+ box base (width-14cm,17cm,84cm) std_fabric round 3cm at (0,22cm,0)
+ box back_shell (width-10cm,58cm,20cm) std_fabric round 7cm at (0,54cm,-36cm)
+ repeat i in count {
+  box cushion (each-1cm,17cm,66cm) std_fabric round 5cm at ((i-(count-1)/2)*each,39cm,8cm)
+  box back_cushion (each-2cm,40cm,18cm) std_fabric round 7cm turn (-10,0,0) at ((i-(count-1)/2)*each,63cm,-20cm)
+ }
+ repeat i in 2 {
+  box arm (18cm,48cm,88cm) std_fabric round 6cm at ((1-2*i)*(width/2-9cm),38cm,0)
+  box pillow (42cm,40cm,14cm) std_accent round 6.5cm turn (-18,(1-2*i)*14,(1-2*i)*6) at ((1-2*i)*(width/2-42cm),64cm,-4cm)
+ }
+ repeat i in 4 {
+  cylinder foot (2.4cm,14cm) std_black round 4mm at ((1-2*(i%2))*(width/2-16cm),7cm,(1-2*floor(i/2))*34cm)
+ }
+ allow overlap [base,back_shell,cushion_*,back_cushion_*,arm_*,pillow_*,foot_*]
+}
+// Bed with a padded headboard, a duvet and two pillows. width is that of the mattress.
+def bed(width) {
+ box frame (width+10cm,16cm,2.12m) std_wood round 1.4cm at (0,24cm,0)
+ box mattress (width,22cm,2.02m) std_linen round 6cm at (0,41cm,1cm)
+ box duvet (width+14cm,13cm,1.46m) std_fabric round 6cm at (0,51cm,30cm)
+ box fold (width+15cm,8cm,34cm) std_linen round 3.6cm at (0,56cm,-36cm)
+ box board (width+16cm,78cm,9cm) std_accent round 3.6cm at (0,69cm,-1.09m)
+ tuft headboard on board facing front grid (6,2) depth 2cm button 2.4cm
+ repeat i in 2 {
+  box pillow (width*.44,15cm,42cm) std_linen round 7cm turn (24,0,0) at ((1-2*i)*width*.24,61cm,-76cm)
+ }
+ repeat i in 4 {
+  box foot (6cm,16cm,6cm) std_wood at ((1-2*(i%2))*(width/2-4cm),8cm,(1-2*floor(i/2))*94cm)
+ }
+ allow overlap [frame,mattress,duvet,fold,headboard,pillow_*,foot_*]
+}
+def nightstand() {
+ box case (46cm,40cm,38cm) std_wood round 6mm at (0,32cm,0)
+ repeat i in 2 {
+  box drawer (42.5cm,17cm,1.8cm) std_wood round 4mm at (0,22.6cm+i*18.4cm,19.2cm)
+  sphere knob (1.3cm) std_brass at (0,22.6cm+i*18.4cm,21.4cm)
+ }
+ repeat i in 4 {
+  cylinder leg (1.4cm,12.4cm) std_black at ((1-2*(i%2))*19cm,6.2cm,(1-2*floor(i/2))*15cm)
+ }
+ allow overlap [case,drawer_*,knob_*,leg_*]
+}
+// Open shelf. rows is the number of compartments.
+def shelf(width,tall,rows) {
+ box left_side (2.4cm,tall,30cm) std_wood round 2mm at (-width/2+1.2cm,tall/2,0)
+ box right_side (2.4cm,tall,30cm) std_wood round 2mm at (width/2-1.2cm,tall/2,0)
+ box back (width-2cm,tall-8cm,8mm) std_wood at (0,tall/2+2cm,-14.4cm)
+ repeat i in rows+1 {
+  box board (width-4.8cm,2.4cm,28.6cm) std_wood at (0,8cm+i*(tall-9.2cm)/rows,.4cm)
+ }
+ allow overlap [left_side,right_side,back,board_*]
+}
+def cabinet(width,tall) {
+ box case (width,tall-12cm,42cm) std_wood round 5mm at (0,tall/2+6cm,0)
+ repeat i in 2 {
+  let s = 1-2*i
+  box panel (width/2-1.4cm,tall-15cm,2cm) std_linen round 5mm at (s*width/4,tall/2+6cm,21.6cm)
+  cylinder pull (6mm,14cm) std_brass round 2mm at (s*4cm,tall/2+8cm,23cm)
+  box foot (4cm,12cm,38cm) std_black at (s*(width/2-8cm),6cm,0)
+ }
+ allow overlap [case,panel_*,pull_*,foot_*]
+}
+def floor_lamp(tall) {
+ cylinder plate (14cm,1.8cm) std_black round 5mm at (0,9mm,0)
+ cylinder pole (9mm,tall-22cm) std_brass at (0,tall/2-9.6cm,0)
+ lathe shade [(17cm,0),(12cm,27cm),(11.7cm,27cm),(16.7cm,0),(17cm,0)] std_shade at (0,tall-14cm,0)
+ sphere bulb (3.6cm) std_shade at (0,tall-18cm,0)
+ allow overlap [plate,pole,shade,bulb]
+ allow floating [shade]
+}
+def table_lamp(tall) {
+ lathe foot [(0,0),(6cm,0),(6.6cm,1.4cm),(3cm,tall*.12),(5.4cm,tall*.28),(4cm,tall*.46),(1.2cm,tall*.55),(0,tall*.55)] std_brass smooth
+ lathe shade [(tall*.32,0),(tall*.22,tall*.42),(tall*.215,tall*.42),(tall*.315,0),(tall*.32,0)] std_shade at (0,tall*.78,0)
+ sphere bulb (tall*.07) std_shade at (0,tall*.61,0)
+ allow overlap [foot,bulb]
+ allow floating [shade,foot,bulb]
+}

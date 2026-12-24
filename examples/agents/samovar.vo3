@@ -1,0 +1,112 @@
+// Brief (user's words: "Vormo bilan realistik eski mis samovar yasab ber"):
+// - samovar: a traditional coal-fired tea urn - body, central chimney, crown, lid, tap, two handles, base on feet
+// - realistik: real proportions (about 55 cm without the teapot), every edge rounded, small details, photo render
+// - eski: old - worn edges, dirt in the corners, darkened patina, medals stamped on the front
+// - mis: copper - reddish copper body; brass tap and fittings, dark wooden grips
+// Setting: on a table with a porcelain teapot on the crown and a saucer under the tap.
+model "Old copper samovar"
+
+param body_r = 17cm
+
+mat copper patina #a0593a #6a3f28 tile 18cm wrap metal 1 rough .28 worn .5 #d6926a dirt .7 #1e130b
+mat brass brass #9e7c3e rough .38 scratches .5 worn .2 #b89250 dirt .7 #22190d
+mat soot matte #151210 rough .9
+mat grip wood #2b1a10 #3d2617 tile 6cm rough .45 worn .3 dirt .3
+mat china ceramic #f2f0ea rough .12
+mat cobalt ceramic #1f3f8f rough .14
+
+// ---------- base: four feet, square plate, round neck ----------
+def foot() {
+ lathe f [(0,0),(1.5cm,0),(1.8cm,.5cm),(1.3cm,1.4cm),(1.5cm,2.2cm),(2.1cm,2.8cm),(2.2cm,3cm),(0,3cm)] smooth copper
+}
+use foot_a = foot() at (9.5cm,.37mm,9.5cm)
+use foot_b = foot() at (-9.5cm,.37mm,9.5cm)
+use foot_c = foot() at (9.5cm,.37mm,-9.5cm)
+use foot_d = foot() at (-9.5cm,.37mm,-9.5cm)
+
+box base_plate (25cm,1.4cm,25cm) copper round 5mm at (0,3.7cm,0)
+box plate_step (21.5cm,.8cm,21.5cm) copper round 3mm on base_plate
+lathe neck [(0,5.2cm),(9.5cm,5.2cm),(9.5cm,5.8cm),(8cm,6.6cm),(6.2cm,8.5cm),(5.4cm,11cm),(5.6cm,12.4cm),(6.6cm,13.2cm),(8.6cm,14cm),(9cm,14.7cm),(0,14.7cm)] smooth copper
+ring neck_bead (5.5cm,.35cm) brass turn (90,0,0) at (0,11.6cm,0)
+
+// ---------- body: vase shaped urn ----------
+lathe body [(0,14.5cm),(8cm,14.5cm),(11cm,15.4cm),(14cm,17.8cm),(16cm,21.5cm),(body_r,27cm),(body_r*1.01,33cm),(body_r*.97,39cm),(body_r*.86,43.5cm),(11.6cm,46cm),(0,46cm)] smooth copper
+ring band_low (body_r*1.0,.45cm) brass turn (90,0,0) at (0,27cm,0)
+ring band_mid (body_r*1.012,.35cm) copper turn (90,0,0) at (0,33cm,0)
+ring band_high (body_r*.972,.45cm) brass turn (90,0,0) at (0,39cm,0)
+
+// medals stamped on the front shoulder, and the maker's mark
+repeat i in 5 {
+ overlay medal on body facing front ellipse (3cm,3cm) at ((i-2)*3.5cm,35.9cm) raise 1.5mm brass
+ overlay medal_face on body facing front ellipse (2.1cm,2.1cm) at ((i-2)*3.5cm,35.9cm) raise 2mm copper
+}
+overlay mark on body facing front text "TULA 1896" size 1.7cm at (0,29.9cm) raise 1mm brass
+
+// ---------- lid, crown and chimney ----------
+lathe lid [(0,45.8cm),(12cm,45.8cm),(12.3cm,46.5cm),(11.4cm,47.4cm),(9cm,48.4cm),(7.2cm,49.4cm),(6.4cm,50.2cm),(0,50.2cm)] smooth copper
+ring lid_bead (11.9cm,.35cm) brass turn (90,0,0) at (0,46.6cm,0)
+cylinder chimney (3.4cm,5.5cm) copper at (0,52.7cm,0)
+cylinder flue (2.8cm,5cm) soot at (0,53.6cm,0)
+subtract chimney_tube chimney [flue]
+cylinder flue_dark (2.85cm,.4cm) soot at (0,51.4cm,0)
+cylinder crown_foot (6.6cm,1cm) brass round 3mm at (0,50.75cm,0)
+ring crown_top (6.6cm,.5cm) brass turn (90,0,0) at (0,56cm,0)
+repeat i in 8 {
+ tube crown_post (.32cm) [(6.4cm*cos(i*45),51cm,6.4cm*sin(i*45)),(7.4cm*cos(i*45+10),53.5cm,7.4cm*sin(i*45+10)),(6.6cm*cos(i*45),56cm,6.6cm*sin(i*45))] cap brass
+}
+// two small vents (dushnik) on the lid
+lathe vent_l [(0,0),(1.3cm,0),(1.1cm,.6cm),(.5cm,1cm),(.3cm,1.6cm),(0,1.7cm)] smooth brass at (-9.3cm,47.6cm,4cm)
+lathe vent_r [(0,0),(1.3cm,0),(1.1cm,.6cm),(.5cm,1cm),(.3cm,1.6cm),(0,1.7cm)] smooth brass at (9.3cm,47.6cm,-4cm)
+
+// ---------- handles: brass brackets with a wooden grip ----------
+group handle_r {
+ tube bracket_f (.45cm) [(body_r-2.4cm,41.6cm,3.6cm),(body_r+1.2cm,42.6cm,3.6cm),(body_r+3.4cm,45cm,3.6cm),(body_r+3.6cm,45.6cm,3.6cm)] cap brass
+ tube bracket_b (.45cm) [(body_r-2.4cm,41.6cm,-3.6cm),(body_r+1.2cm,42.6cm,-3.6cm),(body_r+3.4cm,45cm,-3.6cm),(body_r+3.6cm,45.6cm,-3.6cm)] cap brass
+ cylinder wood (1.05cm,9.6cm) grip turn (90,0,0) at (body_r+3.6cm,45.6cm,0)
+ sphere end_f (.75cm) brass at (body_r+3.6cm,45.6cm,4.95cm)
+ sphere end_b (.75cm) brass at (body_r+3.6cm,45.6cm,-4.95cm)
+ ellipsoid boss_f (.9cm,1.3cm,.9cm) brass at (body_r-2.1cm,41.6cm,3.6cm)
+ ellipsoid boss_b (.9cm,1.3cm,.9cm) brass at (body_r-2.1cm,41.6cm,-3.6cm)
+}
+group handle_l mirror x {
+ tube bracket_f (.45cm) [(body_r-2.4cm,41.6cm,3.6cm),(body_r+1.2cm,42.6cm,3.6cm),(body_r+3.4cm,45cm,3.6cm),(body_r+3.6cm,45.6cm,3.6cm)] cap brass
+ tube bracket_b (.45cm) [(body_r-2.4cm,41.6cm,-3.6cm),(body_r+1.2cm,42.6cm,-3.6cm),(body_r+3.4cm,45cm,-3.6cm),(body_r+3.6cm,45.6cm,-3.6cm)] cap brass
+ cylinder wood (1.05cm,9.6cm) grip turn (90,0,0) at (body_r+3.6cm,45.6cm,0)
+ sphere end_f (.75cm) brass at (body_r+3.6cm,45.6cm,4.95cm)
+ sphere end_b (.75cm) brass at (body_r+3.6cm,45.6cm,-4.95cm)
+ ellipsoid boss_f (.9cm,1.3cm,.9cm) brass at (body_r-2.1cm,41.6cm,3.6cm)
+ ellipsoid boss_b (.9cm,1.3cm,.9cm) brass at (body_r-2.1cm,41.6cm,-3.6cm)
+}
+
+// ---------- tap in front ----------
+lathe tap_flange [(0,0),(2.9cm,0),(2.7cm,.5cm),(1.8cm,1.1cm),(1.5cm,2cm),(0,2cm)] smooth brass turn (90,0,0) at (0,19.5cm,14.6cm)
+tube tap_pipe (1.15cm) [(0,19.5cm,15.5cm),(0,19.5cm,22.5cm),(0,19cm,25cm),(0,17.6cm,26.6cm),(0,15.4cm,27.2cm)] cap brass
+lathe tap_valve [(0,-2.2cm),(1.2cm,-2.2cm),(1.8cm,-1.4cm),(2cm,0),(1.8cm,1.4cm),(1.2cm,2.2cm),(0,2.2cm)] smooth brass at (0,19.5cm,21.6cm)
+ring tap_collar (1.25cm,.3cm) brass at (0,19.5cm,18cm)
+lathe tap_tip [(0,0),(1.15cm,0),(1.45cm,.6cm),(1.3cm,1.1cm),(.8cm,1.5cm),(0,1.5cm)] smooth brass turn (180,0,0) at (0,15.8cm,27.25cm)
+cylinder tap_stem (.5cm,1.8cm) brass at (0,22.4cm,21.6cm)
+extrude tap_key (.55cm) [(-3.4cm,0),(-2.9cm,-.8cm),(-.7cm,-.6cm),(0,-1.1cm),(.7cm,-.6cm),(2.9cm,-.8cm),(3.4cm,0),(2.9cm,.8cm),(.7cm,.6cm),(0,1.1cm),(-.7cm,.6cm),(-2.9cm,.8cm)] smooth brass at (0,24.1cm,21.6cm)
+sphere tap_key_pin (.45cm) brass at (0,24.1cm,21.95cm)
+
+// ---------- porcelain teapot on the crown ----------
+group teapot at (0,56.47cm,0) {
+ ring pot_foot (6.45cm,.3cm) china turn (90,0,0) at (0,.3cm,0)
+ lathe pot [(0,.15cm),(5.9cm,.15cm),(6.4cm,.6cm),(7.2cm,2.4cm),(7.8cm,4.6cm),(7.3cm,6.8cm),(5.6cm,8.4cm),(4.2cm,8.9cm),(0,8.9cm)] smooth china
+ ring pot_band (7.75cm,.22cm) cobalt turn (90,0,0) at (0,4.6cm,0)
+ ring pot_band2 (6.4cm,.18cm) cobalt turn (90,0,0) at (0,7.6cm,0)
+ lathe pot_lid [(0,0),(4.4cm,0),(4.2cm,.5cm),(3.2cm,1.3cm),(1cm,1.7cm),(.6cm,2.1cm),(.9cm,2.6cm),(0,3cm)] smooth china at (0,8.7cm,0)
+ tube spout (.7cm) [(6.2cm,2.8cm,0),(9cm,4.4cm,0),(10.4cm,7.4cm,0),(11.2cm,9.4cm,0)] cap china
+ tube handle (.45cm) [(-6.9cm,6.8cm,0),(-9.2cm,7.6cm,0),(-10.2cm,5cm,0),(-8.8cm,2.6cm,0),(-7.4cm,2.4cm,0)] china
+}
+
+// saucer under the tap, on the table
+include "std/tableware"
+use drip = saucer(15cm) at (0,0,27.2cm)
+allow floating [drip_*]
+
+check gap teapot crown_top min 0 max .3mm
+check clear tap_tip drip_plate
+check ground foot_a
+check ground foot_d
+setting table
+camera from (.74,.56,1.36) to (0,.335,.06) lens 50

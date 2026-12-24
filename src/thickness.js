@@ -3,11 +3,14 @@ import {gather,readMesh} from './pose.js'
 
 // Nearest hit of a ray with the triangles of a tree, beyond `from`.
 export function castRay(tree,ox,oy,oz,dx,dy,dz,from=0,limit=Infinity){
+ // A ray along an axis would divide by zero and find every box in its way.
+ dx||=1e-30;dy||=1e-30;dz||=1e-30
  const {nodes,center,half,tri}=tree,ix=1/dx,iy=1/dy,iz=1/dz,stack=[0]
  let best=limit,triangle=-1
  const enter=n=>{
   const cx=(center[3*n]-ox)*ix,cy=(center[3*n+1]-oy)*iy,cz=(center[3*n+2]-oz)*iz
-  const hx=Math.abs(half[3*n]*ix),hy=Math.abs(half[3*n+1]*iy),hz=Math.abs(half[3*n+2]*iz)
+  // A little slack keeps rays that run exactly along the side of a box.
+  const hx=Math.abs((half[3*n]+1e-9)*ix),hy=Math.abs((half[3*n+1]+1e-9)*iy),hz=Math.abs((half[3*n+2]+1e-9)*iz)
   // A ray inside a slab gives NaN or infinities, which these comparisons treat as open.
   let near=-Infinity,far=Infinity
   if(cx-hx>near)near=cx-hx;if(cx+hx<far)far=cx+hx
@@ -18,7 +21,8 @@ export function castRay(tree,ox,oy,oz,dx,dy,dz,from=0,limit=Infinity){
  while(stack.length){
   const id=stack.pop(),node=nodes[id]
   if(enter(id)>=best)continue
-  if(node.left>=0){stack.push(node.left,node.right);continue}
+  // The nearer half comes first, so that most of the other half is never looked at.
+  if(node.left>=0){if(enter(node.left)<enter(node.right))stack.push(node.right,node.left);else stack.push(node.left,node.right);continue}
   for(let i=node.start;i<node.end;i++){
    const o=9*i,ax=tri[o],ay=tri[o+1],az=tri[o+2]
    const e1x=tri[o+3]-ax,e1y=tri[o+4]-ay,e1z=tri[o+5]-az,e2x=tri[o+6]-ax,e2y=tri[o+7]-ay,e2z=tri[o+8]-az

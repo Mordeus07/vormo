@@ -1,6 +1,6 @@
 {
   "name": "vormo",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "description": "A text language and compiler that lets AI agents build checked, parametric 3D models",
   "keywords": [
     "3d",

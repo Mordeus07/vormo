@@ -56,7 +56,23 @@ export function denoise({color,albedo,normal,spread},width,height,passes=5){
   }
   ;[light,next]=[next,light];[variance,nextVariance]=[nextVariance,variance]
  }
- const out=new Float32Array(3*n)
- for(let k=0;k<3*n;k++)out[k]=light[k]*base(k)
- return out
+ // What the filter took away is noise where it changes sign from pixel to pixel, and picture where neighbors agree.
+ // Picture is given back. So the result converges with more samples, and edges, reflections and blur stay as they are.
+ const out=new Float32Array(3*n),lost=new Float32Array(3*n);for(let k=0;k<3*n;k++){out[k]=light[k]*base(k);lost[k]=color[k]-out[k]}
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=y*width+x
+  let weight=0,noise=0,near=0,r=0,g=0,b0=0,edge=0
+  const low=[0,1,2].map(c=>Math.min(out[3*i+c],color[3*i+c])),high=[0,1,2].map(c=>Math.max(out[3*i+c],color[3*i+c]))
+  for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const u=x+a,v=y+b;if(u<0||v<0||u>=width||v>=height)continue;const j=v*width+u,w=a&&b?1:a||b?2:4;for(let c=0;c<3;c++){const q=color[3*j+c];if(q<low[c])low[c]=q;if(q>high[c])high[c]=q}weight+=w;noise+=w*w*spread[j];near+=w*spread[j];r+=w*lost[3*j];g+=w*lost[3*j+1];b0+=w*lost[3*j+2];if(j!==i)edge=Math.max(edge,Math.abs(albedo[3*i]-albedo[3*j])+Math.abs(albedo[3*i+1]-albedo[3*j+1])+Math.abs(albedo[3*i+2]-albedo[3*j+2])+Math.abs(normal[3*i]-normal[3*j])+Math.abs(normal[3*i+1]-normal[3*j+1])+Math.abs(normal[3*i+2]-normal[3*j+2]))}
+  r/=weight;g/=weight;b0/=weight
+  const size=.2126*Math.abs(r)+.7152*Math.abs(g)+.0722*Math.abs(b0),sure=2.4*Math.sqrt(noise)/weight,keep=size>sure?1-(sure/size)**2:0
+  const own=[lost[3*i],lost[3*i+1],lost[3*i+2]],far=.2126*Math.abs(own[0])+.7152*Math.abs(own[1])+.0722*Math.abs(own[2]),grain=Math.sqrt(near/weight)/(.2126*color[3*i]+.7152*color[3*i+1]+.0722*color[3*i+2]+.02),reach=(3.2-2.5*Math.min(1,Math.max(0,edge-.12)/.3)*Math.max(0,Math.min(1,(.4-grain)/.25)))*Math.sqrt(Math.max(spread[i],near/weight)),back=[r*keep,g*keep,b0*keep]
+  // A single pixel far beyond its noise is picture as well. On the edge of a part the filter is trusted least,
+  // unless the light there is so grainy that a single pixel says little.
+  // On an even surface a lone bright pixel is a spark of the light, not a part of the picture.
+  const calm=1-Math.min(1,edge/.1),bright=own[0]*.2126+own[1]*.7152+own[2]*.0722>0,single=far>reach?(1-reach/far)*(bright?1-calm:1):0
+  // Beside a thin bright part the neighbors may give back too much. No pixel leaves the range of what was seen around it.
+  for(let c=0;c<3;c++)light[3*i+c]=Math.max(low[c],Math.min(high[c],out[3*i+c]+(Math.abs(own[c]*single)>Math.abs(back[c])?own[c]*single:back[c])))
+ }
+ return light
 }

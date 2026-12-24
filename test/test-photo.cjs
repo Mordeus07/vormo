@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {compile,prepare,traceScene,photo,glb,finishGLB,initializeBooleans}=require('../dist/vormo.cjs')
+const {compile,denoise,prepare,traceScene,photo,glb,finishGLB,initializeBooleans}=require('../dist/vormo.cjs')
 
 const near=(a,b,tolerance,label='')=>assert.ok(Math.abs(a-b)<=tolerance,label+' '+a+' is not '+b)
 const shared=list=>{const out=new Float32Array(new SharedArrayBuffer(list.length*4));out.set(list);return out}
@@ -54,6 +54,13 @@ async function glass(){
  const source='mat m glass #808080 ior 1 depth 2cm\nbox b (20cm,20cm,2cm) m\n',[r]=await middle(source,()=>{},{angle:'front',samples:16}),color=((128/255+.055)/1.055)**2.4
  near(r,color,color*.06,'Absorption')
 }
+async function noise(){
+ // Rays go to the glass and not to the wall, and the filter brings the picture closer to a clean one.
+ const model=compile('mat g glass\nmat w #b0a890 rough .8\nmat r lacquer #a01c1c\nbox wall (40cm,30cm,1cm) w at (0,15cm,-8cm)\nsphere a (4cm) g at (-5cm,4cm,0)\nbox b (7cm,7cm,7cm) r round 4mm at (5cm,3.5cm,0)\n',{},{audit:false}),make=(samples,salt=1)=>prepare(model,{width:96,height:76,samples,salt}),clean=(await traceScene(make(600,9))).color
+ const even=await traceScene(make(24)),steered=await traceScene(make(128),undefined,{error:.1}),far=picture=>{let sum=0;for(let i=0;i<clean.length;i++)sum+=(Math.min(2,picture[i])-Math.min(2,clean[i]))**2;return Math.sqrt(sum/clean.length)}
+ assert.ok(steered.average>16&&steered.average<100,'Average '+steered.average);const taken=[...steered.taken];assert.ok(Math.max(...taken)>2.5*Math.min(...taken))
+ assert.ok(far(denoise(even,96,76))<far(even.color)*.85,'Filter '+far(denoise(even,96,76))+' against '+far(even.color));assert.ok(far(denoise(steered,96,76))<far(steered.color)*1.02)
+}
 async function threads(){
  // Several threads give the same picture as one.
  const model=compile('mat m brushed\nmat n glass\nsphere a (4cm) m floor\nsphere b (4cm) n right a\n',{},{audit:false}),make=()=>prepare(model,{width:120,height:96,samples:24})
@@ -65,6 +72,16 @@ async function threads(){
  assert.equal(image.png.toString('latin1',1,4),'PNG');assert.equal(image.metrics.mode,'photo')
 }
 // A small HDR picture, written with run lengths as cameras do.
+// Threads that are finer than a pixel show as their mean, and not as grain. From close by they stay sharp.
+async function distance(){
+ const grain=async tile=>{
+  const model=compile('mat m linen #405a80 #101820 tile '+tile+'\nbox b (40cm,30cm,1cm) m\n',{},{audit:false}),scene=prepare(model,{width:64,height:48,samples:24,angle:'front'}),{albedo}=await traceScene(scene,1);let sum=0,square=0,n=0
+  for(let y=16;y<32;y++)for(let x=20;x<44;x++){const v=albedo[3*(y*64+x)+2];sum+=v;square+=v*v;n++}
+  return {mean:sum/n,rough:Math.sqrt(Math.max(0,square/n-(sum/n)**2))/(sum/n)}
+ }
+ const far=await grain('4cm'),close=await grain('6m');assert.ok(far.rough<.02,'grain '+far.rough);assert.ok(close.rough>.05,'pattern '+close.rough);near(far.mean,close.mean,far.mean*.35,'mean')
+ const scene=prepare(compile('mat m bricks\nbox b (1m,1m,1m) m\n',{},{audit:false}),{width:16,height:12,samples:1}),[{width,smaller}]=scene.textures;assert.equal(smaller[0].width,width>>1);assert.ok(smaller.at(-1).width<=8)
+}
 function hdr(width,height,pixel){
  const parts=[Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y '+height+' +X '+width+'\n')]
  for(let y=0;y<height;y++){
@@ -100,8 +117,22 @@ async function surroundings(){
  const focused=prepare(compile('camera (0,0) lens 50 aperture 2 focus near\nmat m #ffffff\nbox near (1cm,1cm,1cm) m at (0,0,20cm)\nbox far (1cm,1cm,1cm) m at (0,0,-20cm)\n',{},{audit:false}),{width:8,height:8,samples:1})
  near(focused.camera.report.focusM,focused.camera.report.distanceM-.205,1e-3)
 }
+// Panes, wear, clouds and skin seen from afar.
+async function details(){
+ // A lamp shines on a white plate from the side. A pane on the way takes away what its two surfaces reflect, 1 - f each.
+ const lit='ground none\nambient 0\nlight key #ffffff power 3 from (1,1,0) size .01\nlight fill power 0\nlight rim power 0\nmat m #ffffff metal 0 rough 1\nmat g glass\nbox b (10cm,1cm,10cm) m\n',options={angle:'top',width:12,height:12,samples:400,focus:['b']},mean=async source=>{const {color}=await traceScene(prepare(compile(source,{},{audit:false}),options),1);let sum=0,n=0;for(let y=4;y<8;y++)for(let x=4;x<8;x++){sum+=color[3*(12*y+x)];n++}return sum/n}
+ const open=await mean(lit),pane=await mean(lit+'box w (60cm,60cm,4mm) g turn (0,90,0) at (1m,1m,0)\n');assert.ok(open>.1);near(pane/open,.9,.045,'Through a pane')
+ // Paint wears off at the edges first.
+ const worn=prepare(compile('mat p lacquer #ff0000 worn .75 #00ff00\nbox b (10cm,10cm,10cm) p\n',{},{audit:false}),{angle:'front',width:48,height:48,samples:16}),{albedo}=await traceScene(worn,1);let edge=0,inner=0,e=0,i=0
+ for(let y=0;y<48;y++)for(let x=0;x<48;x++){const far=Math.max(Math.abs(x-23.5),Math.abs(y-23.5)),g=albedo[3*(48*y+x)+1]*(albedo[3*(48*y+x)]+albedo[3*(48*y+x)+1]>.3);if(far<11){inner+=g;i++}else if(far>17.6&&far<18.6){edge+=g;e++}}
+ assert.ok(edge/e>inner/i*2+.05,'Edges '+edge/e+' inside '+inner/i)
+ // Clouds make parts of a blue sky white.
+ const blue=clouds=>{const {env}=prepare(compile('sky (30,40) haze 2.2 clouds '+clouds+'\nbox b (1m,1m,1m)\n',{},{audit:false}),{width:8,height:8,samples:1});let white=0,n=0;for(let k=0;k<env.width*env.height/2;k+=7){n++;if(env.rgb[3*k]>.72*env.rgb[3*k+2])white++}return white/n};assert.ok(blue(.6)>blue(0)+.15)
+ // Under the skin the light spreads a few millimetres: seen up close, but not on a person across a square.
+ const skin=size=>prepare(compile('mat s skin\nsphere a (3cm) s\nbox far (1cm,1cm,1cm) at ('+size+',0,0)\n',{},{audit:false}),{width:200,height:160,samples:1}).materials.some(m=>m.scatter);assert.equal(skin('5cm'),true);assert.equal(skin('20m'),false)
+}
 initializeBooleans().then(async()=>{
- await surroundings()
- const energy=await furnace();await lamps();await glass();await threads()
+ await surroundings();await details()
+ const energy=await furnace();await lamps();await glass();await noise();await threads();await distance()
  console.log(JSON.stringify({passed:true,energy}))
 }).catch(error=>{console.error(error.report?JSON.stringify(error.report,null,1):error);process.exitCode=1})

@@ -99,7 +99,7 @@ const makers={
   }
   if(blend!==undefined&&blend<0||detail!==undefined&&detail<=0)s.failHead('BLOB','Blend and detail must be positive','Use distances such as blend 2cm detail 5mm.')
   const {pieces}=s.c.edit(s,{mode:'blob',pieces:[]})
-  if(!pieces.length||pieces.length>256)s.failHead('BLOB','A blob needs 1 to 256 pieces','Add ball and limb rows.')
+  if(!pieces.length||pieces.length>2000)s.failHead('BLOB','A blob needs 1 to 2000 pieces','Add ball and limb rows.')
   const smallest=Math.min(...pieces.flatMap(piece=>piece.radius)),{metadata,...mesh}=makeBlob(geometryKernel(),pieces,{blend:blend??smallest/2,detail})
   return {mesh,material,metadata}
  },

@@ -1,6 +1,7 @@
 import {BufferAttribute,BufferGeometry} from 'three'
 import {cone,cylinder,plane,sphere as ballSurface,torus} from './cad/surfaces.js'
 import {removeNeedles} from './cleanup.js'
+import {weldCorners} from './topology.js'
 import {projectUV} from './uv.js'
 
 export class FilletError extends Error{constructor(message,details={}){super(message);this.details=details}}
@@ -34,7 +35,7 @@ function steadyNormals(triangles,normals,scale){
 }
 
 // Find sharp edges of a closed triangle mesh. Each has the two faces beside it and tells whether it sticks out.
-function sharpEdges({position,index}){
+export function sharpEdges({position,index}){
  const lo=[0,1,2].map(k=>position.reduce((m,x,i)=>i%3===k?Math.min(m,x):m,Infinity)),hi=[0,1,2].map(k=>position.reduce((m,x,i)=>i%3===k?Math.max(m,x):m,-Infinity))
  const scale=size(sub(hi,lo)),names=new Map(),points=[],weld=[]
  for(let i=0;i<position.length;i+=3){
@@ -310,34 +311,27 @@ function weldMesh(kernel,{position,index}){
 }
 // Shade across small angles and keep larger ones crisp. Large faces dominate, so flat walls stay flat.
 export function finishNormals(position,index){
- const names=new Map(),weld=[]
- let scale=0
- for(const x of position)scale=Math.max(scale,Math.abs(x))
- for(let i=0;i<position.length;i+=3){
-  const key=position.slice(i,i+3).map(x=>Math.round(x/scale*4e6)).join()
-  if(!names.has(key))names.set(key,names.size)
-  weld.push(names.get(key))
+ const vertices=position.length/3,total=index.length/3;let scale=0
+ for(let i=0;i<position.length;i++){const x=position[i]<0?-position[i]:position[i];if(x>scale)scale=x}
+ const near=new Float64Array(position.length);for(let i=0;i<near.length;i++)near[i]=position[i]/(scale||1)
+ const {weld,count}=weldCorners(near,vertices,1.3e-7),face=new Float64Array(3*total),area=new Float64Array(total);let narrow=false
+ for(let f=0;f<total;f++){
+  const a=3*index[3*f],b=3*index[3*f+1],c=3*index[3*f+2],ux=position[b]-position[a],uy=position[b+1]-position[a+1],uz=position[b+2]-position[a+2],vx=position[c]-position[a],vy=position[c+1]-position[a+1],vz=position[c+2]-position[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.sqrt(x*x+y*y+z*z),wx=vx-ux,wy=vy-uy,wz=vz-uz,longest=Math.sqrt(Math.max(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,wx*wx+wy*wy+wz*wz));area[f]=l
+  if(l){face[3*f]=x/l;face[3*f+1]=y/l;face[3*f+2]=z/l}else face[3*f+1]=1
+  if(l/(longest||1)<thin*scale)narrow=true
  }
- const corners=Array.from({length:names.size},()=>[]),normals=[],triangles=[]
- for(let i=0;i<index.length;i+=3){
-  const [a,b,c]=[0,1,2].map(k=>position.slice(3*index[i+k],3*index[i+k]+3)),n=cross(sub(b,a),sub(c,a)),length=size(n)
-  normals.push({n:length?n.map(x=>x/length):[0,1,0],area:length})
-  triangles.push({v:[0,1,2].map(k=>weld[index[i+k]]),p:[a,b,c]})
-  for(let k=0;k<3;k++)corners[weld[index[i+k]]].push(i/3)
- }
- steadyNormals(triangles,normals.map(x=>x.n),scale).forEach((n,i)=>{normals[i].n=n})
- const crease=Math.cos(32*Math.PI/180),geometry=new BufferGeometry(),p=[],normal=[]
- index.forEach((vertex,i)=>{
-  const own=normals[Math.floor(i/3)].n,sum=[0,0,0]
-  for(const face of corners[weld[vertex]]){const {n,area}=normals[face];if(dot(n,own)>=crease)for(let k=0;k<3;k++)sum[k]+=n[k]*area}
-  p.push(...position.slice(3*vertex,3*vertex+3));normal.push(...(size(sum)>0?unit(sum):own))
- })
- // Share corners with equal position and normal again.
- const shared=new Map(),order=[],outP=[],outN=[]
+ if(narrow){const at=i=>[position[3*i],position[3*i+1],position[3*i+2]],triangles=[],normals=[];for(let f=0;f<total;f++){const t=[index[3*f],index[3*f+1],index[3*f+2]];triangles.push({v:t.map(i=>weld[i]),p:t.map(at)});normals.push([face[3*f],face[3*f+1],face[3*f+2]])}steadyNormals(triangles,normals,scale).forEach((n,f)=>{face[3*f]=n[0];face[3*f+1]=n[1];face[3*f+2]=n[2]})}
+ // The faces around every corner, one after the other.
+ const from=new Int32Array(count+1),around=new Int32Array(index.length);for(let i=0;i<index.length;i++)from[weld[index[i]]+1]++
+ for(let i=0;i<count;i++)from[i+1]+=from[i];const fill=from.slice(0,count);for(let i=0;i<index.length;i++)around[fill[weld[index[i]]]++]=Math.floor(i/3)
+ const crease=Math.cos(32*Math.PI/180),geometry=new BufferGeometry(),order=new Array(index.length),outP=[],outN=[],size2=2**Math.ceil(Math.log2(Math.max(16,index.length*2))),mask=size2-1,slots=new Int32Array(size2).fill(-1),kept=[]
  for(let i=0;i<index.length;i++){
-  const key=weld[index[i]]+'/'+normal.slice(3*i,3*i+3).map(x=>Math.round(x*1e4)).join()
-  if(!shared.has(key)){shared.set(key,outP.length/3);outP.push(...p.slice(3*i,3*i+3));outN.push(...normal.slice(3*i,3*i+3))}
-  order.push(shared.get(key))
+  const f=3*Math.floor(i/3),v=weld[index[i]],ox=face[f],oy=face[f+1],oz=face[f+2];let x=0,y=0,z=0
+  for(let k=from[v];k<from[v+1];k++){const g=3*around[k],nx=face[g],ny=face[g+1],nz=face[g+2];if(nx*ox+ny*oy+nz*oz>=crease){const a=area[around[k]];x+=nx*a;y+=ny*a;z+=nz*a}}
+  const l=Math.sqrt(x*x+y*y+z*z);if(l>0){x/=l;y/=l;z/=l}else{x=ox;y=oy;z=oz}
+  // Corners with equal place and direction are shared again.
+  const a=Math.round(x*1e4),b=Math.round(y*1e4),c=Math.round(z*1e4);let h=Math.imul(v,73856093)^Math.imul(a,19349663)^Math.imul(b,83492791)^Math.imul(c,1274126177);h=(h^h>>>15)&mask
+  for(;;h=h+1&mask){const id=slots[h];if(id<0){const next=kept.length/4;slots[h]=next;kept.push(v,a,b,c);const q=3*index[i];outP.push(position[q],position[q+1],position[q+2]);outN.push(x,y,z);order[i]=next;break}if(kept[4*id]===v&&kept[4*id+1]===a&&kept[4*id+2]===b&&kept[4*id+3]===c){order[i]=id;break}}
  }
  geometry.setAttribute('position',new BufferAttribute(Float32Array.from(outP),3));geometry.setAttribute('normal',new BufferAttribute(Float32Array.from(outN),3));geometry.setIndex(order)
  const result=projectUV(geometry,{fit:true}),read=name=>Array.from(result.attributes[name].array)

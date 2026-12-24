@@ -1,17 +1,16 @@
+import {weldCorners} from './topology.js'
 // Remove needle triangles without moving the surface. Such a triangle has its middle corner on its longest side.
 // Turning that side toward the neighbor gives both triangles real area. Very short sides are collapsed.
 export function removeNeedles(position,index,{shortest,thinnest}){
- const names=new Map(),points=[],weld=[],cell=shortest
- for(let i=0;i<position.length;i+=3){
-  const p=position.slice(i,i+3),base=p.map(x=>Math.round(x/cell))
-  let id=-1
-  for(let k=0;k<27&&id<0;k++){
-   const list=names.get([base[0]+k%3-1,base[1]+Math.floor(k/3)%3-1,base[2]+Math.floor(k/9)-1].join())||[]
-   for(const other of list)if(Math.hypot(...points[other].map((x,a)=>x-p[a]))<=shortest){id=other;break}
-  }
-  if(id<0){id=points.push(p)-1;const key=base.join();if(!names.has(key))names.set(key,[]);names.get(key).push(id)}
-  weld.push(id)
+ const count=position.length/3,{weld,points:flat,count:kept}=weldCorners(position,count,shortest)
+ // Most meshes have no needles at all. They are only welded.
+ const tidy=[];let narrow=false
+ for(let i=0;i<index.length;i+=3){
+  const a=weld[index[i]],b=weld[index[i+1]],c=weld[index[i+2]];if(a===b||b===c||a===c)continue;tidy.push(a,b,c)
+  const ux=flat[3*b]-flat[3*a],uy=flat[3*b+1]-flat[3*a+1],uz=flat[3*b+2]-flat[3*a+2],vx=flat[3*c]-flat[3*a],vy=flat[3*c+1]-flat[3*a+1],vz=flat[3*c+2]-flat[3*a+2],wx=vx-ux,wy=vy-uy,wz=vz-uz,x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;if(Math.sqrt(x*x+y*y+z*z)<thinnest*Math.sqrt(Math.max(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,wx*wx+wy*wy+wz*wz)))narrow=true
  }
+ if(!narrow)return {position:Array.from(flat),index:tidy}
+ const points=Array.from({length:kept},(_,i)=>[flat[3*i],flat[3*i+1],flat[3*i+2]])
  let faces=[]
  for(let i=0;i<index.length;i+=3){const f=[weld[index[i]],weld[index[i+1]],weld[index[i+2]]];if(new Set(f).size===3)faces.push(f)}
  const sub=(a,b)=>a.map((x,k)=>x-b[k]),length=(a,b)=>Math.hypot(...sub(points[a],points[b]))

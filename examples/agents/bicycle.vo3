@@ -1,0 +1,195 @@
+// Talablar (foydalanuvchi: "Vormo bilan realistik velosiped yasab ber"):
+// - velosiped: ikki g'ildirakli, pedalli, zanjirli shosse velosipedi
+// - realistik: haqiqiy o'lchamlar (700c g'ildirak, 1 m baza), haqiqiy materiallar,
+//   mayda detallar (spitsalar, zanjir, kasseta, tormozlar, troslar, yozuvlar), foto render
+// O'lchamlar: g'ildirak diametri 70 cm, baza 100 cm, egar balandligi ~100 cm, rul kengligi 42 cm
+model "Velosiped"
+
+setting street
+exposure .4
+camera (28,12) lens 50
+
+// ---------- materiallar ----------
+mat paint lacquer #1f4a3a rough .18 coat 1 worn .08 dirt .1
+mat decal matte #efe8d8 rough .5
+mat alu brushed #c3c7cc rough .25 metal 1
+mat chrome chrome #d9dcdf rough .08
+mat steel brushed #8d9196 rough .3 metal 1 dirt .3
+mat darksteel brushed #3c3f43 rough .35 metal 1 dirt .3
+mat tire rubber #161616 rough .7 dirt .2
+mat gum rubber #a7744a rough .6
+mat leather leather #5b3820 #3e2514 tile 2cm rough .45 worn .15
+mat tape leather #5b3820 #3e2514 tile 1cm rough .5 worn .2
+mat blackplastic plastic #1b1b1c rough .45
+mat pad rubber #2a2a2a rough .8
+
+// ---------- geometriya (metrda) ----------
+let rax = -0.50          // orqa o'q
+let fax = 0.50           // old o'q
+let ay = 0.35            // o'q balandligi
+let bbx = -0.09          // karetka
+let bby = 0.28
+// seat tube 73 deg, 54 cm
+let sx = bbx - 0.54*cos(73)
+let sy = bby + 0.54*sin(73)
+// rul kolonkasi 72 deg
+let hdx = -cos(72)
+let hdy = sin(72)
+let h0x = 0.42
+let h0y = 0.68
+let hl = 0.15
+let h1x = h0x + hl*hdx
+let h1y = h0y + hl*hdy
+
+// ---------- g'ildirak ----------
+def wheel(half) {
+ ring tread (0.334,0.016) tire
+ ring wall (0.331,0.0135) gum
+ lathe rim [(0.297,0),(0.304,-0.0095),(0.3185,-0.0095),(0.3185,0.0095),(0.304,0.0095)] alu turn (90,0,0)
+ cylinder hub (0.017,half*2) alu turn (90,0,0) at (0,0,0)
+ cylinder flange_l (0.027,0.003) alu turn (90,0,0) at (0,0,half*0.62)
+ cylinder flange_r (0.027,0.003) alu turn (90,0,0) at (0,0,-half*0.62)
+ cylinder axle (0.005,half*2+0.03) steel turn (90,0,0) at (0,0,0)
+ repeat i in 32 {
+  let a = i*360/32
+  let s = (i%2)==0 ? 1 : -1
+  let b = a + (((i%4)<2) ? 28 : -28)
+  tube spoke (0.0011) [(0.025*cos(b),0.025*sin(b),s*half*0.62),(0.299*cos(a),0.299*sin(a),0)] chrome
+ }
+ cylinder valve (0.003,0.03) steel at (0,-0.29,0)
+}
+
+use rw = wheel(0.065) at (rax,ay,0)
+use fw = wheel(0.05) at (fax,ay,0)
+
+// ---------- rama ----------
+tube seat_tube (0.0155) [(bbx,bby,0),(sx,sy,0)] paint cap
+tube top_tube (0.0145) [(sx+0.004,sy-0.012,0),(h0x+0.13*hdx,h0y+0.13*hdy,0)] paint cap
+tube down_tube (0.0185) [(bbx,bby,0),(h0x+0.03*hdx,h0y+0.03*hdy,0)] paint cap
+tube head_tube (0.0195) [(h0x,h0y,0),(h1x,h1y,0)] paint cap
+cylinder bb_shell (0.021,0.07) paint turn (90,0,0) at (bbx,bby,0)
+cylinder lug_top (0.017,0.03) chrome turn (0,0,17) at (sx+0.005,sy-0.017,0)
+repeat k in 2 {
+ let z = k==0 ? 1 : -1
+ tube chainstay (0.0095) [(bbx-0.01,bby+0.005,z*0.025),(-0.30,0.315,z*0.058),(rax+0.012,ay,z*0.066)] paint cap
+ tube seatstay (0.0082) [(sx+0.006,sy-0.03,z*0.016),(-0.36,0.57,z*0.05),(rax+0.01,ay+0.008,z*0.066)] paint cap
+ extrude dropout (0.005) [(-0.03,-0.012),(0.015,-0.012),(0.022,0.01),(-0.01,0.02),(-0.03,0.01)] corner 4mm darksteel at (rax+0.008,ay+0.003,z*0.066)
+ // vilka
+ tube blade (0.0105) [(h0x+0.006,h0y-0.03,z*0.03),(h0x+0.035,h0y-0.11,z*0.048),(h0x+0.055,h0y-0.22,z*0.051),(fax+0.004,ay+0.005,z*0.052)] chrome cap
+}
+box seat_bridge (0.012,0.012,0.03) paint at (sx+0.006-0.004,sy-0.04,0) round 3mm
+box crown (0.05,0.022,0.07) chrome round 8mm turn (0,0,18) at (h0x+0.004,h0y-0.018,0)
+tube steerer (0.0145) [(h1x,h1y,0),(h1x+0.05*hdx,h1y+0.05*hdy,0)] darksteel cap
+cylinder headset_top (0.021,0.012) chrome turn (0,0,18) at (h1x+0.004*hdx,h1y+0.004*hdy,0)
+cylinder headset_bot (0.021,0.012) chrome turn (0,0,18) at (h0x-0.004*hdx,h0y-0.004*hdy,0)
+
+// yozuvlar
+text brand "SHAMOL" size 2.4cm depth .6mm weight .18 decal turn (0,0,40.4) at (0.17,0.50,0.0182)
+text brand_l "SHAMOL" size 2.4cm depth .6mm weight .18 decal turn (0,180,-40.4) at (0.17,0.50,-0.0182)
+text model_t "TOSHKENT 1986" size 1cm depth .5mm decal turn (0,0,-1.4) at (0.07,0.792,0.0142)
+
+// ---------- egar va shtir ----------
+let px = sx - 0.20*cos(73)
+let py = sy + 0.20*sin(73)
+tube seatpost (0.0135) [(sx+0.01*cos(73),sy-0.01*sin(73),0),(px,py,0)] chrome cap
+box clamp (0.05,0.014,0.04) chrome round 4mm at (px,py+0.005,0)
+tube rail_l (0.0035) [(px-0.11,py+0.035,0.035),(px-0.07,py+0.012,0.022),(px+0.06,py+0.012,0.018),(px+0.12,py+0.03,0.004)] steel
+tube rail_r (0.0035) [(px-0.11,py+0.035,-0.035),(px-0.07,py+0.012,-0.022),(px+0.06,py+0.012,-0.018),(px+0.12,py+0.03,-0.004)] steel
+group saddle turn (0,90,0) at (px+0.01,py+0.02,0) {
+ hull shell mat leather ends (2cm,4cm) {
+  top [(-0.14,0.045),(-0.11,0.055),(-0.05,0.052),(0.02,0.047),(0.09,0.046),(0.14,0.04)]
+  bottom [(-0.14,0.022),(-0.10,0.014),(-0.03,0.012),(0.05,0.016),(0.14,0.026)]
+  width [(-0.14,0.10),(-0.10,0.155),(-0.05,0.14),(0.02,0.08),(0.08,0.045),(0.14,0.036)]
+  square .35
+  belly .7
+ }
+}
+strip saddle_seam on saddle_shell facing front [(px-0.12,py+0.07),(px-0.02,py+0.067),(px+0.08,py+0.064),(px+0.14,py+0.058)] width 1.2mm raise .3mm dash (2mm,1.5mm) gum
+
+// ---------- rul ----------
+let stx = h1x + 0.045*hdx
+let sty = h1y + 0.045*hdy
+let bx = stx + 0.10
+let by = sty + 0.02
+tube stem (0.016) [(stx-0.005,sty-0.01,0),(bx,by,0)] alu cap
+cylinder stem_cap (0.015,0.006) alu turn (0,0,18) at (stx+0.002*hdx,sty+0.012*hdy,0)
+cylinder bar_clamp (0.019,0.04) alu turn (90,0,0) at (bx,by,0)
+tube bar (0.0115) [(bx+0.02,by-0.13,0.21),(bx+0.08,by-0.125,0.21),(bx+0.105,by-0.08,0.21),(bx+0.095,by-0.03,0.21),(bx+0.06,by-0.004,0.205),(bx+0.01,by,0.18),(bx,by,0.12),(bx,by,0),(bx,by,-0.12),(bx+0.01,by,-0.18),(bx+0.06,by-0.004,-0.205),(bx+0.095,by-0.03,-0.21),(bx+0.105,by-0.08,-0.21),(bx+0.08,by-0.125,-0.21),(bx+0.02,by-0.13,-0.21)] tape cap
+tube bar_mid (0.0122) [(bx,by,-0.075),(bx,by,0.075)] alu cap
+repeat k in 2 {
+ let z = k==0 ? 1 : -1
+ group hood turn (0,0,-28) at (bx+0.092,by+0.004,z*0.208) {
+  ellipsoid body (0.075,0.036,0.03) blackplastic
+  ellipsoid horn (0.024,0.032,0.026) blackplastic at (0.03,0.016,0)
+ }
+ tube lever (0.0055) [(bx+0.122,by+0.0,z*0.208),(bx+0.132,by-0.05,z*0.208),(bx+0.122,by-0.10,z*0.209),(bx+0.105,by-0.125,z*0.21)] chrome cap
+ cylinder bar_end (0.012,0.006) blackplastic turn (0,0,90) at (bx+0.02,by-0.13,z*0.21)
+}
+
+// ---------- tormozlar ----------
+group fbrake at (h0x+0.03,h0y-0.03,0) {
+ box arm (0.014,0.032,0.065) chrome round 4mm
+ tube cal_l (0.0038) [(0,0,0.03),(0.015,-0.025,0.026),(0.028,-0.035,0.022)] chrome
+ tube cal_r (0.0038) [(0,0,-0.03),(0.015,-0.025,-0.026),(0.028,-0.035,-0.022)] chrome
+ box pad_l (0.03,0.008,0.006) pad round 1mm at (0.032,-0.037,0.02)
+ box pad_r (0.03,0.008,0.006) pad round 1mm at (0.032,-0.037,-0.02)
+}
+group rbrake at (sx-0.07,sy-0.15,0) {
+ box arm (0.014,0.032,0.065) chrome round 4mm
+ tube cal_l (0.0038) [(0,0,0.03),(-0.012,-0.012,0.026),(-0.024,-0.022,0.022)] chrome
+ tube cal_r (0.0038) [(0,0,-0.03),(-0.012,-0.012,-0.026),(-0.024,-0.022,-0.022)] chrome
+ box pad_l (0.026,0.008,0.006) pad round 1mm turn (0,0,-48) at (-0.027,-0.025,0.02)
+ box pad_r (0.026,0.008,0.006) pad round 1mm turn (0,0,-48) at (-0.027,-0.025,-0.02)
+}
+
+// ---------- uzatma ----------
+let cr = 0.10
+// yulduzcha (50 tish)
+extrude chainring_raw (0.004) [[(0.103*cos(i*7.2),0.103*sin(i*7.2)),(0.098*cos(i*7.2+3.6),0.098*sin(i*7.2+3.6))] for i in 50] alu at (bbx,bby,0.045)
+cylinder chainring_hole (0.07,0.02) turn (90,0,0) at (bbx,bby,0.045)
+subtract chainring chainring_raw [chainring_hole]
+repeat i in 5 {
+ let a = i*72 + 10
+ box spider (0.066,0.02,0.006) alu round 3mm turn (0,0,a) at (bbx+0.04*cos(a),bby+0.04*sin(a),0.05)
+ cylinder ring_bolt (0.005,0.008) chrome turn (90,0,0) at (bbx+0.075*cos(a),bby+0.075*sin(a),0.049)
+}
+cylinder crank_boss (0.024,0.014) alu turn (90,0,0) at (bbx,bby,0.058)
+cylinder crank_bolt (0.01,0.004) chrome turn (90,0,0) at (bbx,bby,0.0725)
+// kasseta (7 yulduzcha)
+repeat i in 7 {
+ let r = 0.058 - i*0.0055
+ extrude cog (0.002) [[(r*cos(j*360/(r*600)),r*sin(j*360/(r*600))),((r-0.004)*cos((j+.5)*360/(r*600)),(r-0.004)*sin((j+.5)*360/(r*600)))] for j in floor(r*600)] darksteel at (rax,ay,0.022+i*0.0045)
+}
+// zanjir
+let cogr = 0.036
+chain chain (1.8mm) [[(rax+cogr*cos(90+j*45),ay+cogr*sin(90+j*45),0.042)] for j in 6,(rax+0.02,ay-0.08,0.042),(rax+0.002,ay-0.098,0.042),(rax+0.012,ay-0.15,0.042),(rax+0.03,ay-0.165,0.042),[(bbx+cr*cos(270+j*30),bby+cr*sin(270+j*30),0.042)] for j in 7,(-0.30,ay+0.038,0.042),(rax,ay+cogr,0.042)] link 1.27cm wide 1cm darksteel
+// pereklyuchatel
+group derailleur at (rax+0.01,ay-0.035,0.05) {
+ box body (0.025,0.04,0.02) darksteel round 4mm at (0,0,0)
+ extrude cage (0.003) [(-0.012,-0.03),(0.012,-0.03),(0.03,-0.13),(0.008,-0.14)] corner 4mm alu at (0,0,0.01)
+ cylinder jockey_t (0.014,0.006) blackplastic turn (90,0,0) at (0.008,-0.045,-0.008)
+ cylinder jockey_b (0.014,0.006) blackplastic turn (90,0,0) at (0.025,-0.122,-0.008)
+}
+
+// shatunlar va pedallar
+let ca = -25
+let cl = 0.17
+let cu = cos(ca)
+let su = sin(ca)
+extrude crank_r (0.012) [(bbx+0.018*su,bby-0.018*cu),(bbx+cl*cu+0.011*su,bby+cl*su-0.011*cu),(bbx+(cl+0.014)*cu,bby+(cl+0.014)*su),(bbx+cl*cu-0.011*su,bby+cl*su+0.011*cu),(bbx-0.018*su,bby+0.018*cu),(bbx-0.024*cu,bby-0.024*su)] smooth alu offset (0,0,0.065)
+extrude crank_l (0.012) [(bbx-0.018*su,bby+0.018*cu),(bbx-cl*cu-0.011*su,bby-cl*su+0.011*cu),(bbx-(cl+0.014)*cu,bby-(cl+0.014)*su),(bbx-cl*cu+0.011*su,bby-cl*su-0.011*cu),(bbx+0.018*su,bby-0.018*cu),(bbx+0.024*cu,bby+0.024*su)] smooth alu offset (0,0,-0.06)
+cylinder bb_axle (0.009,0.12) steel turn (90,0,0) at (bbx,bby,0.003)
+group pedal_r at (bbx+cl*cu,bby+cl*su,0.115) {
+ box frame (0.075,0.016,0.085) darksteel round 3mm
+ box tread_p (0.06,0.02,0.07) pad round 2mm
+ cylinder spindle (0.006,0.03) steel turn (90,0,0) at (0,0,-0.05)
+}
+group pedal_l at (bbx-cl*cu,bby-cl*su,-0.11) {
+ box frame (0.075,0.016,0.085) darksteel round 3mm
+ box tread_p (0.06,0.02,0.07) pad round 2mm
+ cylinder spindle (0.006,0.03) steel turn (90,0,0) at (0,0,0.05)
+}
+
+// troslar
+cable brake_cable_f (2.5mm) [(bx+0.095,by+0.028,0.195),(bx+0.03,by+0.04,0.12),(h1x+0.05,h1y-0.02,0.03),(h0x+0.06,h0y+0.03,0.0),(h0x+0.03,h0y-0.014,0)] blackplastic
+cable brake_cable_r (2.5mm) [(bx+0.095,by+0.028,-0.195),(bx+0.02,by+0.035,-0.12),(h1x-0.02,h1y-0.03,-0.02),(0.25,0.81,-0.006),(-0.10,0.8,-0.006),(sx+0.01,sy-0.03,-0.02),(sx-0.05,sy-0.11,-0.004),(sx-0.07,sy-0.134,0)] blackplastic

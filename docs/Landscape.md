@@ -66,7 +66,7 @@ assert forest.count > 500
 
 `place` takes `copy` rows, with `repeat`, `if` and `let` around them. With several sources, `from villa` picks one. `scatter` finds the places itself: `spacing` between copies, `above` and `below` a height, `inside (x,z) (x,z)`, `avoid` roads, parts and earlier copies, `lean 1` to follow the ground. `random(i)` and `random(i,j)` give a number from 0 to 1 that is always the same for the same values.
 
-A model can have 400,000 copies. The built-in libraries `std/nature` (pine, tree, bush, grass, rock) and `std/city` (house, tower, lamp, car) are light enough for that. Declare a material such as `mat std_leaves #a0522d` in your own file to change their colors.
+A model can have 3,000,000 copies. The built-in libraries `std/nature` (pine, tree, bush, grass, rock) and `std/city` (house, tower, lamp, car) are light enough for that. Declare a material such as `mat std_leaves #a0522d` in your own file to change their colors.
 
 Checks work on single parts. Check the source before it is copied.
 

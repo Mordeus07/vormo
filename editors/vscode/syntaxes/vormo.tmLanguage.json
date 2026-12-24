@@ -1,0 +1,87 @@
+{
+ "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+ "name": "Vormo",
+ "scopeName": "source.vormo",
+ "patterns": [
+  {
+   "name": "comment.line.double-slash.vormo",
+   "match": "//.*$"
+  },
+  {
+   "name": "string.quoted.double.vormo",
+   "begin": "\"",
+   "end": "\"",
+   "patterns": [
+    {
+     "name": "constant.character.escape.vormo",
+     "match": "\\\\."
+    }
+   ]
+  },
+  {
+   "match": "^\\s*(param|let|fn|def|mat|use|curve|profile|section)\\s+([A-Za-z]\\w*)",
+   "captures": {
+    "1": {
+     "name": "keyword.declaration.vormo"
+    },
+    "2": {
+     "name": "entity.name.vormo"
+    }
+   }
+  },
+  {
+   "match": "^\\s*(include|repeat|group|model|else|use|fn|if)\\b",
+   "captures": {
+    "1": {
+     "name": "keyword.control.vormo"
+    }
+   }
+  },
+  {
+   "match": "^\\s*(check|assert|allow)\\s+(\\w+)?",
+   "captures": {
+    "1": {
+     "name": "keyword.other.check.vormo"
+    },
+    "2": {
+     "name": "support.function.check.vormo"
+    }
+   }
+  },
+  {
+   "match": "^\\s*(environment|ellipsoid|intersect|perforate|subdivide|cylinder|exposure|subtract|ambient|brushes|chamfer|correct|extrude|overlay|roughen|scatter|setting|shadows|surface|terrain|animal|attach|budget|camera|detail|fillet|flower|ground|hollow|import|liquid|person|recess|region|retopo|rivets|sculpt|sphere|spring|stream|thread|unwrap|window|cable|chain|cloth|cloud|decal|laces|lathe|light|model|patch|place|smoke|split|steam|strip|sweep|taper|twist|union|bend|bird|blob|cage|clip|dial|fish|hull|loft|look|mesh|ring|road|roof|rope|skin|text|tree|tube|tuft|wing|act|box|eye|fur|gem|rig|rim|sky|zip|ao)\\b(?:\\s+([A-Za-z]\\w*))?",
+   "captures": {
+    "1": {
+     "name": "support.function.vormo"
+    },
+    "2": {
+     "name": "entity.name.vormo"
+    }
+   }
+  },
+  {
+   "name": "constant.other.color.vormo",
+   "match": "#[0-9A-Fa-f]{6}\\b"
+  },
+  {
+   "name": "constant.numeric.vormo",
+   "match": "(?<![\\w.])(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?(mm|cm|m|deg)?\\b"
+  },
+  {
+   "name": "support.constant.material.vormo",
+   "match": "\\b(herringbone|terracotta|treadplate|aluminium|cardboard|porcelain|carpaint|concrete|corduroy|feathers|gunmetal|hammered|hexagons|sapphire|shingles|silicone|terrazzo|titanium|acrylic|asphalt|brushed|ceramic|checker|cobbles|diamond|emerald|frosted|lacquer|leather|masonry|plaster|plastic|stripes|boards|bricks|bronze|canvas|carbon|carpet|chrome|copper|cracks|enamel|gravel|leaves|marble|patina|planks|rubber|salmon|scales|silver|walnut|wicker|amber|brass|denim|glass|grass|honey|knurl|linen|matte|nylon|paper|pearl|satin|solar|steel|tiles|tweed|water|woven|bark|cork|dots|felt|foam|gold|hide|iron|jade|knit|lava|rays|rock|ruby|rust|sand|skin|wood|ice|oak|wax)\\b"
+  },
+  {
+   "name": "support.function.math.vormo",
+   "match": "\\b(random|smooth|atan2|clamp|floor|hypot|noise|round|acos|asin|atan|ceil|sign|sqrt|abs|cos|exp|log|max|min|mix|mod|pow|sin|tan)(?=\\s*\\()"
+  },
+  {
+   "name": "keyword.other.clause.vormo",
+   "match": "\\b(behind|center|corner|detail|facing|inside|mirror|offset|smooth|along|floor|front|raise|right|round|under|from|left|near|turn|and|gap|not|at|in|on|or|to)\\b"
+  },
+  {
+   "name": "keyword.operator.vormo",
+   "match": "==|!=|<=|>=|[-+*/%<>=?:]"
+  }
+ ]
+}

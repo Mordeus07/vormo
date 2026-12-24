@@ -10,6 +10,7 @@ const rotate=(angles)=>{
 }
 export {prepare as prepareShape}
 function prepare(shape){
+ if(shape.kind===2)return shape
  if(shape.kind===0){
   const m=shape.turn?rotate(shape.turn):null,[cx,cy,cz]=shape.c,[rx,ry,rz]=shape.r,least=Math.min(rx,ry,rz)
   const at=(x,y,z)=>{
@@ -92,23 +93,28 @@ export function meshField(kernel,field,lo,hi,edge){
  return solid
 }
 // Even out triangles along the surface and put every vertex on it. `fixed` vertices, such as those of a cut, stay.
+// The field is by far the costliest part of this, so the direction that settled a vertex also guides its next move.
 export function relaxOn(field,vertices,faces,edge,rounds=2,isFixed=()=>false){
- const neighbors=vertices.map(()=>new Set())
- for(const [a,b,c] of faces){neighbors[a].add(b).add(c);neighbors[b].add(a).add(c);neighbors[c].add(a).add(b)}
- const settle=p=>{
-  const d=field.distance(p[0],p[1],p[2])
-  if(Math.abs(d)>edge)return p
-  const g=field.slope(p)
-  return [p[0]-g[0]*d,p[1]-g[1]*d,p[2]-g[2]*d]
+ const n=vertices.length,now=new Float64Array(3*n),next=new Float64Array(3*n),way=new Float64Array(3*n),fixed=new Uint8Array(n),e=2e-3,from=new Int32Array(n+1)
+ vertices.forEach((p,i)=>{now[3*i]=p[0];now[3*i+1]=p[1];now[3*i+2]=p[2];fixed[i]=isFixed(p,i)?1:0})
+ for(const [a,b,c] of faces){from[a+1]+=2;from[b+1]+=2;from[c+1]+=2}for(let i=0;i<n;i++)from[i+1]+=from[i]
+ const at=from.slice(0,n),around=new Int32Array(from[n]);for(const [a,b,c] of faces){around[at[a]++]=b;around[at[a]++]=c;around[at[b]++]=a;around[at[b]++]=c;around[at[c]++]=a;around[at[c]++]=b}
+ const settle=(list,i)=>{
+  const o=3*i,x=list[o],y=list[o+1],z=list[o+2],d=field.distance(x,y,z);if(Math.abs(d)>edge){way[o]=way[o+1]=way[o+2]=0;return}
+  let gx=field.distance(x+e,y,z)-d,gy=field.distance(x,y+e,z)-d,gz=field.distance(x,y,z+e)-d;const l=Math.sqrt(gx*gx+gy*gy+gz*gz);if(l>0){gx/=l;gy/=l;gz/=l}else{gx=gz=0;gy=1}
+  way[o]=gx;way[o+1]=gy;way[o+2]=gz;list[o]=x-gx*d;list[o+1]=y-gy*d;list[o+2]=z-gz*d
  }
- const fixed=vertices.map((p,i)=>isFixed(p,i))
- let now=vertices.map((p,i)=>fixed[i]?p:settle(p))
- for(let round=0;round<rounds;round++)now=now.map((p,i)=>{
-  if(fixed[i])return p
-  const list=neighbors[i],mean=[0,0,0]
-  for(const j of list)for(let k=0;k<3;k++)mean[k]+=now[j][k]/list.size
-  const g=field.slope(p),move=mean.map((x,k)=>x-p[k]),off=move[0]*g[0]+move[1]*g[1]+move[2]*g[2]
-  return settle(p.map((x,k)=>x+.55*(move[k]-g[k]*off)))
- })
- return now
+ for(let i=0;i<n;i++)if(!fixed[i])settle(now,i)
+ for(let round=0;round<rounds;round++){
+  next.set(now)
+  for(let i=0;i<n;i++){
+   if(fixed[i])continue
+   // Every neighbor appears twice around an inner vertex, which does not change the mean.
+   const o=3*i,count=from[i+1]-from[i];let mx=0,my=0,mz=0;for(let k=from[i];k<from[i+1];k++){const q=3*around[k];mx+=now[q];my+=now[q+1];mz+=now[q+2]}
+   mx=mx/count-now[o];my=my/count-now[o+1];mz=mz/count-now[o+2];const gx=way[o],gy=way[o+1],gz=way[o+2],off=mx*gx+my*gy+mz*gz
+   next[o]=now[o]+.55*(mx-gx*off);next[o+1]=now[o+1]+.55*(my-gy*off);next[o+2]=now[o+2]+.55*(mz-gz*off);settle(next,i)
+  }
+  now.set(next)
+ }
+ return vertices.map((_,i)=>[now[3*i],now[3*i+1],now[3*i+2]])
 }

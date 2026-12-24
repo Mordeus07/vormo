@@ -11,11 +11,14 @@ function split(geometry,corner){
   if(!seen.has(name)){seen.set(name,source.length);source.push(vertex);uv.push(...at)}
   order.push(seen.get(name))
  }
+ return copyCorners(geometry,source,uv,order)
+}
+function copyCorners(geometry,source,uv,order){
  const result=new BufferGeometry()
  for(const [name,attribute] of Object.entries(geometry.attributes)){
   if(name==='uv')continue
-  const array=new Float32Array(source.length*attribute.itemSize)
-  source.forEach((vertex,i)=>{for(let k=0;k<attribute.itemSize;k++)array[i*attribute.itemSize+k]=attribute.array[vertex*attribute.itemSize+k]})
+  const n=attribute.itemSize,from=attribute.array,array=new Float32Array(source.length*n)
+  for(let i=0;i<source.length;i++)for(let k=0;k<n;k++)array[i*n+k]=from[source[i]*n+k]
   result.setAttribute(name,new BufferAttribute(array,attribute.itemSize))
  }
  result.setAttribute('uv',new BufferAttribute(Float32Array.from(uv),2))
@@ -34,18 +37,27 @@ function readTriangles(geometry){
  return {points,normals,areas}
 }
 // Project the image from the six sides of the part. `tile` repeats it at a real size, otherwise it fits each side.
+// Every dense part comes through here, so this works on plain numbers.
 export function projectUV(geometry,{tile}){
- const {points,normals}=readTriangles(geometry)
  geometry.computeBoundingBox()
- const {min,max}=geometry.boundingBox,lo=min.toArray(),size=max.toArray().map((x,k)=>Math.max(x-lo[k],1e-9))
+ const {min,max}=geometry.boundingBox,lo=min.toArray(),size=max.toArray().map((x,k)=>Math.max(x-lo[k],1e-9)),index=geometry.index,place=geometry.attributes.position,count=(index||place).count,p=new Float64Array(3*place.count)
+ for(let i=0;i<place.count;i++){p[3*i]=place.getX(i);p[3*i+1]=place.getY(i);p[3*i+2]=place.getZ(i)}
  // [across axis, sign, up axis, sign] for each side, as seen from outside with Y up.
- const sides={'0+':[2,-1,1,1],'0-':[2,1,1,1],'1+':[0,1,2,-1],'1-':[0,1,2,1],'2+':[0,1,1,1],'2-':[0,-1,1,1]}
+ const sides=[[2,-1,1,1],[2,1,1,1],[0,1,2,-1],[0,1,2,1],[0,1,1,1],[0,-1,1,1]]
  const at=(value,axis,sign)=>tile?sign*(value-lo[axis]-size[axis]/2)/tile:sign>0?(value-lo[axis])/size[axis]:1-(value-lo[axis])/size[axis]
- return split(geometry,i=>{
-  const n=normals[Math.floor(i/3)],axis=n.map(Math.abs).reduce((best,x,k,all)=>x>all[best]+1e-6?k:best,0),key=axis+(n[axis]>=0?'+':'-')
-  const [across,s,up,t]=sides[key],p=points[i],v=at(p[up],up,t)
-  return {key,uv:[at(p[across],across,s)+(tile?.5:0),tile?.5-v:1-v]}
- })
+ const names=new Int32Array(6*place.count).fill(-1),source=[],uv=[],order=new Array(count)
+ for(let i=0;i<count;i+=3){
+  const v=[0,1,2].map(k=>index?index.getX(i+k):i+k),[a,b,c]=v.map(q=>3*q),ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2]
+  let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const length=Math.hypot(x,y,z);if(length>0){x/=length;y/=length;z/=length}else{x=y=0;z=1}
+  const ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);let axis=ay>ax+1e-6?1:0;if(az>(axis?ay:ax)+1e-6)axis=2
+  const side=2*axis+((axis===0?x:axis===1?y:z)>=0?0:1),[across,s,up,t]=sides[side]
+  for(let k=0;k<3;k++){
+   const name=6*v[k]+side;let id=names[name]
+   if(id<0){id=names[name]=source.length;source.push(v[k]);const q=3*v[k],w=at(p[q+up],up,t);uv.push(at(p[q+across],across,s)+(tile?.5:0),tile?.5-w:1-w)}
+   order[i+k]=id
+  }
+ }
+ return copyCorners(geometry,source,uv,order)
 }
 
 // Keep the direction in which a shape was made, such as around a cylinder or along a sweep, at a real size.

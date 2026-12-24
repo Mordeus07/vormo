@@ -1,0 +1,227 @@
+// Talablar (foydalanuvchi: "Vormo bilan realistik traktor yasab ber."):
+// - traktor: qishloq xo'jaligi g'ildirakli traktori (kabina, kapot, katta orqa va kichik old g'ildiraklar)
+// - realistik: haqiqiy proportsiyalar, protektorli shinalar, choklar, yozuvlar, eskirgan bo'yoq, --photo surat
+// O'lchamlar: uzunlik ~4.5 m, kenglik ~2.2 m, kabina tomigacha ~2.8 m.
+// Old tomon +Z, chap tomon -X.
+model "Traktor"
+
+param rear_r = 82cm      // orqa g'ildirak radiusi
+param front_r = 52cm     // old g'ildirak radiusi
+
+let rear_w = 48cm
+let front_w = 30cm
+let rear_z = -90cm
+let front_z = 135cm
+let rear_x = 95cm
+let front_x = 78cm
+
+setting outdoor
+
+mat paint lacquer #b5261c rough .3 worn .15 dirt .25
+mat rimpaint lacquer #d9d2bf rough .35 worn .2 dirt .3
+mat rubber rubber #19191a rough .85 dirt .35 #6b5a43
+mat iron #2c2e31 metal .6 rough .5 dirt .3
+mat castgrey #45484d metal .3 rough .6 worn .3 #8a8d90 dirt .3
+mat steel brushed #a9adb2 rough .3
+mat blackpaint lacquer #151517 rough .45 worn .1
+mat glass glass #dfe9ee
+mat lamp glass #fffbe8
+mat chrome chrome #e3e6e8
+mat vinyl leather #1b1b1d #121213 tile 6cm rough .5
+mat amber glass #ff8a10 glow 1.5
+mat redlens glass #c0100c glow .4
+mat hose rubber #101011 rough .6
+
+// ---------- shina va disk ----------
+def tire(r, w, lugs) {
+ lathe carcass [(r*.62, -w*.44),(r*.78, -w*.5),(r - 4cm, -w*.47),(r - 3cm, -w*.3),(r - 3cm, w*.3),(r - 4cm, w*.47),(r*.78, w*.5),(r*.62, w*.44)] smooth rubber turn (0,0,90)
+ repeat i in lugs {
+  group lug at (0,0,0) turn (i*360/lugs,0,0) {
+   box la (w*.52, 4cm, 7cm) rubber turn (0,28,0) at (w*.22, r - 4.5cm, 0) round 1cm
+   box lb (w*.52, 4cm, 7cm) rubber turn (0,-28,0) at (-w*.22, r - 4.5cm, r*.11) round 1cm
+  }
+ }
+ cylinder barrel (r*.645, w*.92) rimpaint turn (0,0,90)
+ cylinder bore (r*.6, w) rimpaint turn (0,0,90)
+ subtract rim barrel [bore]
+ cylinder plate (r*.61, 2.5cm) rimpaint turn (0,0,90) at (-w*.05, 0, 0)
+ repeat k in 6 {
+  cylinder vent (r*.07, 3cm) iron turn (0,0,90) at (-w*.05 - 2mm, r*.38*sin(k*60 + 30), r*.38*cos(k*60 + 30))
+ }
+ ring weld (r*.5, 8mm) rimpaint turn (0,90,0) at (-w*.05 - 1.2cm, 0, 0)
+ repeat k in 12 {
+  box rib (1.5cm, 3cm, 1.2cm) rimpaint turn (k*30,0,0) at (-w*.05 - 1.2cm, r*.565*cos(k*30), r*.565*sin(k*30))
+ }
+ cylinder hub (r*.2, w*.4) rimpaint turn (0,0,90) round 1cm
+ cylinder cap (r*.09, w*.4 + 4cm) steel turn (0,0,90) round 1cm
+ repeat k in 8 {
+  cylinder nut (1.3cm, w*.4 + 1.6cm) steel turn (0,0,90) at (0, r*.14*sin(k*45), r*.14*cos(k*45))
+ }
+}
+
+use wheel_rl = tire(rear_r, rear_w, 22) at (-rear_x, rear_r, rear_z)
+use wheel_rr = tire(rear_r, rear_w, 22) mirror x at (rear_x, rear_r, rear_z)
+use wheel_fl = tire(front_r, front_w, 18) at (-front_x, front_r, front_z)
+use wheel_fr = tire(front_r, front_w, 18) mirror x at (front_x, front_r, front_z)
+
+// ---------- rama, transmissiya, o'qlar ----------
+box gearbox (70cm, 60cm, 120cm) iron at (0, 85cm, -80cm) round 4cm
+cylinder rear_axle (17cm, 2*rear_x - 10cm) iron turn (0,0,90) at (0, rear_r, rear_z) round 2cm
+box engine (60cm, 45cm, 190cm) iron at (0, 78cm, 85cm) round 4cm
+box oil_pan (50cm, 14cm, 120cm) iron at (0, 52cm, 95cm) round 3cm
+box front_axle (130cm, 14cm, 16cm) iron at (0, front_r, front_z) round 2cm
+cylinder spindle_l (8cm, 22cm) iron turn (0,0,90) at (-front_x + 15cm, front_r, front_z)
+cylinder spindle_r (8cm, 22cm) iron turn (0,0,90) at (front_x - 15cm, front_r, front_z)
+box fuel_tank (30cm, 38cm, 70cm) blackpaint at (-50cm, 92cm, -10cm) round 6cm
+cylinder fuel_cap (5cm, 4cm) steel on fuel_tank offset (0,0,-20cm)
+
+// ---------- kapot ----------
+hull hood mat paint ends (10cm, 5cm) {
+ top [(-12cm,150cm),(20cm,152cm),(80cm,151cm),(140cm,148cm),(190cm,145cm),(214cm,141cm)]
+ bottom [(-12cm,96cm),(214cm,96cm)]
+ width [(-12cm,84cm),(60cm,82cm),(150cm,80cm),(214cm,78cm)]
+ square .9
+ lean .05
+}
+strip hood_seam on hood facing sides [(-5cm,141cm),(205cm,135cm)] width 5mm raise .3mm blackpaint
+strip hood_stripe on hood facing sides [(10cm,118cm),(200cm,118cm)] width 4cm raise .5mm rimpaint
+overlay brand_l on hood facing left text "VORMO" size 10cm at (100cm,130cm) raise 1mm rimpaint
+overlay brand_r on hood facing right text "VORMO" size 10cm at (100cm,130cm) raise 1mm rimpaint
+overlay model_l on hood facing left text "T-120" size 5cm at (30cm,104cm) raise 1mm blackpaint
+overlay model_r on hood facing right text "T-120" size 5cm at (30cm,104cm) raise 1mm blackpaint
+repeat i in 7 {
+ overlay vent_l on hood facing left rect (2cm, 12cm) round 8mm at (150cm + i*5cm, 105cm) raise 1mm blackpaint
+ overlay vent_r on hood facing right rect (2cm, 12cm) round 8mm at (150cm + i*5cm, 105cm) raise 1mm blackpaint
+}
+
+// old panjara va chiroqlar
+box grille_frame (72cm, 40cm, 3cm) blackpaint at (0, 115cm, 214cm) round 1cm
+perforate grille grille_frame facing front hex 1.6cm pitch 2cm inside rect (62cm, 30cm) depth 2cm
+box headlight_bar (66cm, 9cm, 3cm) blackpaint at (0, 139cm, 213.5cm) round 1cm
+repeat i in 2 {
+ cylinder headlamp (3.8cm, 2cm) lamp turn (90,0,0) at (-22cm + i*44cm, 139cm, 215.5cm)
+}
+text grille_badge "VORMO" size 2.6cm depth 4mm rimpaint at (0, 139cm, 215.2cm)
+
+// old og'irlik toshlari
+box bolster (56cm, 36cm, 50cm) iron at (0, 76cm, 196cm) round 3cm
+box weight_frame (56cm, 10cm, 46cm) iron at (0, 64cm, 242cm) round 1cm
+repeat i in 9 {
+ box weight (70cm, 24cm, 4.4cm) castgrey at (0, 80cm, 224cm + i*4.6cm) round 1.2cm
+}
+box weight_handle (8cm, 5cm, 42cm) iron at (0, 93cm, 242cm) round 1cm
+box tow_hook (8cm, 10cm, 14cm) iron at (0, 62cm, 270cm) round 1cm
+
+// egzoz trubasi va havo filtri
+cylinder muffler (7cm, 55cm) blackpaint at (22cm, 175cm, 170cm) round 1cm
+tube exhaust (4cm) [(22cm,140cm,170cm),(22cm,250cm,170cm),(22cm,262cm,165cm)] blackpaint cap
+cylinder precleaner (8cm, 26cm) blackpaint at (-22cm, 155cm, 165cm) round 2cm
+cylinder precleaner_bowl (9cm, 10cm) glass at (-22cm, 172cm, 165cm) round 2cm
+
+// ---------- kabina ----------
+let cab_front = -20cm
+let cab_back = -152cm
+let cab_bot = 120cm
+let cab_top = 262cm
+let cab_hw = 64cm
+let cab_mz = (cab_front + cab_back)/2
+let cab_my = (cab_top + cab_bot)/2
+box floor_plate (2*cab_hw + 8cm, 6cm, cab_front - cab_back + 6cm) iron at (0, cab_bot - 3cm, cab_mz)
+repeat i in 2 {
+ box post_f (6cm, cab_top - cab_bot, 6cm) blackpaint at ((i*2 - 1)*cab_hw, cab_my, cab_front) round 1.5cm
+ box post_b (6cm, cab_top - cab_bot, 6cm) blackpaint at ((i*2 - 1)*cab_hw, cab_my, cab_back) round 1.5cm
+}
+hull roof mat rimpaint ends (6cm, 8cm) {
+ top [(cab_back - 12cm, cab_top + 9cm),(cab_mz, cab_top + 16cm),(cab_front + 20cm, cab_top + 11cm)]
+ bottom [(cab_back - 12cm, cab_top - 1cm),(cab_front + 20cm, cab_top - 3cm)]
+ width [(cab_back - 12cm, 2*cab_hw + 18cm),(cab_mz, 2*cab_hw + 22cm),(cab_front + 20cm, 2*cab_hw + 16cm)]
+ square .9
+ belly .3
+}
+strip roof_seam on roof facing sides [(cab_back - 8cm, cab_top + 4cm),(cab_front + 16cm, cab_top + 4cm)] width 6mm raise .3mm blackpaint
+repeat i in 2 {
+ box rail_top (4cm, 5cm, cab_front - cab_back) blackpaint at ((i*2 - 1)*cab_hw, cab_top - 2cm, cab_mz)
+ box rail_bot (5cm, 5cm, cab_front - cab_back) blackpaint at ((i*2 - 1)*cab_hw, cab_bot + 2cm, cab_mz)
+ box seal_mid (3cm, 3cm, 2.2cm) blackpaint at ((i*2 - 1)*cab_hw, cab_my, cab_front - 2cm)
+}
+box rail_front_top (2*cab_hw, 5cm, 4cm) blackpaint at (0, cab_top - 2cm, cab_front)
+box rail_back_top (2*cab_hw, 5cm, 4cm) blackpaint at (0, cab_top - 2cm, cab_back)
+box glass_front (2*cab_hw - 6cm, cab_top - cab_bot - 4cm, 1cm) glass at (0, cab_my, cab_front)
+box glass_back (2*cab_hw - 6cm, cab_top - cab_bot - 40cm, 1cm) glass at (0, cab_my + 18cm, cab_back)
+box glass_l (1cm, cab_top - cab_bot - 4cm, cab_front - cab_back - 6cm) glass at (-cab_hw, cab_my, cab_mz)
+box glass_r (1cm, cab_top - cab_bot - 4cm, cab_front - cab_back - 6cm) glass at (cab_hw, cab_my, cab_mz)
+box door_bar (2cm, 3cm, cab_front - cab_back - 6cm) blackpaint at (-cab_hw - 1.5cm, 175cm, cab_mz)
+box door_handle (3cm, 3cm, 16cm) steel at (-cab_hw - 2cm, 170cm, cab_front - 22cm) round 1cm
+box back_panel (2*cab_hw + 5cm, 39cm, 3cm) paint at (0, cab_bot + 20.5cm, cab_back - 2cm) round 1cm
+
+// ichki: o'rindiq, rul, panel
+box dash (2*cab_hw - 10cm, 40cm, 14cm) blackpaint at (0, cab_bot + 20cm, cab_front - 9cm) round 2cm
+cylinder column (2.5cm, 50cm) blackpaint turn (25,0,0) at (0, cab_bot + 50cm, cab_front - 22cm) offset (0,-3.36cm,7.2cm)
+ring steering (19cm, 1.6cm) blackpaint turn (65,0,0) at (0, cab_bot + 73cm, cab_front - 33cm) offset (0,0,13.7cm)
+box seat_base (40cm, 30cm, 40cm) iron at (0, cab_bot + 15cm, -95cm)
+box seat (52cm, 12cm, 48cm) vinyl on seat_base round 5cm
+box seat_back (52cm, 55cm, 12cm) vinyl turn (-10,0,0) at (0, cab_bot + 64cm, -118cm) round 5cm
+
+// ---------- orqa qanotlar ----------
+let fend_r = rear_r + 10cm
+profile fend_profile [(-0.6cm,-30cm),(0.6cm,-30cm),(0.6cm,30cm),(-0.6cm,30cm)]
+repeat s in 2 {
+ sweep fender fend_profile along [((s*2 - 1)*(rear_x + 2cm), rear_r + fend_r*sin(15 + i*18.3), rear_z + fend_r*cos(15 + i*18.3)) for i in 10] up (1,0,0) paint
+}
+
+// qanot chiroqlari va zinapoya
+repeat s in 2 {
+ box fender_lamp (10cm, 7cm, 10cm) blackpaint at ((s*2 - 1)*(rear_x + 20cm), rear_r + fend_r*sin(170) + 4cm, rear_z - fend_r) offset (0,-.1cm,.66cm) round 1cm
+ box tail_lens (8cm, 5cm, 1cm) redlens at ((s*2 - 1)*(rear_x + 20cm), rear_r + fend_r*sin(170) + 4cm, rear_z - fend_r - 5.2cm) offset (0,-.1cm,.66cm) round 4mm
+ box side_lamp (8cm, 6cm, 1cm) amber at ((s*2 - 1)*(rear_x + 20cm), rear_r + fend_r*sin(15) + 8cm, rear_z + fend_r*cos(15) + 1cm) offset (0,-.71cm,-1.75cm) round 4mm
+}
+group steps {
+ box step_rail_f (3cm, 60cm, 4cm) blackpaint at (-cab_hw - 6cm, 88cm, -30cm)
+ box step_rail_b (3cm, 60cm, 4cm) blackpaint at (-cab_hw - 6cm, 88cm, -52cm)
+ repeat i in 3 {
+  box tread (14cm, 2.5cm, 24cm) steel at (-cab_hw - 12cm, 64cm + i*20cm, -41cm)
+ }
+}
+box step_bracket (8cm, 5cm, 26cm) blackpaint at (-cab_hw - 2cm, 116cm, -41cm)
+
+// kabina tomi: chiroqlar, mayoq, oynalar, artgich
+repeat i in 4 {
+ box worklamp (13cm, 9cm, 7cm) blackpaint at (-48cm + i*32cm, cab_top + 6cm, cab_front + 20cm) round 1.5cm
+ box worklamp_lens (11cm, 7cm, 1cm) lamp at (-48cm + i*32cm, cab_top + 6cm, cab_front + 24cm) round 5mm
+}
+cylinder beacon_base (6cm, 3cm) blackpaint at (cab_hw - 10cm, cab_top + 14cm, cab_back + 18cm)
+cylinder beacon (5cm, 9cm) amber on beacon_base round 2cm
+repeat s in 2 {
+ tube mirror_arm (1cm) [((s*2 - 1)*(cab_hw + 2cm), cab_top - 10cm, cab_front + 2cm),((s*2 - 1)*(cab_hw + 30cm), cab_top - 14cm, cab_front + 6cm),((s*2 - 1)*(cab_hw + 34cm), cab_top - 30cm, cab_front + 6cm)] blackpaint
+ box mirror (4cm, 26cm, 15cm) blackpaint at ((s*2 - 1)*(cab_hw + 36cm), cab_top - 40cm, cab_front + 6cm) round 1.5cm
+ box mirror_glass (1cm, 23cm, 12cm) chrome at ((s*2 - 1)*(cab_hw + 36cm), cab_top - 40cm, cab_front + 6cm - 2cm) turn (0,90,0) round 4mm
+}
+tube wiper (6mm) [(-30cm, cab_bot + 40cm, cab_front + 1cm),(-10cm, cab_bot + 95cm, cab_front + 1cm)] blackpaint cap
+
+// ---------- orqa osish moslamasi (3 nuqtali) ----------
+box rear_housing (60cm, 30cm, 20cm) iron at (0, 70cm, -150cm) round 3cm
+cylinder pto (2.5cm, 12cm) steel turn (90,0,0) at (0, 62cm, -165cm)
+repeat s in 2 {
+ tube lower_link (3cm) [((s*2 - 1)*28cm, 55cm, -150cm),((s*2 - 1)*40cm, 48cm, -210cm)] iron cap
+ cylinder ball_end (5cm, 4cm) steel turn (0,0,90) at ((s*2 - 1)*40cm, 48cm, -212cm)
+ tube lift_arm (2.5cm) [((s*2 - 1)*25cm, 100cm, -150cm),((s*2 - 1)*30cm, 92cm, -185cm),((s*2 - 1)*36cm, 52cm, -190cm)] iron cap
+}
+tube top_link (3cm) [(0, 95cm, -160cm),(0, 100cm, -205cm)] steel cap offset (0,-7.17cm,2.97cm)
+box drawbar (10cm, 4cm, 40cm) iron at (0, 53cm, -165cm)
+cable hose_a (1.2cm) [(-15cm, 105cm, -152cm),(-20cm, 95cm, -175cm),(-12cm, 85cm, -160cm)] sag 4cm hose offset (0,-.1cm,.23cm)
+cable hose_b (1.2cm) [(15cm, 105cm, -152cm),(20cm, 95cm, -175cm),(12cm, 85cm, -160cm)] sag 4cm hose offset (0,-.1cm,.23cm)
+
+// old qanotlar (loy to'sqichlar)
+let ffend_r = front_r + 7cm
+profile ffend_profile [(-0.5cm,-19cm),(0.5cm,-19cm),(0.5cm,19cm),(-0.5cm,19cm)]
+repeat s in 2 {
+ sweep front_fender ffend_profile along [((s*2 - 1)*front_x, front_r + ffend_r*sin(30 + i*20), front_z + ffend_r*cos(30 + i*20)) for i in 7] up (1,0,0) paint
+ box ffender_arm (4cm, ffend_r + 1cm, 4cm) blackpaint at ((s*2 - 1)*(front_x - 18cm), front_r + ffend_r/2, front_z) round 1cm
+}
+
+// boshqaruv richaglari
+repeat i in 3 {
+ tube lever (8mm) [(24cm + i*5cm, cab_bot + 28cm, -80cm - i*6cm),(26cm + i*5cm, cab_bot + 58cm, -74cm - i*6cm)] blackpaint
+ sphere knob (2cm) vinyl at (26cm + i*5cm, cab_bot + 59cm, -74cm - i*6cm)
+}
+box console (22cm, 28cm, 40cm) blackpaint at (30cm, cab_bot + 14cm, -86cm) round 2cm

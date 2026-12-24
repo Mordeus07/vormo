@@ -33,7 +33,7 @@ export function headShapes({female=0,weight=.4,age=30,eyes=1,jaw=.5,nose=.5,lips
  both(s=>ball(x(s,[3.15,0,6.85]),[er+.38,er+.06,er+.1],.75))
  if(old)both(s=>ball(x(s,[3.1,-1.35,7.6]),[1.1,.42,.6],.5))
  // --- Nose
- const big=1+(nose-.5)*.5+m*.06-child*.3,up=.45*child
+ const big=1+(nose-.5)*.5+m*.06-child*.3-.09*female,up=.45*child
  out.push(bar([0,1.05,8.35],[0,-3.15*big+.2*(1-big),9.72+.55*big-.25*child],.6+m*.08-female*.04-.08*child,.72*big,.95))
  out.push(ball([0,-2.9,8.4],[1.25*big,2.3,1.35],.9))
  out.push(ball([0,-3.7+up,9.65+.65*big-.2*child],[(.92+.2*child)*big,.78*big,.86*big],.55))

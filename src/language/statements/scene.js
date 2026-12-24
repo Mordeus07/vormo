@@ -2,9 +2,10 @@ import {finishes,looks,rig} from '../../looks.js'
 import {detailLevels} from '../../core.js'
 import {readEnvironment,readImage} from '../images.js'
 import {patterns} from '../../maps.js'
+import {settings} from '../../setting.js'
 import {UnwrapError} from '../../uv.js'
 
-export const topLevel=['mat','detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','sky','environment']
+export const topLevel=['detail','budget','look','light','shadows','ground','camera','ambient','exposure','ao','sky','environment','setting']
 
 function once(s,key){
  const {configured}=s.c
@@ -40,6 +41,24 @@ function light(s){
   }else s.failHead('LIGHT','Unknown modifier '+key,'Use power, size or from.')
  }
  if(!any)s.failHead('LIGHT','Missing light settings','Give a tint, power, size or direction.')
+}
+// setting garage or setting table #6b4226: a place for the picture. What the model sets itself has priority.
+function setting(s){
+ once(s,'setting')
+ const {c}=s,kind=s.name()
+ if(!Object.hasOwn(settings,kind))s.failHead('SETTING','Unknown setting '+kind,'Use '+Object.keys(settings).join(', ')+'.',c.suggest(kind,Object.keys(settings)))
+ const color=s.peek()?.startsWith('#')?s.take().v:null,usual=settings[kind]
+ c.placeSetting=()=>{
+  const {stage,configured}=c,free=key=>!configured.has(key),own=[]
+  if(free('camera')){stage.camera=[...usual.camera];stage.lens=usual.lens;stage.aperture=usual.aperture}
+  // A camera of its own keeps the soft background of the place, sharp on what stands in the middle of the picture.
+  else if(stage.aperture===undefined&&usual.aperture<8){stage.aperture=usual.aperture;stage.sharpFront=true}
+  if(kind==='portrait'&&!stage.focusOn)stage.sharpFront=true
+  if(free('ambient'))stage.ambient=usual.ambient
+  for(const [role,lamp] of Object.entries(usual.lights))if(free('light '+role)&&free('sky')&&free('environment')){stage.lights[role]={...stage.lights[role],...lamp,from:[...lamp.from]};own.push(role)}
+  if(usual.sky&&free('sky')&&free('environment')&&!['key','fill','rim'].some(role=>configured.has('light '+role))){stage.sky={...usual.sky};own.push('sky')}
+  stage.setting={kind,...(color?{color}:{}),own}
+ }
 }
 function shadows(s){
  once(s,'shadows')
@@ -77,14 +96,15 @@ function sky(s){
  once(s,'sky')
  const [azimuth,elevation]=s.angles(2)
  let haze=2.5
- let air
+ let air,clouds
  while(s.peek()){
   const t=s.tok(),key=s.name()
-  if(key==='haze')haze=range(s,s.number(),2,10)
+  if(key==='clouds')clouds=range(s,s.number(),0,1)
+  else if(key==='haze')haze=range(s,s.number(),2,10)
   else if(key==='air')air=range(s,s.length(),.1,1e6)
-  else s.fail('LIGHT','Unknown sky option '+key,'Use haze, or air 2000m for mist in the distance.',{},t)
+  else s.fail('LIGHT','Unknown sky option '+key,'Use haze 3, clouds .4, or air 2000m for mist in the distance.',{},t)
  }
- s.c.stage.sky={sun:[range(s,azimuth,-360,360),range(s,elevation,1,90)],haze,...(air?{air}:{})}
+ s.c.stage.sky={sun:[range(s,azimuth,-360,360),range(s,elevation,1,90)],haze,...(clouds?{clouds}:{}),...(air?{air}:{})}
 }
 // environment "studio.hdr" turn 90 power 1
 function environment(s){
@@ -116,11 +136,11 @@ function budget(s){
  if(s.c.triangleBudget)s.failHead('BUDGET','Duplicate triangle budget','Specify it only once.')
  s.take('triangles')
  const value=s.number()
- if(!Number.isInteger(value)||value<1||value>1500000)s.failHead('BUDGET','Invalid triangle budget','Choose an integer from 1 to 1500000.')
+ if(!Number.isInteger(value)||value<1||value>5000000)s.failHead('BUDGET','Invalid triangle budget','Choose an integer from 1 to 5000000.')
  s.c.triangleBudget={value,token:s.head}
 }
 
-const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024],clear:[0,1],ior:[1,2.6],coat:[0,1]}
+const materialRanges={metal:[0,1],rough:[0,1],gloss:[0,1],glow:[0,10],bump:[0,4],scratches:[0,1],anisotropy:[0,1],grain_angle:[-360,360],texture:[256,1024],clear:[0,1],ior:[1,2.6],coat:[0,1],worn:[0,1],dirt:[0,1]}
 const lengthFields=['depth','scatter']
 const mapFields=['image','normal','roughness','metalness']
 const materialFields=[...Object.keys(materialRanges),...lengthFields,...mapFields,'tile','fit','wrap']
@@ -171,13 +191,15 @@ function material(s){
   if(key==='gloss')values.rough=1-value
   else if(['metal','rough','glow'].includes(key))values[key]=value
   else settings[key]=value
+  // What shows below worn paint, and the color of the dirt.
+  if((key==='worn'||key==='dirt')&&s.peek()?.startsWith('#'))settings[key+'Color']=s.take().v
  }
  const style=c.styles.get(name),mapped=mapFields.some(key=>settings[key])
  if(settings.pattern){
   if(mapped)s.failHead('MATERIAL','A pattern cannot be combined with images','Use the pattern or the image files.')
   if(settings.scratches)s.failHead('MATERIAL','A pattern cannot have scratches','Remove scratches.')
   if(settings.fit)delete settings.tile
-  settings.pattern.rough=values.rough;settings.pattern.size=settings.texture||512
+  settings.pattern.rough=values.rough;settings.pattern.size=settings.texture||patterns[settings.pattern.style].detail||512
  }else if((settings.tile||settings.fit||settings.wrap)&&!mapped&&!ownDetail.includes(style)&&!settings.scratches)
   s.failHead('MATERIAL','tile, fit and wrap need an image or a pattern','Add image "file.png", or use a pattern such as bricks or a finish such as oak.')
  // Maps give the roughness and metalness themselves unless a factor is written.
@@ -215,5 +237,5 @@ function unwrap(s){
   }
  })
 }
-export const commands={sky,environment,unwrap,look,light,shadows,camera,ground,detail,budget,mat:material,allow,
+export const commands={setting,sky,environment,unwrap,look,light,shadows,camera,ground,detail,budget,mat:material,allow,
  ambient:level('ambient',0,3),exposure:level('exposure',-8,8),ao:level('ao',0,1)}

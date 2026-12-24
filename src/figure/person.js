@@ -5,14 +5,16 @@ import {multiply,transform,turnAround} from '../pose.js'
 import {Quaternion,Vector3} from 'three'
 import {bodyPoints,bodyShapes} from './body.js'
 import {eyeCenter,eyeRadius,faceShapes,headShapes,jawPivot,jawShare,lidLines,lipLine,mouthWidth,neckShapes} from './head.js'
-import {growHair,haircuts,ribbons,scalpShare} from './hair.js'
+import {growHair,haircuts,ribbons,hairDensity} from './hair.js'
 import {faceFront,growBeard,growBrows,growLashes,makeNails} from './details.js'
+import {makeApron,makeStraps,makeTie,makeTrim,opening,outerColors,shirtCollar,shirtFront,shirtSeams} from './coat.js'
+import {hatColors,hatLine,layCloth,makeCollar,makeGlasses,makeHat} from './wear.js'
 import {hairPicture,paintEye,paintHand,paintHead} from './paint.js'
 
 const add=(a,b,k=1)=>a.map((x,i)=>x+k*b[i]),mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const n=Math.hypot(...a)||1;return a.map(x=>x/n)}
 const sides=[['left',1],['right',-1]]
 const edges={low:{face:.5,head:.8,body:1.9,hand:.62,keep:.05},standard:{face:.27,head:.5,body:1.25,hand:.33,keep:.02},high:{face:.19,head:.36,body:.9,hand:.24,keep:.008}}
-export const personOptions={height:1.75,female:0,weight:.4,muscle:.4,age:30,head:1,eyes:1,jaw:.5,nose:.5,lips:.5,cheeks:.5,sleeves:.45,legs:1}
+export const personOptions={height:1.75,female:0,weight:.4,muscle:.4,age:30,head:1.04,eyes:1,jaw:.5,nose:.5,lips:.5,cheeks:.5,sleeves:.45,legs:1}
 
 // Joints of a person, in centimetres.
 function personJoints(points,place){
@@ -67,12 +69,19 @@ function hangingJoints(o,points,place,styleLength,body){
  return {joints,sets}
 }
 const lerp=(a,b,t)=>a+(b-a)*t
-export function makePerson(kernel,given={},detail='standard'){
+// A body is made once and can then take any pose.
+export function makePerson(kernel,given={},detail='standard'){const {pose,...body}=given;return posePerson(makeBody(kernel,body,detail),pose)}
+export function posePerson(body,name){
+ const {order,toWorld,scale,options}=body,parts=body.parts.map(part=>({...part,mesh:{...part.mesh}})),joints=body.joints.map(joint=>({...joint}))
+ if(name!=='a')relax({parts,joints,order,toWorld,scale,pose:poses[name]})
+ return {...body,parts,joints:joints.map(joint=>({...joint,point:toWorld(joint.point),...(joint.tip?{tip:toWorld(joint.tip)}:{})})),dials:['blink_left','blink_right','smile','frown','pucker','wide','brow_up','brow_down','press'],options:{...options,pose:name}}
+}
+export function makeBody(kernel,given={},detail='standard',memory){
  // Children have a larger head, a narrow straight body and none of the shapes that come with growing up.
  const o={...personOptions,...given},edge=edges[detail],grown=Math.max(0,Math.min(1,((given.age??30)-12)/6)),child=1-grown,body={female:o.female*grown,weight:o.weight,muscle:o.muscle*(.25+.75*grown),child}
  if(given.head===undefined)o.head=1+.42*Math.max(0,Math.min(1,(15-o.age)/11))
  // Eyes are almost full grown at birth, so they look large in a small face.
- if(given.eyes===undefined)o.eyes=1+.24*Math.max(0,Math.min(1,(15-o.age)/10))
+ if(given.eyes===undefined)o.eyes=1+.24*Math.max(0,Math.min(1,(15-o.age)/10))+.06*o.female
  const face={...body,female:Math.max(o.female*grown,child*.7),age:o.age,eyes:o.eyes,jaw:o.jaw,nose:o.nose,lips:o.lips,cheeks:o.cheeks}
  const points=bodyPoints(body),hs=o.head,origin=[0,152-2.4*child+11.5*hs,2],place=p=>p.map((x,i)=>origin[i]+hs*x),unplace=p=>p.map((x,i)=>(x-origin[i])/hs)
  const crown=origin[1]+11.4*hs,sole=o.shoes===false?0:2.2,scale=o.height/(crown+sole),toWorld=p=>[p[0]*scale,(p[1]+sole)*scale,p[2]*scale]
@@ -81,7 +90,7 @@ export function makePerson(kernel,given={},detail='standard'){
  const style=haircuts[o.haircut??(o.age<16||o.female>.5?'bob':'short')],styleLength=style?Math.max(style.top,style.sides)*(o.hairLength??1)*(style.level!==undefined?.5:1):0,hanging=hangingJoints(o,points,place,styleLength,makeField([...trunk,...necks],3))
  if(o.skirt)o.legs=Math.min(o.legs,.3)
  const joints=[...personJoints(points,place),...hanging.joints]
- const work=makeSkinner(kernel,{shapes:[...trunk,...necks,...faces],joints,toWorld,widthOf}),{field:skin,parts,order,keep,region,trim,thinner,finish,weights:plain,push,rigid}=work
+ const work=makeSkinner(kernel,{shapes:[...trunk,...necks,...faces],joints,toWorld,widthOf,memory}),{field:skin,parts,order,keep,region,trim,thinner,finish,weights:plain,push,rigid}=work
  const byJaw=(p,values)=>{const q=unplace(p),share=q[1]>-15?jawShare(q):0,head=values.get('head')||0;if(share&&head){values.set('head',head*(1-share));values.set('jaw',head*share)}}
  const weights=Object.assign((mesh,{jaw=false,field}={})=>plain(mesh,{...(field?{on:field}:{}),...(jaw?{split:byJaw,rounds:0}:{})}),{order})
  try{
@@ -112,12 +121,14 @@ export function makePerson(kernel,given={},detail='standard'){
   push('mouth',mouth,{color:'#4a1c1c',rough:.9},{skin:weights(mouth,{jaw:true}),shapes})
   comb({o,face3d,skin,place,unplace,hs,detail,toWorld,push,weights,joints})
   if(detail!=='low')groom({o,face3d,skin,place,unplace,hs,scale,detail,toWorld,push,weights,body})
+  if(o.hat)for(const {id,mesh,look} of makeHat(o.hat,{distance:(x,y,z)=>skin.distance(...place([x,y,z]))/hs,color:o.hatColor||hatColors[o.hat],trim:o.trim})){const rest=mesh.rest.map(place);push(id,{rest,position:rest.flatMap(toWorld),normal:mesh.normal,uv:mesh.uv,index:mesh.index},{double:true,...look},{joint:'head'})}
+  if(o.glasses)for(const {id,mesh,look} of makeGlasses(o.glasses,{distance:(x,y,z)=>skin.distance(...place([x,y,z]))/hs,color:o.glassesColor})){const rest=mesh.rest.map(place);push(id,{rest,position:rest.flatMap(toWorld),normal:mesh.normal,uv:mesh.uv,index:mesh.index},look,{joint:'head'})}
   // --- Eyes, teeth and tongue
   const er=eyeRadius*o.eyes*hs
   for(const [name,s] of sides){
    const mesh=eyeball(er,detail==='low'?16:32),c=place(eyeCenter(s))
    mesh.rest=mesh.local.map(p=>add(p,c));mesh.position=mesh.rest.flatMap(toWorld)
-   push('eye_'+name,mesh,{picture:paintEye(o.iris||'#5b7a3a'),rough:.04,coat:1},{joint:'eye_'+name})
+   push('eye_'+name,mesh,{picture:paintEye(o.iris||'#6b5a34'),rough:.04,coat:1},{joint:'eye_'+name})
   }
   const teeth=(y,flip)=>Array.from({length:12},(_,i)=>{const t=(i-5.5)/5.5,a=t*1.18,w=[.42,.36,.38,.36,.4,.5][Math.floor(Math.abs(i-5.5))];return ellipsoid([2.05*Math.sin(a),y,4.8+2.35*Math.cos(a)],[w,.52,.27],.04,{turn:[flip*6,a*57.3,0]})}).map(shape=>moved(shape,place))
   const box=(lo,hi)=>[place(lo),place(hi)]
@@ -127,20 +138,20 @@ export function makePerson(kernel,given={},detail='standard'){
   rigid('teeth_lower','jaw',teeth(-7.6,-1).map(shape=>({...shape,c:add(shape.c,[0,0,-.22*hs])})),{color:'#e9e1cf',rough:.22,coat:.6},.16*hs,...box([-2.8,-8.3,5],[2.8,-6.9,8]))
   rigid('tongue','jaw',[ellipsoid(place([0,-8,4.6]),[1.5*hs,.62*hs,2.5*hs],.3)],{color:'#a4525a',rough:.4},.35*hs,...box([-2,-9,1.5],[2,-7,7.6]))
   // --- Arms and hands
-  const sleeve=Math.max(.12,Math.min(.97,o.sleeves))
+  const sleeve=Math.max(.12,Math.min(o.outer?1.02:.97,o.outer&&o.outer!=='vest'?1.02:o.sleeves))
   for(const [name,s] of sides){
    const p=key=>points[key+'_'+name],shoulder=p('shoulder'),elbow=p('elbow'),wrist=p('wrist'),{along}=points['hand_'+name],total=29.5+25.5,at=t=>t*total<29.5?mix(shoulder,elbow,t*total/29.5):mix(elbow,wrist,(t*total-29.5)/25.5)
    const cut=add(wrist,along,-.4),reach=points['middle_tip_'+name],lo=[0,1,2].map(k=>Math.min(cut[k],reach[k],points['thumb_tip_'+name][k])-6),hi=[0,1,2].map(k=>Math.max(cut[k],reach[k],points['thumb_tip_'+name][k])+6)
-   const hand=finish(thinner(trim(region(skin,lo,hi,edge.hand),cut,along),edge.keep*.6),skin),look={color:o.skin||'#d2a184',rough:.55,scatter:true}
-   if(detail!=='low')Object.assign(look,adornHand({o,name,points,wrist,hand,skin,detail,push,order,toWorld}))
+   const hand=finish(thinner(trim(region(skin,lo,hi,edge.hand),cut,along),edge.keep*.6),skin),look=o.gloves?{color:o.gloves,rough:.72}:{color:o.skin||'#d2a184',rough:.55,scatter:true}
+   if(detail!=='low'&&!o.gloves)Object.assign(look,adornHand({o,name,points,wrist,hand,skin,detail,push,order,toWorld}))
    push('hand_'+name,hand,look,{skin:weights(hand)})
    const from=at(Math.max(.05,sleeve-.05)),a=[0,1,2].map(k=>Math.min(from[k],wrist[k])-7),b=[0,1,2].map(k=>Math.max(from[k],wrist[k])+7)
    {const arm=finish(thinner(trim(trim(region(skin,a,b,edge.body*.7),from,along),cut,along.map(x=>-x)),edge.keep*1.5),skin);push('arm_'+name,arm,{color:o.skin||'#d2a184',rough:.55,scatter:true},{skin:weights(arm)})}
   }
   if(o.skirt)sewSkirt({o,skin,push,order,toWorld,detail})
-  clothe({o,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,finish,weights,push,kernel})
-  if(o.pose!=='a')relax({parts,joints,order,toWorld,scale})
-  return {parts,joints:joints.map(joint=>({...joint,point:toWorld(joint.point),...(joint.tip?{tip:toWorld(joint.tip)}:{})})),dials:['blink_left','blink_right','smile','frown','pucker','wide','brow_up','brow_down','press'],scale,sole,points,toWorld,options:o,
+  clothe({o,toWorld,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,finish,weights,push,kernel})
+  work.done()
+  return {parts,joints,order,toWorld,scale,sole,points,options:o,
    // What long hair and skirts must not pass through.
    sway:hanging.sets.map(({kind,chains})=>({kind,chains,ring:kind==='skirt',shapes:kind==='skirt'?trunk.filter(shape=>!shape.carve&&/^(pelvis|hip|knee|ankle)/.test(shape.bone)&&!/toes/.test(shape.bone)):[...trunk.filter(shape=>/^(chest|spine)/.test(shape.bone)),...necks,...faces.filter(shape=>!shape.carve&&shape.r?.[0]>4*hs)]}))}
  }finally{work.dispose()}
@@ -151,20 +162,22 @@ function comb({o,face3d,skin,place,unplace,hs,detail,toWorld,push,weights,joints
  if(!style)return
  const about={female:o.female,age:o.age},areas=[],faces=[],total={sum:0}
  for(let i=0;i<face3d.index.length;i+=3){
-  const t=[0,1,2].map(k=>face3d.rest[face3d.index[i+k]]),q=t.map(unplace),middle=q.reduce((s,p)=>add(s,p,1/3),[0,0,0]),share=scalpShare(middle,about)
-  if(share<.05||middle[1]<-7||Math.abs(middle[0])>7.6&&middle[1]<2.6&&middle[2]>-2.6)continue
+  const t=[0,1,2].map(k=>face3d.rest[face3d.index[i+k]]),q=t.map(unplace),middle=q.reduce((s,p)=>add(s,p,1/3),[0,0,0]),share=hairDensity(middle,about)
+  if(share<.012||middle[1]<-7||o.hat&&Math.max(style.top,style.sides)*(o.hairLength??1)<14&&middle[1]>hatLine(middle[2],o.hat)+.2||Math.abs(middle[0])>7.6&&middle[1]<2.6&&middle[2]>-2.6)continue
   const size=Math.hypot(...cross(add(q[1],q[0],-1),add(q[2],q[0],-1)))*share;if(!(size>0))continue
   total.sum+=size;areas.push(total.sum);faces.push(q)
  }
  const roots=random=>{
   const x=random()*total.sum;let a=0,b=areas.length-1;while(a<b){const m=(a+b)>>1;if(areas[m]<x)a=m+1;else b=m}
   const [p,q,r]=faces[a],u=Math.sqrt(random()),v=random(),at=[0,1,2].map(k=>p[k]*(1-u)+q[k]*u*(1-v)+r[k]*u*v),n=skin.slope(place(at))
-  return {p:add(at,n,-.05),n,side:clamp01((4.5-at[1])/5)}
+  return {p:add(at,n,-.05),n,side:clamp01((4.5-at[1])/5),fine:.38+.62*hairDensity(at,about)}
  }
  const count=Math.round({low:2600,standard:9500,high:14000}[detail]*style.strands),long=Math.max(style.top,style.sides)*(o.hairLength??1),segments=Math.max(2,Math.min({low:9,standard:14,high:16}[detail],Math.round(long/(style.curl||o.curl?.9:2.2))+2))
  const strands=growHair({roots,style:{...style,width:style.width*{low:1.9,standard:1,high:.82}[detail]},length:o.hairLength??1,curl:o.curl??0,count,segments,surface:p=>{const q=place(p);return {distance:skin.distance(q[0],q[1],q[2])/hs,get slope(){return skin.slope(q)}}},
   // Keep clear of the shirt over the shoulders.
   below:p=>.12+1.75*Math.max(0,Math.min(1,(-11.5-p[1])/3))/hs})
+ // Long hair lies flat under a hat and comes out below it.
+ if(o.hat&&long>=14)for(const {points} of strands)for(const p of points)if(p[1]>hatLine(p[2],o.hat)-.4){const q=place(p),d=skin.distance(...q)/hs;if(d>.22){const n=skin.slope(q);for(let k=0;k<3;k++)p[k]-=n[k]*(d-.22)}}
  const center=[0,1.5,-1],mesh=ribbons(strands,{outward:p=>p[1]>-6?add(p,center,-1):[p[0],0,p[2]+1]}),rest=[]
  for(let i=0;i<mesh.position.length;i+=3)rest.push(place(mesh.position.slice(i,i+3)))
  const made={rest,position:rest.flatMap(toWorld),normal:mesh.normal,uv:mesh.uv,index:mesh.index}
@@ -218,7 +231,7 @@ function hangWeights(rest,unplace,order,joints,skin){
    const top=chains[0][0].point[1],step=chains[0][0].point[1]-chains[0][1].point[1],level=Math.max(-1,Math.min(3.49,(top-p[1])/step-.5)),k=Math.floor(level),f=level-k,near=chains.map(chain=>({chain,d:Math.hypot(p[0]-chain[0].point[0],p[2]-chain[0].point[2])})).sort((a,b)=>a.d-b.d),share=.5*Math.max(0,1-(near[1].d-near[0].d)/2.2),id=(chain,i)=>i<0?'head':chain[Math.min(3,i)].id
    list=[[id(near[0].chain,k),(1-f)*(1-share)],[id(near[0].chain,k+1),f*(1-share)],[id(near[1].chain,k),(1-f)*share],[id(near[1].chain,k+1),f*share]]
    // Hair that lies on the shoulders and the chest moves with them. Only what hangs free swings.
-   const low=clamp01((-9.5-y)/3),lies=low*Math.max(clamp01((6.5-skin.distance(...p))/3.2),clamp01((p[2]+1)/3)),same=new Map();for(const [name,w] of list)same.set(name,(same.get(name)||0)+w*(1-lies))
+   const low=clamp01((-9.5-y)/3),lies=low&&low*Math.max(clamp01((6.5-skin.distance(...p))/3.2),clamp01((p[2]+1)/3)),same=new Map();for(const [name,w] of list)same.set(name,(same.get(name)||0)+w*(1-lies))
    if(lies)same.set('chest',lies);list=[...same].sort((a,b)=>b[1]-a[1]).slice(0,4);while(list.length<4)list.push(['spine',0])
   }else{const chest=clamp01((-9-y)/9),neck=clamp01((-2-y)/7)*(1-chest);list=[['head',1-neck-chest],['neck',neck],['chest',chest],['spine',0]]}
   const sum=list.reduce((t,[,w])=>t+w,0);for(const [name,w] of list){indices.push(order.get(name));weights.push(Math.fround(w/sum))}
@@ -245,7 +258,7 @@ function sewSkirt({o,skin,push,order,toWorld,detail}){
  push('skirt',made,{color:o.skirtColor||o.shirt||'#7a3b52',rough:.9},{skin:{indices,weights}})
 }
 // A ball with a clear bulge in front, whose picture is seen straight from the front.
-function eyeball(r,n){
+export function eyeball(r,n){
  const local=[],normal=[],uv=[],index=[],rows=n
  for(let j=0;j<=rows;j++)for(let i=0;i<=n;i++){
   const a=j/rows*Math.PI,b=i/n*2*Math.PI,d=[Math.sin(a)*Math.cos(b),Math.sin(a)*Math.sin(b),Math.cos(a)],bulge=1+.045*Math.max(0,1-(a/.52)**2)
@@ -258,23 +271,33 @@ function eyeball(r,n){
 // Folds only ever lift the cloth, so that it never sinks into the body. Where: knees, ankles, waist, armpits and elbows.
 const bump=(x,c,w)=>Math.exp(-(((x-c)/w)**2)),crest=q=>(.5+.5*Math.sin(q))**1.6
 function folded(field,lift){
- const distance=(x,y,z)=>{const d=field.distance(x,y,z);return d>2.5||d<-2.5?d:(d-lift(x,y,z))*.8},e=.03
- return {...field,close:.3,distance,rough:(x,y,z)=>{const d=field.rough(x,y,z);return d>2.5||d<-2.5?d:(d-lift(x,y,z))*.8},slope:([x,y,z])=>unit([distance(x+e,y,z)-distance(x-e,y,z),distance(x,y+e,z)-distance(x,y-e,z),distance(x,y,z+e)-distance(x,y,z-e)])}
+ const distance=(x,y,z)=>{const d=field.distance(x,y,z);return d>2.5||d<-2.5?d:(d-lift(x,y,z))*.7},e=.03
+ return {...field,close:.9,distance,rough:(x,y,z)=>{const d=field.rough(x,y,z);return d>2.5||d<-2.5?d:(d-lift(x,y,z))*.7},slope:([x,y,z])=>unit([distance(x+e,y,z)-distance(x-e,y,z),distance(x,y+e,z)-distance(x,y-e,z),distance(x,y,z+e)-distance(x,y,z-e)])}
+}
+// Pits and spikes of a single point, which steep folds leave behind, sink back into the cloth around them.
+function iron(mesh,toWorld){
+ const {rest,normal,index}=mesh,around=rest.map(()=>new Set()),at=i=>normal.slice(3*i,3*i+3);for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){const a=index[i+k],b=index[i+(k+1)%3];around[a].add(b);around[b].add(a)}
+ for(let round=0;round<6;round++){
+  const moves=[];rest.forEach((p,i)=>{const list=[...around[i]];if(list.length<4)return;const n=[0,0,0],m=[0,0,0];for(const j of list){const q=at(j);for(let k=0;k<3;k++){n[k]+=q[k]/list.length;m[k]+=rest[j][k]/list.length}}
+   const even=Math.hypot(...n);if(even<.72)return;const u=n.map(x=>x/even),off=dot(add(p,m,-1),u),size=Math.sqrt(list.reduce((s,j)=>s+Math.hypot(...add(rest[j],p,-1))**2,0)/list.length);if(dot(at(i),u)<.93||Math.abs(off)>size*.16)moves.push([i,add(p,u,-off*.9),unit(add(u,at(i),.15))])})
+  if(!moves.length)break;for(const [i,p,n] of moves){rest[i]=p;for(let k=0;k<3;k++)normal[3*i+k]=n[k];const w=toWorld(p);for(let k=0;k<3;k++)mesh.position[3*i+k]=w[k]}
+ }
+ return mesh
 }
 const trouserFolds=(x,y,z)=>{
  // Each fold runs only part of the way around the leg, and at a slant.
  const s=x<0?-1:1,far=Math.abs(x)-9,a=Math.atan2(z,far),back=clamp01(.5-z/9),mid=clamp01(Math.abs(x)/3),wander=1.5*Math.sin(a+s*.8)+.7*Math.sin(y*.29+s*2),part=(k,p)=>clamp01(.55+.75*Math.sin(a*k+y*.21+p+s))
- return clamp01((90-y)/6)*mid*(.5*bump(y,51,6)*(.08+.92*back)*crest(y*1.35+wander+s)*part(1,0)+.55*bump(y,13,6)*crest(y*1.15+1.5*wander+s*1.7)*part(1,2)+.3*bump(y,82,7)*clamp01(z/5)*crest(y*.8+Math.abs(x)*1.1+wander)+.2*bump(y,66,14)*crest(a*2+y*.16+s))
+ return clamp01((90-y)/6)*mid*(.34*bump(y,51,6)*(.08+.92*back)*crest(y*1.35+wander+s)*part(1,0)+.55*bump(y,13,6)*crest(y*1.15+1.5*wander+s*1.7)*part(1,2)+.3*bump(y,82,7)*clamp01(z/5)*crest(y*.8+Math.abs(x)*1.1+wander)+.2*bump(y,66,14)*crest(a*2+y*.16+s))
 }
 const shirtFolds=points=>{
  const arms=sides.map(([name,s])=>({s,from:points['shoulder_'+name],to:points['elbow_'+name]})).map(({s,from,to})=>({s,from,d:unit(add(to,from,-1))}))
  return (x,y,z)=>{
   const s=x<0?-1:1,{from,d}=arms[s>0?0:1],q=[x-from[0],y-from[1],z-from[2]],along=dot(q,d),far=Math.abs(x),arm=clamp01(along/6)*clamp01((far-13)/3),a=Math.atan2(x,z),pit=Math.hypot(far-13,y-128),around=Math.atan2(z,dot(q,[d[1],-d[0],0]))
-  const part=clamp01(.5+.8*Math.sin(2*a+y*.13+1)),trunk=.42*bump(y,98,8)*crest(y*.95+1.9*Math.sin(a+.6)+.6*Math.sin(x*.4+1))*part+.25*clamp01((120-y)/18)*crest(3*a+.05*y+.9*Math.sin(y*.13+x*.1))+.35*clamp01((far-4)/4)*bump(pit,7,5)*crest(Math.atan2(y-128,far-13)*4+s)
-  return trunk*(1-arm)+arm*.3*crest(along*.85+2.2*Math.sin(around+s))*(.25+.75*bump(along,27,8))*clamp01(.5+.8*Math.sin(around+along*.2+s))
+  const part=clamp01(.5+.8*Math.sin(2*a+y*.13+1)),trunk=.42*bump(y,98,8)*crest(y*.95+1.9*Math.sin(a+.6)+.6*Math.sin(x*.4+1))*part+.25*clamp01((120-y)/18)*crest(3*a+.05*y+.9*Math.sin(y*.13+x*.1))+.5*clamp01((far-4)/4)*bump(pit,7,6)*crest(Math.atan2(y-128,far-13)*4+s)
+  return trunk*(1-arm)+arm*(.3*crest(along*.85+2.2*Math.sin(around+s))*(.25+.75*bump(along,27,8))*clamp01(.5+.8*Math.sin(around+along*.2+s))+.34*bump(along,29,5.5)*crest(along*1.15+1.1*Math.sin(around*2+s))+.26*bump(along,9,6)*crest(along*.55-around*1.3+s))
  }
 }
-function clothe({o,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,finish,weights,push,kernel}){
+function clothe({o,toWorld,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,finish,weights,push,kernel}){
  const loose=(shapes,by,soft)=>{const field=makeField(shapes.map(shape=>({...shape,...(shape.kind===0?{r:shape.r.map(x=>x+by)}:{r1:shape.r1+by,r2:shape.r2+by}),k:shape.k*soft})),3);return field}
  const of=(...bones)=>trunk.filter(shape=>!shape.carve&&bones.some(bone=>shape.bone===bone||shape.bone===bone+'_left'||shape.bone===bone+'_right'))
  const inside=(a,b,r1,r2)=>{const field=makeField([capsule(a,b,r1,r2,1)],3),lo=[0,1,2].map(k=>Math.min(a[k],b[k])-Math.max(r1,r2)-1),hi=[0,1,2].map(k=>Math.max(a[k],b[k])+Math.max(r1,r2)+1);return region(field,lo,hi,Math.max(.7,edge.body*.8))}
@@ -287,11 +310,11 @@ function clothe({o,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,
  let trousers=trim(trim(region(worn,[-24,hem-3,-20],[24,103,20],e),[0,101,0],[0,-1,0]),[0,hem,0],[0,1,0])
  const holes=sides.map(([name])=>{const knee=points['knee_'+name],ankle=points['ankle_'+name],hip=points['hip_'+name],t=(knee[1]-hem)/(knee[1]-ankle[1]),at=t>0?mix(knee,ankle,Math.min(1,t)):mix(knee,hip,-t*41.8/42),r=t>0?4.4:6.4+(o.weight-.4)*3;return inside(add(at,[0,3,0]),add(at,[0,-6,0]),r,r)})
  trousers=thinner(keep(trousers.subtract(keep(kernel.Manifold.union(holes)))),tidy)
- const mesh=finish(trousers,worn);push('trousers',mesh,{color:o.trousers||'#33415c',rough:.88},{skin:weights(mesh,{field:pants})})
+ const mesh=finish(trousers,worn),blue=o.trousers||'#33415c';if(!smooth)layCloth(mesh,sides.map(([name,s])=>({s,from:points['hip_'+name],d:unit(add(points['ankle_'+name],points['hip_'+name],-1))})),2.2,{on:(p,s)=>p[0]*s>0&&p[1]<84,girth:46});push('trousers',mesh,{color:blue,rough:.9,...(smooth?{}:{cloth:'denim',color:blue})},{skin:weights(mesh,{field:pants})})
  if(leg<.95)for(const [name] of sides){const shin=finish(thinner(trim(trim(region(skin,[name==='left'?1.5:-19,3,-10],[name==='left'?19:-1.5,hem+7,13],e*.8),[0,hem+5,0],[0,-1,0]),[0,6,0],[0,1,0]),tidy),skin);push('leg_'+name,shin,{color:o.skin||'#d2a184',rough:.55,scatter:true},{skin:weights(shin)})}
  // --- Shirt
- const sleeve=Math.max(.12,Math.min(.97,o.sleeves)),shirtShapes=[...of('chest','spine','pelvis','shoulder'),...of('hip').filter(shape=>shape.kind===1),...(sleeve>.5?of('elbow'):[])],shirt=loose(shirtShapes,1.05,1.35)
- const draped=smooth?shirt:folded(shirt,shirtFolds(points))
+ const sleeve=Math.max(.12,Math.min(.97,o.sleeves)),shirtShapes=[...of('chest','spine','pelvis','shoulder').map(shape=>shape.kind===0&&shape.bone==='spine'?{...shape,k:shape.k*1.7,r:[shape.r[0]+1.5,shape.r[1]+1.6,shape.r[2]+1.9]}:shape),...of('hip').filter(shape=>shape.kind===1),...(sleeve>.5?of('elbow'):[])],knit=o.top==='sweater'||o.top==='rollneck',shirt=loose(shirtShapes,knit?1.75:o.outer?.9:1.15,knit?1.7:1.4+.15*o.female),crumple=shirtFolds(points)
+ const draped=smooth?shirt:folded(shirt,(x,y,z)=>(knit?1.7:o.outer?.35:1.85)*crumple(x*.9,y,z))
  let top=trim(region(draped,[-68,86,-22],[68,152,20],e),[0,89,0],[0,1,0])
  const cuts=[]
  for(const [name] of sides){
@@ -303,10 +326,48 @@ function clothe({o,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,
   cuts.push(inside(add(end,along,-2.6),add(end,along,6),room,room))
  }
  // Neck opening
- cuts.push(region(makeField([ellipsoid([0,150.5,.4],[6.9+o.muscle*.8,5,6.6],1),ellipsoid([0,147.2,4],[4.2,3,4.4],2)],3),[-11,140,-9],[11,158,11],.8))
+ if(knit)cuts.push(region(makeField(necks.filter(shape=>!shape.carve).map(shape=>({...shape,...(shape.kind===0?{r:shape.r.map(x=>x+.5)}:{r1:shape.r1+.5,r2:shape.r2+.5})})),3),[-12,143,-12],[12,160,13],.8))
+ else cuts.push(region(makeField([ellipsoid([0,150.5,.4],[6.9+o.muscle*.8,5,6.6],1),ellipsoid([0,147.2,4],[4.2,3,4.4],2)],3),[-11,140,-9],[11,158,11],.8))
  const hemHole=makeField(pants.list,3);cuts.push(region({...hemHole,rough:null,distance:(x,y,z)=>hemHole.distance(x,y,z)-.25,slope:hemHole.slope},[-24,86,-20],[24,92,20],e))
  top=thinner(keep(top.subtract(keep(kernel.Manifold.union(cuts)))),tidy)
- const cover=finish(top,draped);push('shirt',cover,{color:o.shirt||'#c9c3b8',rough:.9},{skin:weights(cover,{field:shirt})})
+ const cover=smooth?finish(top,draped):iron(finish(top,draped),toWorld),wool={color:o.shirt||(knit?'#2b3347':o.outer||o.tie?'#e6e8ea':'#c9c3b8'),rough:.9,...(knit?{cloth:'knit'}:smooth?{}:{cloth:'linen'})}
+ if(knit||!smooth)layCloth(cover,sides.map(([name,s])=>({s,from:points['shoulder_'+name],d:unit(add(points['elbow_'+name],points['shoulder_'+name],-1))})),knit?3:1.6)
+ push('shirt',cover,wool,{skin:weights(cover,{field:shirt})})
+ if(knit){const chin=points.neck[1]+2.9,made=makeCollar({distance:skin.distance,chin,back:chin+3.4,roll:o.top==='rollneck'}),mesh={...made,position:made.rest.flatMap(toWorld)};push('collar',mesh,{...wool,double:true},{skin:weights(mesh,{field:skin})})}
+ // --- Over the shirt
+ const neck=148.4,waist=104,put=(id,mesh,look,field)=>{const full={...mesh,position:mesh.rest.flatMap(toWorld)};push(id,full,{...look,double:true},{skin:weights(full,{field})})}
+ if(!knit&&o.outer!=='chef'&&(o.top!=='tshirt'||o.tie||o.outer)){
+  put('shirt_collar',shirtCollar(skin.distance,draped.distance,neck),wool,shirt)
+  if(!o.tie){const made=shirtFront(draped.distance,neck,90);put('shirt_front',made.cloth,wool,shirt);put('shirt_buttons',made.buttons,{color:'#f1efe9',rough:.3},shirt)}
+ }
+ if(!knit&&!smooth){
+  const along=(name,t)=>{const p=key=>points[key+'_'+name];return t<29.5?mix(p('shoulder'),p('elbow'),t/29.5):mix(p('elbow'),p('wrist'),(t-29.5)/25.5)},made=shirtSeams({shirt:draped.distance,sleeve,hem:89,rolled:sleeve>.5&&sleeve<.93,under:Boolean(o.outer),arms:sides.map(([name])=>({place:t=>along(name,t),upper:t=>along(name,t)}))}),dark='#'+[1,3,5].map(i=>Math.round(parseInt(wool.color.slice(i,i+2),16)*.72).toString(16).padStart(2,'0')).join('')
+  put('shirt_bands',made.cloth,wool,shirt);put('shirt_seams',made.seams,{color:dark,rough:.95},shirt)
+ }
+ if(o.tie)put('tie',makeTie(draped.distance,neck,waist+(o.outer?3:1),Boolean(o.outer)),{color:o.tie,rough:.55},shirt)
+ let body=draped
+ if(o.outer){
+  const kind=o.outer,hem={jacket:81,coat:50,vest:94,chef:82}[kind],long=kind==='coat',tail=long?sides.map(([name,s])=>capsule([s*6.4,94,-.6],[s*8.6,46,-.4],9.6+(o.weight-.4)*3,11.6+(o.weight-.4)*2,4,{bone:'hip_'+name})):[],by=long?2.2:kind==='vest'?1.55:1.6
+  const wide=makeField([...loose([...shirtShapes,...(sleeve>.5?[]:of('elbow'))].map(shape=>/^(pelvis|hip)/.test(shape.bone)?{...shape,...(shape.kind===0?{r:shape.r.map(x=>x+.9)}:{r1:shape.r1+.9,r2:shape.r2+.9})}:shape),by+(kind==='vest'?0:.25),1.35).list,...tail],3),cloth=smooth?wide:folded(wide,(x,y,z)=>1.5*crumple(x*.85,y*.96+3,z)),end=1
+  let jacket=trim(region(cloth,[-69,hem-3,-25],[69,154,25],e),[0,hem,0],[0,1,0]);const away=[]
+  for(const [name] of sides){
+   const p=key=>points[key+'_'+name],along=points['hand_'+name].along,at=kind==='vest'?add(p('shoulder'),unit(add(p('elbow'),p('shoulder'),-1)),.5):mix(p('elbow'),p('wrist'),(end*55-29.5)/25.5),u=unit(cross(along,[0,0,1])),v=[0,0,1],corner=add(add(at,u,-17),v,-17)
+   if(kind==='vest'){const d=unit(add(p('elbow'),p('shoulder'),-1));away.push(inside(add(at,d,-1.5),add(at,d,70),9.2,19));continue}
+   jacket=keep(jacket.subtract(keep(keep(kernel.Manifold.cube([34,34,70])).transform([...u,0,...v,0,...along,0,...corner,1]))));const room=-skin.distance(...at)+1.5;away.push(inside(add(at,along,-3),add(at,along,6),room,room))
+  }
+  // The neck, and the opening in front that shows the shirt.
+  away.push(region(makeField(kind==='chef'?[ellipsoid([0,151,.4],[7.4+o.muscle*.8,5.4,7],1)]:[ellipsoid([0,151,.2],[8.1+o.muscle*.8,5.6,7.6],1)],3),[-12,140,-11],[12,160,12],.8))
+  const {wedge}=opening(kind,{neck,waist});if(wedge){const prism=keep(kernel.Manifold.extrude([wedge],40));away.push(keep(prism.translate([0,0,1])))}
+  const legs=makeField(pants.list,3);away.push(region({...legs,rough:null,distance:(x,y,z)=>legs.distance(x,y,z)-.5,slope:legs.slope},[-26,hem-6,-22],[26,hem+5,22],e))
+  jacket=thinner(keep(jacket.subtract(keep(kernel.Manifold.union(away)))),tidy)
+  const over=finish(jacket,cloth),tone=o.outerColor||outerColors[kind],stuff={color:tone,rough:.92,...(smooth?{}:{cloth:kind==='chef'?'linen':'felt'})};layCloth(over,sides.map(([name,s])=>({s,from:points['shoulder_'+name],d:unit(add(points['elbow_'+name],points['shoulder_'+name],-1))})),2.4)
+  push(kind,over,stuff,{skin:weights(over,{field:wide})})
+  const made=makeTrim(kind,{outer:cloth.distance,skin:skin.distance,neck,waist,hem});put(kind+'_trim',made.cloth,stuff,wide);put(kind+'_buttons',made.buttons,{color:kind==='chef'?'#f7f6f2':'#1d1a17',rough:.35},wide);put(kind+'_edge',made.line,{color:'#0c0c0e',rough:.95},wide);body=cloth
+ }
+ if(o.apron){
+  const base=makeField([...(o.outer?loose(shirtShapes,2.3,1.7).list:shirt.list),...pants.list],3),field=o.outer?{distance:(x,y,z)=>Math.min(body.distance(x,y,z),base.distance(x,y,z))}:{distance:(x,y,z)=>Math.min(draped.distance(x,y,z),base.distance(x,y,z))},made=makeApron({body:field.distance,waist:waist+1,chest:131,hem:54,lift:o.outer==='chef'?.55:o.outer?.3:0}),look={color:o.apron,rough:.95,...(smooth?{}:{cloth:'linen'})}
+  put('apron',made.cloth,look,base);put('apron_band',made.band,look,base);put('apron_strap',makeStraps({body:field.distance,skin:skin.distance,chest:131,neck,lift:o.outer?.3:0}),look,base)
+ }
  // --- Shoes with a sole
  if(o.shoes===false){for(const [name,s] of sides){const foot=finish(thinner(trim(region(skin,s>0?[1,0,-9]:[-17,0,-9],s>0?[17,13,22]:[-1,13,22],edge.hand*1.4),[0,11,0],[0,-1,0]),edge.keep),skin);push('foot_'+name,foot,{color:o.skin||'#d2a184',rough:.55,scatter:true},{skin:weights(foot)})}return}
  for(const [name,s] of sides){
@@ -321,14 +382,32 @@ function clothe({o,detail,points,trunk,necks,skin,edge,region,trim,thinner,keep,
  }
 }
 
+// Ready poses, as turns in degrees around X, Y and Z of the scene for the left side. The right side is the mirror image,
+// unless it has turns of its own. A leg or an arm swings forward with a negative X, and a body leans forward with a positive one.
+export const poses={
+ stand:{},
+ sit:{both:{hip:[-86,0,7],knee:[84,0,0],shoulder:[-24,0,4],elbow:[-50,-26,0]},curl:.6},
+ kneel:{left:{hip:[-88,0,4],knee:[88,0,0]},right:{hip:[4,0,-3],knee:[88,0,0],ankle:[52,0,0]},both:{shoulder:[-18,0,5],elbow:[-48,-22,0]}},
+ walk:{left:{hip:[-24,0,0],knee:[6,0,0],shoulder:[20,0,0],elbow:[-16,0,0]},right:{hip:[17,0,0],knee:[24,0,0],ankle:[14,0,0],shoulder:[-24,0,0],elbow:[-28,0,0]}},
+ run:{left:{hip:[-66,0,0],knee:[82,0,0],shoulder:[46,0,4],elbow:[-94,0,0]},right:{hip:[24,0,0],knee:[34,0,0],ankle:[26,0,0],shoulder:[-46,0,-4],elbow:[-96,0,0]},middle:{spine:[7,0,0],chest:[6,0,0],head:[-9,0,0]},curl:2.4},
+ wave:{left:{shoulder:[0,0,112],elbow:[-10,0,52]}},
+ cheer:{both:{shoulder:[-8,0,128],elbow:[0,0,14]},curl:.4,middle:{head:[-8,0,0]}},
+ point:{right:{shoulder:[-84,8,0],elbow:[8,0,0]},pointing:'right'},
+ hips:{both:{shoulder:[18,0,40],elbow:[-8,0,-98]},curl:1.6},
+ hold:{both:{shoulder:[-10,0,5],elbow:[-80,-24,0]},curl:2.2},
+ ride:{both:{hip:[-74,0,15],knee:[66,0,0],shoulder:[-48,0,10],elbow:[-22,-14,0]},middle:{spine:[9,0,0],chest:[7,0,0],head:[-14,0,0]},curl:3.4}
+}
 // Lower the arms from the pose in which the body was made to a natural stance, and make that the new rest pose.
-function relax({parts,joints,order,toWorld}){
+function relax({parts,joints,order,toWorld,pose={}}){
  const turns=new Map(),euler=(x,y,z)=>new Quaternion().setFromAxisAngle(new Vector3(0,0,1),z*Math.PI/180).multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),y*Math.PI/180)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),x*Math.PI/180)).toArray()
  for(const [name,s] of sides){
   turns.set('shoulder_'+name,euler(4,s*8,s*-33));turns.set('clavicle_'+name,euler(0,0,s*-3))
-  for(const f of ['index','middle','ring','little'])for(const k of [1,2,3]){const joint=joints.find(j=>j.id===f+k+'_'+name);turns.set(joint.id,new Quaternion().setFromAxisAngle(new Vector3(...joint.axis),({index:9,middle:12,ring:14,little:16})[f]*(k===1?.8:1)*Math.PI/180).toArray())}
+  for(const f of ['index','middle','ring','little'])for(const k of [1,2,3]){const joint=joints.find(j=>j.id===f+k+'_'+name);turns.set(joint.id,new Quaternion().setFromAxisAngle(new Vector3(...joint.axis),({index:9,middle:12,ring:14,little:16})[f]*(k===1?.8:1)*(pose.pointing===name?f==='index'?.2:4.6:pose.curl||1)*Math.PI/180).toArray())}
   const elbow=joints.find(j=>j.id==='elbow_'+name);turns.set(elbow.id,new Quaternion().setFromAxisAngle(new Vector3(...elbow.axis),12*Math.PI/180).toArray())
  }
+ const more=(id,[x,y,z],s)=>{const own=new Quaternion(...euler(x,s*y,s*z));if(turns.has(id))own.multiply(new Quaternion(...turns.get(id)));turns.set(id,own.toArray())}
+ for(const [name,s] of sides)for(const [joint,angles] of Object.entries({...pose.both,...pose[name]}))more(joint+'_'+name,angles,s)
+ for(const [joint,angles] of Object.entries(pose.middle||{}))more(joint,angles,1)
  const still=[1,0,0,0,0,1,0,0,0,0,1,0],matrices=[]
  joints.forEach((joint,i)=>{const above=joint.parent===null?still:matrices[order.get(joint.parent)],own=turns.get(joint.id);matrices[i]=own?multiply(above,turnAround(own,joint.point)):above})
  const spin=(m,[x,y,z])=>[m[0]*x+m[1]*y+m[2]*z,m[4]*x+m[5]*y+m[6]*z,m[8]*x+m[9]*y+m[10]*z]
@@ -352,4 +431,10 @@ function relax({parts,joints,order,toWorld}){
   joint.moved=transform(above,...joint.point)
  })
  for(const joint of joints)joint.point=joint.moved
+ // Whatever the pose, the lowest point stands on the ground.
+ if(Object.keys(pose).length){
+  let low=Infinity;for(const part of parts)for(const p of part.rest)if(p[1]<low)low=p[1];const drop=toWorld([0,low,0])[1],by=[0,1].map(k=>toWorld([0,k,0])[1]),cm=drop/(by[1]-by[0])
+  for(const part of parts){part.rest=part.rest.map(p=>[p[0],p[1]-cm,p[2]]);for(let i=1;i<part.mesh.position.length;i+=3)part.mesh.position[i]-=drop}
+  for(const joint of joints){joint.point=[joint.point[0],joint.point[1]-cm,joint.point[2]];if(joint.tip)joint.tip=[joint.tip[0],joint.tip[1]-cm,joint.tip[2]]}
+ }
 }

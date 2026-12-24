@@ -1,0 +1,104 @@
+// Small things that make a room look lived in, in true sizes. Each stands at the origin and looks to +Z.
+// Replace a material such as std_vase by declaring it again in your own file.
+mat std_vase ceramic #4d6f7c
+mat std_clay #b5623c rough .9
+mat std_soil #3a2a1e rough 1
+mat std_paper #efe8d8 rough .95
+mat std_cover_a linen #7c2f2b tile 2cm
+mat std_cover_b linen #2e4a63 tile 2cm
+mat std_cover_c linen #c49a4a tile 2cm
+mat std_frame wood #6b4527 #2c190c tile 40cm
+mat std_mount #f4f1ea rough .95
+mat std_ink #2a2c31 rough .8
+mat std_hand #15161a metal .3 rough .4
+mat std_red #b3271f rough .4
+mat std_wax wax #f1e6cf
+mat std_flame #ffc46a glow 7
+mat std_rug knit #9c8f7c #5e5445 tile 7cm
+mat std_border knit #5d6f78 #333e45 tile 7cm
+mat std_leaf leaves #4d7a35 #23401a
+
+def vase(tall) {
+ lathe body [(0,0),(tall*.17,0),(tall*.28,tall*.22),(tall*.25,tall*.5),(tall*.11,tall*.78),(tall*.13,tall),(tall*.105,tall),(tall*.09,tall*.78),(tall*.21,tall*.5),(tall*.24,tall*.22),(tall*.13,tall*.05),(0,tall*.05)] std_vase smooth detail high
+}
+// A closed book that lies flat. Turn it by (0,0,90) to stand it up.
+def book(width,depth,thick) {
+ box pages (width-4mm,thick-5mm,depth-6mm) std_paper at (-1mm,thick/2,0)
+ box lower (width,2.4mm,depth) std_cover_b round .8mm at (0,1.2mm,0)
+ box upper (width,2.4mm,depth) std_cover_b round .8mm at (0,thick-1.2mm,0)
+ box spine (3mm,thick,depth) std_cover_b round 1.2mm at (-width/2+1mm,thick/2,0)
+ allow overlap [pages,lower,upper,spine]
+}
+// A row of standing books, centered on the origin.
+def books(count) {
+ repeat i in count {
+  let t = 2.2cm+2cm*random(i,1)
+  let h = 19cm+8cm*random(i,2)
+  let x = (i-(count-1)/2)*3.7cm
+  if i%3 == 0 {
+   box cover (t,h,15cm) std_cover_a round 2mm at (x,h/2,0)
+  } else if i%3 == 1 {
+   box cover (t,h,16cm) std_cover_b round 2mm at (x,h/2,0)
+  } else {
+   box cover (t,h,14cm) std_cover_c round 2mm at (x,h/2,0)
+  }
+  box band (t+.6mm,6mm,3cm) std_paper at (x,h*.82,6.4cm)
+ }
+ allow overlap [cover_*,band_*]
+}
+// Framed picture for a wall. Its back lies at z = 0.
+def picture(width,tall) {
+ profile bar rect (2.6cm,2.2cm) round 4mm
+ sweep frame bar along [(-width/2,0,1.2cm),(width/2,0,1.2cm),(width/2,tall,1.2cm),(-width/2,tall,1.2cm)] closed straight std_frame
+ box mount (width-1cm,tall-1cm,4mm) std_mount at (0,tall/2,6mm)
+ ellipsoid sun (width*.2,width*.2,2mm) std_red at (width*.14,tall*.64,9mm)
+ extrude hills (1mm) [(-width*.32,tall*.22),(width*.32,tall*.22),(width*.32,tall*.4),(width*.12,tall*.5),(-width*.05,tall*.38),(-width*.2,tall*.55),(-width*.32,tall*.4)] std_vase at (0,tall*.385,8.2mm)
+ allow overlap [frame,mount,sun,hills]
+}
+// Wall clock with numbers, hands and a ring. Its back lies at z = 0. hours and minutes set the hands.
+def clock(wide,hours,minutes) {
+ cylinder case (wide/2,3cm) std_hand round 5mm turn (90,0,0) at (0,0,1.5cm)
+ cylinder face (wide*.455,2mm) std_mount turn (90,0,0) at (0,0,3cm)
+ repeat i in 12 {
+  let a = 90-(i+1)*30
+  box tick (wide*.012,wide*.04,1mm) std_ink turn (0,0,a-90) at (wide*.42*cos(a),wide*.42*sin(a),3.15cm)
+ }
+ text twelve "12" size wide*.085 depth .8mm std_ink at (0,wide*.32,3.12cm)
+ text three "3" size wide*.085 depth .8mm std_ink at (wide*.33,0,3.12cm)
+ text six "6" size wide*.085 depth .8mm std_ink at (0,-wide*.32,3.12cm)
+ text nine "9" size wide*.085 depth .8mm std_ink at (-wide*.33,0,3.12cm)
+ let h = 90-(hours+minutes/60)*30
+ let m = 90-minutes*6
+ box hour_hand (wide*.03,wide*.25,1.4mm) std_hand round .6mm turn (0,0,h-90) at (wide*.1*cos(h),wide*.1*sin(h),3.3cm)
+ box minute_hand (wide*.02,wide*.37,1.4mm) std_hand round .6mm turn (0,0,m-90) at (wide*.15*cos(m),wide*.15*sin(m),3.5cm)
+ cylinder hub (wide*.025,5mm) std_red turn (90,0,0) at (0,0,3.5cm)
+ allow overlap [case,face,tick_*,hour_hand,minute_hand,hub]
+ allow floating [hour_hand,minute_hand]
+}
+// Potted plant with arching leaves.
+def plant(tall) {
+ let r = tall*.17
+ lathe pot [(0,0),(r*.72,0),(r,tall*.3),(r*1.08,tall*.3),(r*1.08,tall*.35),(r*.94,tall*.35),(r*.9,tall*.3),(0,tall*.3)] std_clay detail high
+ cylinder soil (r*.92,tall*.02) std_soil at (0,tall*.305,0)
+ repeat i in 16 {
+  let a = i*137.5
+  let k = .5+.5*random(i,4)
+  let reach = tall*(.12+.3*k)
+  let up = tall*(.32+.3*(1-.5*k)+.1*random(i,7))
+  curve rib [(r*.3*cos(a),tall*.3,r*.3*sin(a)),(reach*.45*cos(a),tall*.3+up*.75,reach*.45*sin(a)),(reach*cos(a),tall*.3+up,reach*sin(a)),(reach*1.45*cos(a),tall*.3+up*.82,reach*1.45*sin(a))]
+  profile blade ellipse (tall*.085,tall*.006)
+  sweep leaf blade along rib steps 18 up (0,1,0) scale [.25,.8,1,.7,.05] std_leaf
+ }
+ allow overlap [pot,soil,leaf_*]
+}
+def candle(tall) {
+ cylinder body (tall*.16,tall) std_wax round tall*.02 at (0,tall/2,0)
+ cylinder wick (tall*.008,tall*.07) std_ink at (0,tall*1.03,0)
+ lathe flame [(0,0),(tall*.035,tall*.04),(tall*.022,tall*.11),(0,tall*.19)] std_flame smooth offset (0,tall*1.045,0)
+ allow overlap [body,wick,flame]
+}
+def rug(width,depth) {
+ box border (width,1.2cm,depth) std_border round 5mm at (0,6mm,0)
+ box middle (width-24cm,1.4cm,depth-24cm) std_rug round 5mm at (0,7.5mm,0)
+ allow overlap [border,middle]
+}

@@ -30,7 +30,7 @@ mat floor planks tile 60cm
 mat counter tiles #e9ece8 #a9aba6 tile 20cm
 ~~~
 
-checker, stripes, dots, bricks, tiles, planks, marble, leather, hammered and carbon are drawn by the compiler. The first color is the surface, the second the joints or the other field. `tile` is the real width of one repeat. A pattern keeps its size on every part. The older finishes, such as oak and concrete, accept `tile` too.
+checker, stripes, dots, bricks, tiles, planks, boards, wood, marble, terrazzo, plaster, masonry, cobbles, shingles, herringbone, hexagons, cracks, rock, solar (cells of a panel), lava (glows in its gaps with glow 4), hide (plates of a reptile), salmon, cork, leather, denim, linen, canvas, nylon, corduroy, tweed, felt, knit, carpet, wicker, hammered, knurl, treadplate, carbon, rust, patina, scales, feathers, bark, leaves, grass, gravel, asphalt and sand are drawn by the compiler. `wood` is one piece of timber with rings and pores, `boards` are long boards side by side, and `planks` a floor. `patina` is the green on old copper. The first color is the surface, the second the joints or the other field. `tile` is the real width of one repeat. A pattern keeps its size on every part. The older finishes, such as oak and concrete, accept `tile` too.
 
 `wrap` lets an image or pattern follow the shape: around a cylinder, along a tube or a sweep. Around a closed shape it repeats a whole number of times, so there is no seam. Results of cuts and blobs have no such direction and keep the projection from six sides.
 

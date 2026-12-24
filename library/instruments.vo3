@@ -1,0 +1,144 @@
+// Musical instruments in true sizes.
+// Replace a material such as std_spruce by declaring it again in your own file.
+mat std_spruce wood #d9a55c #9c6428 tile 30cm coat .8 rough .3
+mat std_rosewood wood #5a2f1d #2a140c tile 24cm coat .4 rough .35
+mat std_maple wood #c99a5e #8d5c2c tile 30cm coat .6 rough .3
+mat std_ebony wood #221a17 #0e0a09 tile 20cm rough .4
+mat std_string chrome #d8d2c4 rough .2
+mat std_nickel chrome #d3d6da rough .14
+mat std_bone #efe6d0 rough .4
+mat std_piano lacquer #0c0c0e rough .05 coat 1
+mat std_hole #0d0906 rough .95
+mat std_drum_red lacquer #a81a20 rough .16 coat 1
+mat std_skin #f0ebdf rough .7
+mat std_cymbal brass
+mat std_gold brass
+mat std_felt felt #7d1f26 tile 10cm
+
+// Classical guitar, 1 m tall, standing upright with its face to the front.
+def guitar() {
+ extrude body (9.6cm) [(0,0),(9cm,6mm),(15.6cm,4.4cm),(18.4cm,11cm),(17.6cm,18cm),(13.4cm,25cm),(12cm,30cm),(13.4cm,36cm),(14.2cm,41cm),(11.6cm,46.6cm),(5cm,48.8cm),(0,49cm),(-5cm,48.8cm),(-11.6cm,46.6cm),(-14.2cm,41cm),(-13.4cm,36cm),(-12cm,30cm),(-13.4cm,25cm),(-17.6cm,18cm),(-18.4cm,11cm),(-15.6cm,4.4cm),(-9cm,6mm)] std_rosewood smooth detail high
+ extrude face (4mm) [(0,1mm),(9cm,7mm),(15.6cm,4.5cm),(18.3cm,11cm),(17.5cm,18cm),(13.3cm,25cm),(11.9cm,30cm),(13.3cm,36cm),(14.1cm,41cm),(11.5cm,46.5cm),(5cm,48.7cm),(0,48.9cm),(-5cm,48.7cm),(-11.5cm,46.5cm),(-14.1cm,41cm),(-13.3cm,36cm),(-11.9cm,30cm),(-13.3cm,25cm),(-17.5cm,18cm),(-18.3cm,11cm),(-15.6cm,4.5cm),(-9cm,7mm)] std_spruce smooth detail high at (0,24.5cm,5cm)
+ cylinder hole (4.3cm,1mm) std_hole turn (90,0,0) at (0,31cm,5.22cm)
+ repeat i in 3 {
+  ring rosette (4.7cm+i*4mm,.9mm) std_ebony at (0,31cm,5.2cm)
+ }
+ box bridge (18cm,2.6cm,8mm) std_rosewood round 3mm at (0,13.4cm,5.5cm)
+ box saddle (8cm,3mm,4mm) std_bone at (0,13.8cm,6cm)
+ box neck (5.6cm,36cm,2.2cm) std_maple round 8mm at (0,64cm,4.8cm)
+ box heel (5.4cm,6cm,7cm) std_maple round 1.4cm at (0,48.4cm,2.4cm)
+ box board (5.6cm,46cm,6mm) std_ebony round 1.4mm at (0,58.6cm,5.7cm)
+ repeat i in 18 {
+  box fret (5.5cm,1.2mm,1.1mm) std_nickel at (0,81.4cm-65cm*(1-1/(1+i*.0595+i*i*.00175+i*i*i*.000034))-3mm,6.05cm)
+ }
+ box nut (5.4cm,4mm,8mm) std_bone at (0,81.7cm,5.9cm)
+ group head turn (-14,0,0) at (0,82cm,5cm) {
+  extrude plate (1.8cm) [(-2.8cm,0),(2.8cm,0),(3.8cm,4cm),(3.8cm,16cm),(2.4cm,18cm),(0,17cm),(-2.4cm,18cm),(-3.8cm,16cm),(-3.8cm,4cm)] std_rosewood corner 6mm
+  repeat i in 6 {
+   let s = i < 3 ? 1 : -1
+   cylinder pin (3.4mm,2.4cm) std_bone turn (0,0,90) at (s*4.6cm,4.6cm+i%3*4.4cm,-2mm)
+   ellipsoid key (8mm,1.5cm,1.1cm) std_bone at (s*6cm,4.6cm+i%3*4.4cm,-2mm)
+   cylinder roller (3mm,1.4cm) std_nickel turn (0,0,90) at (s*2cm,4.6cm+i%3*4.4cm,1cm)
+  }
+ }
+ repeat i in 6 {
+  tube line (.5mm) [((i-2.5)*9.6mm,13.8cm,6.25cm),((i-2.5)*7.4mm,81.7cm,6.35cm)] std_string
+  tube tail (.5mm) [((i-2.5)*9.6mm,13.8cm,6.25cm),((i-2.5)*9.6mm,12.9cm,5.9cm)] std_string
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Drum kit: bass drum, snare, two toms, a floor tom and two cymbals.
+def drum(wide,tall) {
+ cylinder shell (wide/2,tall) std_drum_red at (0,0,0)
+ cylinder skin_top (wide*.485,tall+4mm) std_skin at (0,0,0)
+ repeat i in 2 {
+  ring hoop (wide*.505,6mm) std_nickel turn (90,0,0) at (0,(1-2*i)*(tall/2-2mm),0)
+ }
+ repeat i in 8 {
+  cylinder rod (2.6mm,tall*.98) std_nickel at ((wide*.508+1cm)*cos(i*45),0,(wide*.508+1cm)*sin(i*45))
+  box lug (2.2cm,tall*.26,1.8cm) std_nickel round 5mm turn (0,-i*45,0) at (wide*.508*cos(i*45),0,wide*.508*sin(i*45))
+ }
+ allow overlap [*]
+}
+def cymbal(wide,tall) {
+ lathe disc [(6mm,2.2cm),(2cm,2.2cm),(wide*.12,1.4cm),(wide*.13,1.1cm),(wide*.32,6mm),(wide*.5,0),(wide*.5,-1mm),(wide*.32,5mm),(wide*.13,1cm),(wide*.115,1.3cm),(2cm,2cm),(6mm,2.1cm),(6mm,2.2cm)] std_cymbal detail high turn (10,0,0) at (0,tall,0)
+ cylinder rod (6.6mm,tall+1cm) std_nickel at (0,tall/2+3cm,0)
+ cylinder pad (1.4cm,1cm) std_felt at (0,tall+2.6cm,0)
+ repeat i in 3 {
+  tube leg (8mm) [(0,42cm,0),(28cm*cos(i*120),4.5mm,28cm*sin(i*120))] std_nickel cap
+ }
+ allow overlap [*]
+}
+def drum_kit() {
+ use bass = drum(56cm,42cm) turn (90,0,0) at (0,30cm,0)
+ use tom_a = drum(28cm,22cm) turn (14,0,8) at (-17cm,74cm,-2cm)
+ use tom_b = drum(32cm,24cm) turn (14,0,-8) at (17cm,74cm,-2cm)
+ use floor_tom = drum(40cm,38cm) at (52cm,46cm,-34cm)
+ use snare = drum(36cm,14cm) at (-46cm,60cm,-40cm)
+ use crash = cymbal(42cm,1.2m) at (-62cm,0,2cm)
+ use ride = cymbal(50cm,1.1m) at (68cm,0,8cm)
+ repeat i in 3 {
+  cylinder floor_leg (6mm,54cm) std_nickel at (52cm+21.5cm*cos(i*120),27cm,-34cm+21.5cm*sin(i*120))
+  tube snare_leg (7mm) [(-46cm,34cm,-40cm),(-46cm+22cm*cos(i*120+30),3.9mm,-40cm+22cm*sin(i*120+30))] std_nickel cap
+  tube snare_arm (6mm) [(-46cm,34cm,-40cm),(-46cm+17cm*cos(i*120+30),53.6cm,-40cm+17cm*sin(i*120+30))] std_nickel cap
+ }
+ repeat i in 2 {
+  tube tom_arm (9mm) [((i*2-1)*3cm,56cm,0),((i*2-1)*5cm,66cm,0),((i*2-1)*8cm,72cm,-1cm)] std_nickel cap
+  tube spur (8mm) [((i*2-1)*26cm,30cm,14cm),((i*2-1)*36cm,3.2mm,22cm)] std_nickel cap
+ }
+ cylinder seat (17cm,8cm) std_piano round 3cm at (0,50cm,-74cm)
+ cylinder seat_post (1.4cm,46cm) std_nickel at (0,24cm,-74cm)
+ repeat i in 3 {
+  tube seat_leg (9mm) [(0,24cm,-74cm),(22cm*cos(i*120+90),6.1mm,-74cm+22cm*sin(i*120+90))] std_nickel cap
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Upright piano, 1.5 m wide, with 52 white and 36 black keys.
+def piano() {
+ box back (1.5m,1.2m,34cm) std_piano round 5mm at (0,60cm,-14cm)
+ box lid (1.52m,3cm,37cm) std_piano round 8mm at (0,1.215m,-13cm)
+ box bed (1.5m,7cm,34cm) std_piano round 8mm at (0,64cm,17cm)
+ repeat i in 2 {
+  let s = 1-2*i
+  box cheek (6cm,18cm,33cm) std_piano round 1cm at (s*72cm,72cm,17cm)
+  box leg (6cm,62cm,8cm) std_piano round 1.4cm at (s*70cm,31cm,29cm)
+  box toe (7cm,7cm,44cm) std_piano round 1cm at (s*70cm,3.5cm,14cm)
+ }
+ box fall (1.38m,15cm,2cm) std_piano round 4mm turn (-10,0,0) at (0,76.4cm,4.4cm)
+ text name "VORMO" size 2.4cm depth .6mm std_gold turn (-10,0,0) at (0,76cm,5.6cm)
+ repeat i in 52 {
+  box white (2.5cm,2cm,15.4cm) std_bone round 1.6mm at ((i-25.5)*2.64cm,68.6cm,23.4cm)
+ }
+ repeat i in 51 {
+  let k = (i+5)%7
+  if k != 2 and k != 6 {
+   box black (1.2cm,2.2cm,9.6cm) std_piano round 2mm at ((i-25)*2.64cm,70cm,20.4cm)
+  }
+ }
+ box felt_line (1.38m,4mm,1cm) std_felt at (0,69.8cm,15cm)
+ box desk (90cm,22cm,1.4cm) std_piano round 4mm turn (-12,0,0) at (0,1.0m,4.6cm)
+ box ledge (90cm,1.4cm,3.6cm) std_piano round 4mm at (0,89cm,7.4cm)
+ repeat i in 3 {
+  box pedal (3.4cm,1cm,11cm) std_gold round 4mm at ((i-1)*8cm,6cm,8cm)
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Trumpet, 48 cm long, with the bell toward +Z.
+def trumpet() {
+ lathe bell [(5.6mm,0),(5.8mm,16cm),(9mm,24cm),(1.5cm,29cm),(3cm,33cm),(6cm,35.6cm),(6.2cm,35.7cm),(5.9cm,35.8cm),(2.9cm,33.3cm),(1.3cm,29cm),(7mm,24cm),(4.8mm,16cm),(4.8mm,0),(5.6mm,0)] std_gold smooth detail high turn (90,0,0) at (0,12cm,6cm)
+ tube main (5.6mm) [(0,12cm,-8cm),(0,12cm,-13cm),(0,10.4cm,-16.4cm),(0,7.6cm,-17.6cm),(0,4.8cm,-16.4cm),(0,3.2cm,-13cm),(0,3.2cm,4cm),(0,3.2cm,12cm),(0,4.4cm,15.4cm),(0,7.6cm,17cm),(0,10.6cm,15.6cm),(0,12cm,12cm)] std_gold
+ tube lead (5mm) [(0,12cm,-28cm),(0,12cm,-8cm)] std_gold cap
+ lathe mouthpiece [(3mm,0),(4mm,5cm),(6mm,6.6cm),(1.35cm,8cm),(1.35cm,8.6cm),(1.1cm,8.6cm),(3mm,7cm),(2mm,0),(3mm,0)] std_nickel turn (-90,0,0) at (0,12cm,-31.9cm)
+ repeat i in 3 {
+  cylinder valve (9.4mm,12cm) std_gold round 2mm at (0,8cm,-3cm+i*2.6cm)
+  cylinder cap (1.05cm,1cm) std_nickel round 2mm at (0,14cm,-3cm+i*2.6cm)
+  cylinder stem (2mm,2.6cm) std_nickel at (0,15.4cm,-3cm+i*2.6cm)
+  cylinder button (6.4mm,4mm) std_bone round 1mm at (0,16.8cm,-3cm+i*2.6cm)
+  tube slide (4.6mm) [(8mm,9cm,-3cm+i*2.6cm),(4cm,9cm,-3cm+i*2.6cm),(5.4cm,7.6cm,-3cm+i*2.6cm),(4cm,6.2cm,-3cm+i*2.6cm),(8mm,6.2cm,-3cm+i*2.6cm)] std_gold
+ }
+ ring finger (1.1cm,1.8mm) std_gold turn (0,90,0) at (0,13.6cm,8cm)
+ allow overlap [*]
+}

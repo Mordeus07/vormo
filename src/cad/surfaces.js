@@ -53,7 +53,7 @@ export function primitiveSurfaces(node,authored=[0,0,0]){
   }
  }else if(node.kind==='cylinder'){
   list.push(plane([0,h/2,0],Y),plane([0,-h/2,0],[0,-1,0]))
-  if(Math.abs(w-d)<1e-12)list.push(cylinder([0,0,0],Y,w/2,Z))
+  if(Math.abs(w-d)<1e-12){list.push(cylinder([0,0,0],Y,w/2,Z));if(r)for(const s of [1,-1])list.push(w/2-r>1e-9?torus([0,s*(h/2-r),0],Y,w/2-r,r,Z):sphere([0,s*(h/2-r),0],r,Y,X))}
   else return null
  }else if(node.kind==='sphere'){
   if(Math.max(w,h,d)-Math.min(w,h,d)>1e-12)return null

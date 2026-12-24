@@ -1,3 +1,4 @@
+import {rememberOrigin} from '../maps.js'
 import {rig as makeStage} from '../looks.js'
 import {textureKey} from '../surface.js'
 import {hasMaps} from '../maps.js'
@@ -15,8 +16,9 @@ import {audit} from './audit.js'
 import library from 'vormo-library'
 
 // Commands whose first argument introduces a name.
-const declaring=new Set(['param','let','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
- 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','sweep','loft','surface','curve','patch','decal','terrain','road','place','scatter','person','animal','act','fur','cloth','liquid','smoke','cloud','subtract','union','intersect','fillet','chamfer',
+const replacing=new Set(['subtract','union','intersect','fillet','chamfer','hollow','recess','bend','twist','taper','roughen','perforate','tuft'])
+const declaring=new Set(['param','let','fn','mat','def','use','group','profile','section','region','brushes','rig','clip','correct','attach','unwrap',
+ 'box','cylinder','sphere','ellipsoid','ring','lathe','extrude','tube','text','spring','cable','chain','thread','rope','dial','zip','gem','wing','roof','flower','tree','bird','fish','sweep','loft','surface','curve','patch','hull','overlay','strip','rim','laces','tuft','decal','terrain','road','place','scatter','person','animal','act','fur','cloth','liquid','smoke','steam','cloud','subtract','union','intersect','fillet','chamfer','bend','twist','taper','roughen','perforate','hollow','recess',
  'cage','mesh','subdivide','sculpt','split','retopo','blob','joint','slide','ik'])
 
 export class CompileError extends Diagnostic{
@@ -50,8 +52,8 @@ export class Compiler{
   this.groups=[];this.boundsOf=boundsOf;this.figures=new Map();this.prototypes=new Map();this.libraryMaterials=new Set();this.copySets=[];this.exact=new Map();this.grids=new Map()
   this.ids=new Map();this.parts=new Map();this.nodes=new Map();this.order=[];this.consumed=new Set();this.poisoned=new Set()
   this.configured=new Set();this.styles=new Map();this.painted=Object.create(null)
-  this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
-  this.atlases=new Map();this.meshReports=new Map();this.probes=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
+  this.callDepth=0;this.materialSettings=new Map();this.surfaceSettings=Object.create(null);this.images=new Map()
+  this.atlases=new Map();this.meshReports=new Map();this.probes=new Map();this.solids=new Map();this.intersectionReports=new Map();this.comparisons=new Map()
   this.profiles=new Map();this.sections=new Map();this.curves=new Map();this.formBoundaries=new Map()
   this.editable=new Map();this.regions=new Map();this.brushsets=new Map()
   this.rigs=new Map();this.clips=new Map();this.attachments=new Map();this.skinBinds=new Map()
@@ -69,14 +71,25 @@ export class Compiler{
  // --- Running rows ----------------------------------------------------------
  // One failed row does not stop the rest. Rows that depend on it are skipped without a message.
  run(rows,scope){
+  // A material that is declared in a block belongs to that block. Each round of a repeat can mix its own.
+  if(scope.depth&&rows.some(row=>row.tokens[0].v==='mat')){
+   const kept=['materials','styles','materialSettings'].map(key=>[key,this[key]]);for(const [key,map] of kept)this[key]=new Map(map)
+   try{this.runRows(rows,scope)}finally{for(const [key,map] of kept)this[key]=map}
+   return
+  }
+  this.runRows(rows,scope)
+ }
+ runRows(rows,scope){
   for(const row of rows){
    const s=new Statement(this,row,scope)
    try{
-    if(++this.steps>(scope.editing?.mode==='place'?1500000:18000)||scope.depth>16){
+    s.paint()
+    if(++this.steps>(scope.editing?.mode==='place'?6000000:400000)||scope.depth>24){
      const {report}=this.caught(()=>s.failHead('LIMIT','Expansion budget exceeded','Reduce repeat counts or remove recursive definitions.'))
      throw Object.assign(new Diagnostic(report.code,report.line,report.column,report.message,report.hint),{fatal:true})
     }
     if(row.bad)throw new Skipped()
+    this.reuse(s)
     this.execute(s)
    }catch(error){
     if(error.fatal)throw error
@@ -131,10 +144,20 @@ export class Compiler{
  defer(s,run){this.deferred.push({s,run,frame:null})}
 
  // --- Parts -----------------------------------------------------------------
+ // hollow cab cab wall 3cm, or subtract hood hood [vent]: the result may keep the name of the part that it replaces.
+ reuse(s){
+  const [verb,out,...rest]=s.tokens;if(!out||!replacing.has(verb.v)||!rest.some(t=>t.v===out.v))return
+  const {prefix,suffix,env,local,depth}=s.scope,id=prefix+out.v+suffix,part=this.parts.get(id);if(!part||this.consumed.has(id)||!this.nodes.has(id))return
+  let n=1;while(this.ids.has(prefix+out.v+'__'+n+suffix))n++;const name=out.v+'__'+n,next=prefix+name+suffix,node=this.nodes.get(id)
+  for(const map of [this.ids,this.parts,this.nodes,this.meshReports,this.solids])if(map.has(id)){const value=map.get(id);map.delete(id);map.set(next,value)}
+  for(const table of [this.painted,this.surfaceSettings])if(Object.hasOwn(table,id)){table[next]=table[id];delete table[id]}
+  part.id=next;node.id=next;local.delete(out.v);env.delete(out.v);if(!depth)this.rootNames.delete(out.v);env.set(name,part);for(const other of this.parts.values())if(other.on===id)other.on=id
+  s.tokens=[verb,out,...rest.map(t=>t.v===out.v?{...t,v:name}:t)]
+ }
  newId(s){
   const id=s.scope.prefix+s.declare()+s.scope.suffix
   if(this.ids.has(id))s.failHead('DUPLICATE','Duplicate part '+id,'Change the name or instance prefix.')
-  if(this.order.length>=6000)s.failHead('LIMIT','Too many parts','Use at most 6000 parts. Repeat a part with place or scatter instead of building it again.')
+  if(this.order.length>=30000)s.failHead('LIMIT','Too many parts','Use at most 30000 parts. Repeat a part with place or scatter instead of building it again.')
   return id
  }
  addPart(s,node,v){
@@ -143,7 +166,12 @@ export class Compiler{
  }
  count(s,triangles,hint='Reduce array counts or detail.'){
   this.triangles+=triangles
-  if(this.triangles>1500000)s.failHead('LIMIT','Triangle budget exceeded',hint)
+  if(this.triangles>5000000)s.failHead('LIMIT','Triangle budget exceeded',hint)
+ }
+ // The solid of a part that several panels lie on, kept as long as the part stays the same.
+ solidOf(id,make){
+  const node=this.nodes.get(id),key=node.mesh||node,place=JSON.stringify([node.pos,node.rot]),found=this.solids.get(id);if(found&&found.key===key&&found.place===place)return found.solid
+  found?.solid.delete();this.solids.delete(id);const solid=make();this.solids.set(id,{key,place,solid});return solid
  }
  // Build some nodes, pass the model to `use` and release it.
  withModel(nodes,use){
@@ -221,6 +249,7 @@ export class Compiler{
   return this.options.readFile?.(name,from)||null
  }
  finish(){
+  for(const {solid} of this.solids.values())solid.delete();this.solids.clear()
   const {scene,consumed,errors}=this
   scene.nodes=scene.nodes.filter(node=>!consumed.has(node.id))
   if(!scene.nodes.length&&!errors.size)this.guard(()=>problem(null,'EMPTY','No geometry','Declare at least one shape.'))
@@ -291,6 +320,7 @@ export class Compiler{
  }
  follows(node){return node.kind!=='mesh'||['sweep','loft','surface','patch','road','cloth'].includes(this.parts.get(node.id).kind)}
  finishAppearance(){
+  this.placeSetting?.()
   const {scene,consumed,painted,surfaceSettings}=this,variants=new Map()
   for(const {id} of scene.nodes){
    const options=surfaceSettings[id]||{},key=textureKey(painted[id],options)
@@ -302,15 +332,15 @@ export class Compiler{
   // Texture coordinates come last. Until here vertex numbers match the authored cages.
   for(const node of scene.nodes){
    const settings=surfaceSettings[node.id]||{},atlas=this.atlases.get(node.id)
-   if(['decal','terrain','figure','fur','cloth'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
+   if(['decal','terrain','figure','fur','cloth','import'].includes(this.parts.get(node.id).kind)&&settings.image)continue // The picture is already in place.
    if(atlas)node.uv={atlas:atlas.margin}
    else if(settings.fit&&hasMaps(settings))node.uv={fit:true}
    // Results of cuts and blobs have no direction of their own. They keep the projection from six sides.
    else if(settings.tile)node.uv={tile:settings.tile,...(settings.wrap&&this.follows(node)?{wrap:true}:{})}
   }
-  if(this.configured.size||this.styles.size||this.materialSettings.size||Object.keys(surfaceSettings).length)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
+  if(this.configured.size||this.styles.size||this.materialSettings.size||Object.keys(painted).length||Object.keys(surfaceSettings).length)scene.presentation={...this.stage,finishes:painted,surfaces:surfaceSettings}
   // Pictures that Vormo paints itself are made when a render or an export asks for them, and not for a check.
-  if(this.images.size){scene.images={};for(const [name,data] of this.images){let text=typeof data==='function'?null:data.toString('base64');Object.defineProperty(scene.images,name,{enumerable:true,configurable:true,get:()=>text??=data().toString('base64')})}}
+  if(this.images.size){scene.images={};for(const [name,data] of this.images){let text=typeof data==='function'?null:data.toString('base64');Object.defineProperty(scene.images,name,{enumerable:true,configurable:true,get:()=>text??=data().toString('base64')})}rememberOrigin(scene.images,this.images)}
  }
  summarize(model){
   const {rigs,clips,attachments,skinBinds,scene}=this

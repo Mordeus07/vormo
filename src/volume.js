@@ -17,6 +17,17 @@ export function makeLook({size:[nx,ny,nz],lo,cell}){
   return m+(c+(h-c)*e-m)*g
  }
 }
+// The density with detail that is finer than the grid: small billows eat into the soft border and leave the core alone.
+const speck=(i,j,k)=>{let h=Math.imul(i+91,374761393)^Math.imul(j+57,668265263)^Math.imul(k+33,1440662683);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296}
+function lumps(x,y,z){const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),a=x-i,b=y-j,c=z-k,u=a*a*(3-2*a),v=b*b*(3-2*b),w=c*c*(3-2*c),l=(p,q,t)=>p+(q-p)*t;return l(l(l(speck(i,j,k),speck(i+1,j,k),u),l(speck(i,j+1,k),speck(i+1,j+1,k),u),v),l(l(speck(i,j,k+1),speck(i+1,j,k+1),u),l(speck(i,j+1,k+1),speck(i+1,j+1,k+1),u),v),w)}
+export function makeThick(volume){
+ const look=makeLook(volume),{density,lo,cell}=volume,a=.42/cell,b=1.13/cell,c=2.7/cell;let peak=0;for(const q of density)if(q>peak)peak=q
+ return (x,y,z)=>{
+  const own=look(density,x,y,z)/(peak||1);if(own<.004||own>.96)return own*peak
+  const px=x-lo[0],py=y-lo[1],pz=z-lo[2],eat=(.5*Math.abs(2*lumps(px*a,py*a,pz*a)-1)+.32*Math.abs(2*lumps(px*b+7,py*b,pz*b)-1)+.18*lumps(px*c,py*c+3,pz*c))*1.15*(1-own)
+  return own<=eat?0:(own-eat)/(1-eat)*peak
+ }
+}
 // Where a ray enters and leaves the box of a grid.
 export function crossing({lo,hi},ox,oy,oz,dx,dy,dz,far){
  let a=0,b=far

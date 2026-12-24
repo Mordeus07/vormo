@@ -1,0 +1,200 @@
+// Vehicles in true sizes for streets and scenes. They stand on the ground at the origin and drive toward +Z.
+// Replace a material such as std_body by declaring it again in your own file.
+include "std/wheels"
+mat std_body lacquer #3b5f86 rough .14 coat 1
+mat std_glazing glass #dfe9e6
+mat std_seat leather #4a3a30 tile 12cm
+mat std_lining felt #26282b tile 20cm
+mat std_trim #17181b rough .5
+mat std_lamp #f3f7ff glow 2.4
+mat std_rear #d81c14 glow 1.3
+mat std_shiny chrome #d7dade rough .1
+mat std_box lacquer #e8e6e0 rough .4
+mat std_deck wood #a5794c #55361d tile 50cm
+mat std_sail linen #f3efe4 tile 20cm
+mat std_plane lacquer #eef0f2 rough .18 coat 1
+mat std_stripe lacquer #b3272a rough .2 coat 1
+
+// Seat of a car, cockpit or cab, 1 m high. The person looks toward +Z.
+def car_seat() {
+ box base (46cm,8cm,44cm) std_trim round 2cm at (0,8cm,0)
+ box cushion (52cm,16cm,54cm) std_seat round 6cm on base
+ box rest (50cm,64cm,14cm) std_seat round 6cm turn (-14,0,0) at (0,54cm,-30cm)
+ box headrest (27cm,18cm,10cm) std_seat round 4cm turn (-10,0,0) at (0,93cm,-40cm)
+ cylinder post (8mm,20cm) std_shiny turn (-12,0,0) at (0,84cm,-38cm)
+ allow overlap [*]
+}
+// Steering wheel, 37 cm wide, with its column. The driver sits at -Z.
+def steering() {
+ ring rim (17cm,1.6cm) std_trim turn (-24,0,0)
+ cylinder hub (6cm,3.5cm) std_trim round 1cm turn (66,0,0)
+ repeat i in 3 {
+  group arm turn (-24,0,0) {
+   box spoke (3cm,15cm,1.2cm) std_trim round 4mm turn (0,0,i*120+180) at (-9cm*sin(i*120+180),9cm*cos(i*120+180),0)
+  }
+ }
+ cylinder column (2.4cm,44cm) std_trim turn (66,0,0) at (0,-8cm,19cm)
+ allow overlap [*]
+}
+// Saloon car, 4.5 m long.
+def sedan() {
+ hull body mat std_body ends (16cm,14cm) steps 200 {
+  top [(-2.24m,92cm),(-1.75m,1.02m),(-1.2m,1.14m),(-.75m,1.38m),(-.1m,1.46m),(.45m,1.4m),(.95m,1.08m),(1.35m,99cm),(1.95m,88cm),(2.24m,74cm)]
+  bottom [(-2.24m,36cm),(-1.8m,22cm),(1.7m,20cm),(2.24m,28cm)]
+  width [(-2.24m,1.48m),(-1.6m,1.76m),(0,1.8m),(1.5m,1.76m),(2.24m,1.42m)]
+  belly [(-2.24m,.6),(0,.4),(2.24m,.55)]
+  lean [(-2.24m,.1),(-1.3m,.2),(-.6m,.34),(.5m,.34),(1.1m,.16),(2.24m,.08)]
+  square .62
+  arch (1.36m,32cm) radius 36cm flare 1cm
+  arch (-1.36m,32cm) radius 36cm flare 1cm
+ }
+ hollow shell body wall 3.5cm fine 7cm
+ window side_front in shell facing sides [(-.06m,96cm),(-.06m,1.36m),(.4m,1.32m),(.84m,1.02m),(.8m,96cm)] round 4cm std_glazing frame 1.6cm std_trim
+ window side_rear in shell facing sides [(-.14m,96cm),(-.14m,1.36m),(-.66m,1.32m),(-1.1m,1.08m),(-1.0m,96cm)] round 4cm std_glazing frame 1.6cm std_trim
+ window windshield in shell facing top [(-58cm,46cm),(58cm,46cm),(70cm,94cm),(0,1.04m),(-70cm,94cm)] round 7cm std_glazing frame 1.6cm std_trim
+ window rear_window in shell facing top [(-54cm,-78cm),(54cm,-78cm),(62cm,-1.16m),(-62cm,-1.16m)] round 7cm std_glazing frame 1.6cm std_trim
+ box cabin_floor (1.5m,6cm,2.6m) std_lining at (0,36cm,-.1m)
+ box dash (1.44m,26cm,34cm) std_lining round 9cm at (0,82cm,.74m)
+ box shelf (1.36m,4cm,50cm) std_lining round 1cm at (0,92cm,-1.12m)
+ use wheel = steering() at (36cm,86cm,.44m)
+ use driver = car_seat() at (36cm,34cm,-.02m)
+ use passenger = car_seat() at (-36cm,34cm,-.02m)
+ box bench (1.24m,18cm,50cm) std_seat round 6cm at (0,50cm,-.74m)
+ box bench_back (1.24m,52cm,14cm) std_seat round 6cm turn (-16,0,0) at (0,80cm,-1.02m)
+ overlay lamp_front on shell facing sides [(1.9m,72cm),(1.92m,81cm),(2.2m,73cm),(2.26m,66cm),(2.1m,64cm)] round 3cm raise 4mm std_lamp
+ overlay lamp_rear on shell facing sides [(-1.98m,78cm),(-1.96m,90cm),(-2.3m,88cm),(-2.3m,76cm)] round 3cm raise 4mm std_rear
+ overlay grille on shell facing front [(-44cm,44cm),(44cm,44cm),(38cm,60cm),(-38cm,60cm)] round 3cm raise 4mm std_trim
+ overlay plate on shell facing back rect (50cm,11cm) at (0,62cm) raise 6mm std_box
+ strip door_front on shell facing sides [(.82m,96cm),(.84m,60cm),(.7m,34cm),(-.1m,30cm),(-.1m,1.34m)] width 6mm raise .6mm smooth std_trim
+ strip door_rear on shell facing sides [(-.1m,28cm),(-.86m,28cm),(-.98m,60cm),(-1.06m,1.02m)] width 6mm raise .6mm smooth std_trim
+ strip hood on shell facing top [(-66cm,1.02m),(-64cm,1.6m),(-50cm,2.06m),(50cm,2.06m),(64cm,1.6m),(66cm,1.02m)] width 6mm raise .6mm smooth std_trim
+ strip handles on shell facing sides [(-.02m,84cm),(.16m,84cm)] width 2.4cm raise 1.4cm std_body
+ repeat i in 2 {
+  let s = 1-2*i
+  ellipsoid mirror (20cm,12cm,16cm) std_body at (s*94cm,1.0m,.66m)
+  box stalk (16cm,3cm,5cm) std_trim round 1cm at (s*84cm,97cm,.68m)
+ }
+ box floorpan (1.4m,12cm,3.8m) std_trim round 4cm at (0,27cm,0)
+ use fl = car_wheel(32cm,21cm,5) at (77cm,32cm,1.36m)
+ use fr = car_wheel(32cm,21cm,5) turn (0,180,0) at (-77cm,32cm,1.36m)
+ use rl = car_wheel(32cm,21cm,5) at (77cm,32cm,-1.36m)
+ use rr = car_wheel(32cm,21cm,5) turn (0,180,0) at (-77cm,32cm,-1.36m)
+ allow floating [*]
+}
+// Delivery van, 5.4 m long.
+def van() {
+ hull body mat std_box ends (6cm,22cm) steps 200 {
+  top [(-2.7m,2.36m),(.9m,2.42m),(1.25m,2.32m),(1.95m,1.42m),(2.4m,1.2m),(2.7m,92cm)]
+  bottom [(-2.7m,34cm),(2.3m,30cm),(2.7m,38cm)]
+  width [(-2.7m,1.9m),(1.4m,1.94m),(2.7m,1.62m)]
+  square .86
+  lean .06
+  belly .4
+  arch (1.78m,34cm) radius 39cm flare 1cm
+  arch (-1.6m,34cm) radius 39cm flare 1cm
+ }
+ hollow shell body wall 3.5cm fine 7cm
+ window cab_window in shell facing sides [(.86m,1.32m),(.86m,2.1m),(1.26m,2.06m),(1.86m,1.36m)] round 5cm std_glazing frame 1.6cm std_trim
+ window windshield in shell facing front [(-78cm,1.42m),(78cm,1.42m),(70cm,2.2m),(-70cm,2.2m)] round 7cm std_glazing frame 2cm std_trim
+ box cabin_floor (1.7m,6cm,1.7m) std_lining at (0,66cm,1.3m)
+ box dash (1.6m,30cm,44cm) std_lining round 9cm at (0,1.26m,1.78m)
+ box bulkhead (1.74m,1.6m,4cm) std_lining at (0,1.45m,.56m)
+ use wheel = steering() at (42cm,1.36m,1.4m)
+ use driver = car_seat() at (42cm,66cm,.98m)
+ use passenger = car_seat() at (-42cm,66cm,.98m)
+ overlay lamps on shell facing sides [(2.36m,86cm),(2.34m,1.08m),(2.62m,1.0m),(2.74m,84cm)] round 4cm raise 4mm std_lamp
+ overlay rear_lamps on shell facing back rect (12cm,40cm) at (82cm,1.1m) round 3cm raise 5mm std_rear
+ overlay rear_lamps_b on shell facing back rect (12cm,40cm) at (-82cm,1.1m) round 3cm raise 5mm std_rear
+ overlay grille on shell facing front [(-50cm,60cm),(50cm,60cm),(46cm,84cm),(-46cm,84cm)] round 3cm raise 4mm std_trim
+ strip slide_door on shell facing sides [(.72m,40cm),(.72m,2.16m),(-.52m,2.16m),(-.52m,40cm)] width 7mm raise .6mm std_trim
+ strip rail on shell facing sides [(-.52m,1.3m),(-1.9m,1.3m)] width 3cm raise 1cm std_trim
+ strip rear_gap on shell facing back [(0,40cm),(0,2.2m)] width 7mm raise .6mm std_trim
+ repeat i in 2 {
+  box mirror (10cm,34cm,20cm) std_trim round 3cm at ((1-2*i)*1.06m,1.46m,1.42m)
+ }
+ box floorpan (1.6m,12cm,4.8m) std_trim round 4cm at (0,36cm,0)
+ use fl = car_wheel(34cm,22cm,6) at (85cm,34cm,1.78m)
+ use fr = car_wheel(34cm,22cm,6) turn (0,180,0) at (-85cm,34cm,1.78m)
+ use rl = car_wheel(34cm,22cm,6) at (85cm,34cm,-1.6m)
+ use rr = car_wheel(34cm,22cm,6) turn (0,180,0) at (-85cm,34cm,-1.6m)
+ allow floating [*]
+}
+// Wooden rowing boat, 3.6 m long, with oars. The water stands at the height of its origin.
+def rowboat() {
+ hull outer mat std_deck ends (3cm,30cm) {
+  top [(-1.8m,38cm),(0,30cm),(1.2m,38cm),(1.8m,56cm)]
+  bottom [(-1.8m,-2cm),(-.9m,-14cm),(.6m,-14cm),(1.5m,4cm),(1.8m,30cm)]
+  width [(-1.8m,84cm),(-.4m,1.28m),(.8m,1.06m),(1.8m,8cm)]
+  square .3
+  belly .95
+ }
+ hull inner ends (3cm,26cm) {
+  top [(-1.74m,80cm),(1.7m,90cm)]
+  bottom [(-1.74m,8cm),(-.9m,3cm),(.6m,3cm),(1.4m,12cm),(1.7m,34cm)]
+  width [(-1.74m,76cm),(-.4m,1.2m),(.8m,98cm),(1.7m,6cm)]
+  square .3
+  belly .5
+ }
+ subtract body outer [inner]
+ repeat i in 3 {
+  box bench (1.1m-i*6cm,3cm,22cm) std_deck round 6mm at (0,18cm,-1.1m+i*85cm)
+ }
+ repeat i in 2 {
+  let s = 1-2*i
+  tube shaft (2cm) [(s*20cm,42cm,-55cm),(s*66cm,34cm,-20cm),(s*1.7m,2cm,50cm)] std_deck cap
+  box blade (12cm,2cm,48cm) std_deck round 8mm turn (0,s*56,s*-14) at (s*1.82m,-1cm,58cm)
+  cylinder lock (1.6cm,10cm) std_shiny at (s*63cm,33cm,-22cm)
+ }
+ allow overlap [body,bench_*,shaft_*,blade_*,lock_*]
+ allow floating [*]
+}
+// Light aircraft with a high wing, 8.2 m long. It drives and flies toward +Z.
+def plane() {
+ hull body mat std_plane ends (12cm,50cm) steps 120 {
+  top [(-4.4m,1.72m),(-1.4m,1.98m),(-.4m,2.32m),(.8m,2.34m),(1.5m,1.86m),(2.7m,1.66m)]
+  bottom [(-4.4m,1.46m),(-1.6m,1.0m),(.2m,80cm),(1.8m,82cm),(2.7m,98cm)]
+  width [(-4.4m,16cm),(-1.6m,82cm),(.2m,1.14m),(1.5m,1.08m),(2.7m,74cm)]
+  square .55
+  lean [(-4.4m,0),(.2m,.2),(2.7m,0)]
+ }
+ hollow fuselage body wall 2.5cm fine 5cm
+ window glass in fuselage facing sides [(-.7m,1.66m),(-.5m,2.16m),(.9m,2.2m),(1.4m,1.78m),(1.36m,1.66m)] round 7cm std_glazing frame 2cm std_trim
+ window front_glass in fuselage facing front [(-40cm,1.86m),(40cm,1.86m),(34cm,2.22m),(-34cm,2.22m)] round 7cm std_glazing frame 2cm std_trim
+ box cabin_floor (90cm,5cm,2.2m) std_lining at (0,1.0m,.3m)
+ box dash (92cm,40cm,20cm) std_lining round 6cm at (0,1.5m,1.3m)
+ use pilot = car_seat() at (0,1.02m,.34m)
+ strip line on fuselage facing sides [(-4.2m,1.58m),(-1.4m,1.42m),(1.2m,1.28m),(2.5m,1.3m)] width 9cm raise 2mm smooth std_stripe
+ repeat i in 2 {
+  let s = 1-2*i
+  tube strut (2.4cm) [(s*48cm,1.0m,.5m),(s*2.6m,2.36m,.35m)] std_plane cap
+  tube gear_leg (3.6cm) [(s*42cm,90cm,.3m),(s*1.12m,34cm,.3m)] std_plane cap
+  cylinder tire (21cm,14cm) std_trim round 5cm turn (0,0,90) at (s*1.16m,21cm,.3m)
+  ellipsoid spat (20cm,34cm,72cm) std_plane at (s*1.16m,33cm,.22m)
+ }
+ group right_wing at (0,2.36m,.5m) {
+  wing main span 5.3m root 1.55m tip 1.1m thick .13 curve .03 rise 1.5deg std_plane
+ }
+ group left_wing mirror x at (0,2.36m,.5m) {
+  wing main span 5.3m root 1.55m tip 1.1m thick .13 curve .03 rise 1.5deg std_plane
+ }
+ group right_tail at (0,1.66m,-3.9m) {
+  wing main span 1.65m root 95cm tip 60cm thick .1 sweep 8deg std_plane
+ }
+ group left_tail mirror x at (0,1.66m,-3.9m) {
+  wing main span 1.65m root 95cm tip 60cm thick .1 sweep 8deg std_plane
+ }
+ group fin turn (0,0,90) at (0,1.66m,-3.75m) {
+  wing main span 1.35m root 1.2m tip 62cm thick .1 sweep 30deg std_stripe
+ }
+ tube nose_leg (3cm) [(0,90cm,2.0m),(0,30cm,2.1m)] std_plane cap
+ cylinder nose_tire (17cm,11cm) std_trim round 4cm turn (0,0,90) at (0,17cm,2.12m)
+ lathe spinner [(0,0),(14cm,0),(13cm,10cm),(8cm,20cm),(0,27cm)] std_shiny smooth turn (90,0,0) at (0,1.32m,2.82m)
+ repeat i in 2 {
+  group blade turn (0,0,18+i*180) at (0,1.32m,2.8m) {
+   group pitch turn (62,0,0) {
+    wing main span 95cm root 17cm tip 9cm thick .14 twist -26deg std_trim
+   }
+  }
+ }
+ allow floating [*]
+}

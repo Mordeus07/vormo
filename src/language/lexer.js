@@ -1,6 +1,6 @@
 import {problem} from './diagnostics.js'
 
-const blockCommands=new Set(['repeat','def','group','if','mesh','brushes','rig','skin','clip','correct','blob','terrain','place','act'])
+const blockCommands=new Set(['repeat','def','group','if','mesh','brushes','rig','skin','clip','correct','blob','terrain','place','act','hull'])
 const pattern=/\s+|\/\/.*|#[0-9a-fA-F]{6}|"(?:[^"\\]|\\.)*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:mm|cm|ml|cl|m|l|deg)?(?![a-zA-Z0-9_])|[a-zA-Z][a-zA-Z0-9_]*|==|!=|<=|>=|[+\-*/%=<>(){},.\[\]?:]/y
 
 // Turn source text into nested rows of tokens. `errors` receives problems that affect one line only.
@@ -60,7 +60,7 @@ export function lex(text,errors,file){
    while(owner?.otherwise)owner=owner.otherwise
    openElse(owner,tokens);continue
   }
-  if(tokens.length>1500){attempt(()=>problem(t,'LIMIT','Statement too long','Use fewer profile points.'));bad=true}
+  if(tokens.length>200000){attempt(()=>problem(t,'LIMIT','Statement too long','Use fewer profile points.'));bad=true}
   const row={tokens,...(bad?{bad:true}:{})}
   blocks.at(-1).push(row)
   if(blockCommands.has(t.v)||t.v==='sculpt'&&last.v==='{')openBlock(row)

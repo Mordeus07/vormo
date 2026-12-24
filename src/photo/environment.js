@@ -35,7 +35,11 @@ export function decodeHDR(data){
 // The clear sky of Preetham, Shirley and Smits (1999) for a direction toward the sun and a turbidity (haze).
 // Values are scaled so that the open sky gives about the light level of the studio.
 // Below the horizon the picture fades out, or stays misty when there is no floor to cover it.
-export function makeSky(sun,haze,{width=512,height=256,misty=false}={}){
+const lattice=(i,j)=>{let h=Math.imul(i+1013,374761393)^Math.imul(j+577,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296}
+function drift(x,y){const i=Math.floor(x),j=Math.floor(y),u=(x-i)**2*(3-2*(x-i)),v=(y-j)**2*(3-2*(y-j)),m=(a,b,t)=>a+(b-a)*t;return m(m(lattice(i,j),lattice(i+1,j),u),m(lattice(i,j+1),lattice(i+1,j+1),u),v)}
+// How thick the clouds are over a place of a flat layer. They are billowed: round on top of their edges.
+function billow(x,y){let sum=0,k=.5,all=0;const wx=x+.7*drift(x*.7+9,y*.7),wy=y+.7*drift(x*.7,y*.7+5);for(let o=0;o<6;o++){const n=drift(wx*2**o+o*17,wy*2**o+o*31);sum+=(o<2?n:1-Math.abs(2*n-1))*k;all+=k;k*=.5}return sum/all}
+export function makeSky(sun,haze,{width=512,height=256,misty=false,clouds=0}={}){
  const T=haze,angle=Math.acos(Math.max(-1,Math.min(1,sun[1]))),rgb=new Float32Array(width*height*3)
  const zenithY=Math.max(.05,(4.0453*T-4.971)*Math.tan((4/9-T/120)*(Math.PI-2*angle))-.2155*T+2.4192)
  const cubic=(a,b)=>[0,1,2].reduce((sum,i)=>sum+T**(2-i)*(a[i][0]*angle**3+a[i][1]*angle**2+a[i][2]*angle+a[i][3]),0)*b
@@ -60,7 +64,18 @@ export function makeSky(sun,haze,{width=512,height=256,misty=false}={}){
  // Sunlight reddens and weakens as it passes through more air.
  const air=1/(Math.max(.02,sun[1])+.15*(93.885-angle*180/Math.PI)**-1.253),beta=.04608*T-.04586
  const color=[[.68,.503],[.55,.303],[.44,.05]].map(([wave,ozone],i)=>Math.exp(-.008735*air*wave**-4.08)*Math.exp(-beta*air*wave**-1.3)*Math.exp(-[.02,.09,.003][i]*.35*air)*(ozone?1:1))
- return {width,height,rgb,sun:color.map(c=>c*6.2*Math.min(1,Math.max(0,sun[1]*8)))}
+ const beam=color.map(c=>c*6.2*Math.min(1,Math.max(0,sun[1]*8)))
+ if(clouds)for(let j=0;j<height/2;j++){
+  const theta=(j+.5)/height*Math.PI,y=Math.cos(theta),flat=Math.sqrt(1-y*y),far=1/(y+.1),fade=Math.min(1,Math.max(0,(y-.012)/.07))
+  for(let i=0;i<width;i++){
+   const phi=(i+.5)/width*2*Math.PI-Math.PI,dx=Math.sin(phi)*flat,dz=Math.cos(phi)*flat,u=dx*far*1.15,v=dz*far*1.15,d=billow(u,v),edge=.72-.42*clouds,t=Math.min(1,Math.max(0,(d-edge)/.16));if(!t)continue
+   // The side toward the sun is bright, and thick clouds are gray below.
+   const near=billow(u+sun[0]*.09,v+sun[2]*.09),slope=Math.min(1,Math.max(0,.55+(d-near)*4.2)),thick=Math.min(1,Math.max(0,(d-edge)/.34)),share=t*t*(3-2*t)*fade*.96,o=3*(j*width+i),around=(rgb[o]+rgb[o+1]+rgb[o+2])/3,toward=Math.max(0,dx*sun[0]+y*sun[1]+dz*sun[2])**12
+   for(let c=0;c<3;c++){const own=beam[c]*(.05+.13*slope)*(1-.45*thick)+around*.55+beam[c]*.12*toward*(1-thick);rgb[o+c]+=(own-rgb[o+c])*share}
+  }
+ }
+ // Clouds between the eye and the sun take away its light.
+ return {width,height,rgb,sun:beam.map(c=>c*(1-.35*clouds*clouds))}
 }
 
 // Neutral studio surroundings: a soft ceiling light, a bright band for reflections and darker walls.

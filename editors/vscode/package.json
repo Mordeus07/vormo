@@ -1,0 +1,30 @@
+{
+  "name": "vormo",
+  "displayName": "Vormo",
+  "description": "Highlighting and live errors for Vormo, the text language for 3D models",
+  "version": "0.17.0",
+  "publisher": "mordeus07",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/Mordeus07/vormo" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "activationEvents": ["onLanguage:vormo"],
+  "capabilities": { "untrustedWorkspaces": { "supported": "limited", "description": "Models are colored, but the compiler does not run.", "restrictedConfigurations": ["vormo.command"] } },
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [{ "id": "vormo", "aliases": ["Vormo"], "extensions": [".vo3"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "vormo", "scopeName": "source.vormo", "path": "./syntaxes/vormo.tmLanguage.json" }],
+    "commands": [
+      { "command": "vormo.preview", "title": "Vormo: Show the model", "icon": "$(eye)" },
+      { "command": "vormo.build", "title": "Vormo: Build GLB and page" }
+    ],
+    "menus": { "editor/title": [{ "command": "vormo.preview", "when": "resourceLangId == vormo", "group": "navigation" }] },
+    "configuration": {
+      "title": "Vormo",
+      "properties": {
+        "vormo.command": { "type": "string", "scope": "machine", "default": "vormo", "description": "Command that starts the compiler, such as vormo, or node with the path to vormo.cjs." },
+        "vormo.checkOnSave": { "type": "boolean", "default": true, "description": "Check the model whenever it is saved, and mark errors and warnings." }
+      }
+    }
+  }
+}

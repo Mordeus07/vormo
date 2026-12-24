@@ -1,0 +1,83 @@
+// Things for the table and the kitchen in true sizes. They stand at the origin.
+// Replace a material such as std_china by declaring it again in your own file.
+mat std_china ceramic #f2efe8
+mat std_glass glass
+mat std_silver chrome #dfe1e4 rough .16
+mat std_pot lacquer #2f4f57 rough .28
+mat std_handle wood #8a5c34 #3f2614 tile 20cm
+mat std_bottle glass #3f6b45 depth 1.2cm
+mat std_cork #b98f62 rough .95
+
+def cup(tall) {
+ lathe body [(0,0),(tall*.3,0),(tall*.32,tall*.04),(tall*.46,tall*.3),(tall*.5,tall*.7),(tall*.52,tall),(tall*.485,tall),(tall*.465,tall*.7),(tall*.42,tall*.32),(tall*.27,tall*.1),(0,tall*.09)] std_china detail high
+ tube handle (tall*.045) [(tall*.45,tall*.84,0),(tall*.72,tall*.84,0),(tall*.8,tall*.58,0),(tall*.66,tall*.34,0),(tall*.45,tall*.3,0)] std_china
+ allow overlap [body,handle]
+}
+def saucer(wide) {
+ lathe plate [(0,3mm),(wide*.2,3mm),(wide*.21,0),(wide*.24,0),(wide*.27,4mm),(wide*.42,wide*.07),(wide*.5,wide*.11),(wide*.495,wide*.125),(wide*.41,wide*.09),(wide*.26,8mm),(wide*.17,7mm),(0,7mm)] std_china detail high
+}
+def plate(wide) {
+ lathe plate [(0,3mm),(wide*.27,3mm),(wide*.28,0),(wide*.31,0),(wide*.33,4mm),(wide*.4,wide*.055),(wide*.5,wide*.08),(wide*.497,wide*.09),(wide*.39,wide*.072),(wide*.31,9mm),(0,8mm)] std_china detail high
+}
+def bowl(wide) {
+ lathe bowl [(0,4mm),(wide*.2,4mm),(wide*.21,0),(wide*.24,0),(wide*.27,8mm),(wide*.42,wide*.18),(wide*.5,wide*.42),(wide*.48,wide*.43),(wide*.4,wide*.2),(wide*.24,wide*.075),(0,wide*.06)] std_china detail high
+}
+def tumbler(tall) {
+ lathe glass [(0,0),(tall*.3,0),(tall*.32,tall*.03),(tall*.37,tall),(tall*.35,tall),(tall*.3,tall*.1),(0,tall*.08)] std_glass detail high
+}
+def wine_glass(tall) {
+ lathe glass [(0,0),(tall*.17,0),(tall*.17,tall*.008),(tall*.05,tall*.03),(tall*.018,tall*.07),(tall*.016,tall*.36),(tall*.05,tall*.42),(tall*.15,tall*.52),(tall*.19,tall*.66),(tall*.15,tall),(tall*.143,tall),(tall*.181,tall*.66),(tall*.14,tall*.53),(tall*.04,tall*.435),(0,tall*.43)] std_glass detail high
+}
+def bottle(tall) {
+ let r = tall*.125
+ lathe body [(0,tall*.05),(r*.7,tall*.012),(r*.9,0),(r,tall*.02),(r,tall*.6),(r*.8,tall*.69),(r*.42,tall*.78),(r*.38,tall*.95),(r*.46,tall*.955),(r*.46,tall*.98),(r*.36,tall*.985),(r*.3,tall*.96),(r*.32,tall*.78),(r*.72,tall*.685),(r*.92,tall*.6),(r*.92,tall*.04),(0,tall*.07)] std_bottle detail high
+ cylinder cork (r*.3,tall*.05) std_cork at (0,tall*.978,0)
+ allow overlap [body,cork]
+}
+def fork() {
+ hull grip mat std_silver ends (6mm,5mm) {
+  top [(-9.5cm,5mm),(-3cm,6mm),(2.4cm,11mm)]
+  bottom [(-9.5cm,2mm),(-3cm,3mm),(2.4cm,8mm)]
+  width [(-9.5cm,12mm),(-5cm,7mm),(0,6mm),(2.4cm,16mm)]
+  square .6
+ }
+ box root (2.4cm,2.6mm,2cm) std_silver round 1mm at (0,9.6mm,3.2cm)
+ repeat i in 4 {
+  box tine (2.8mm,2.2mm,5cm) std_silver round 1mm turn (4,0,0) at ((i-1.5)*6.6mm,8.4mm,6.4cm)
+ }
+ allow overlap [grip,root,tine_*]
+}
+def knife() {
+ hull grip mat std_silver ends (6mm,4mm) {
+  top [(-11cm,8mm),(0,8mm)]
+  bottom [(-11cm,0),(0,0)]
+  width [(-11cm,13mm),(-4cm,11mm),(0,9mm)]
+  square .5
+ }
+ extrude blade (1.4mm) [(-5mm,-3mm),(5mm,-3mm),(8mm,2cm),(9mm,8cm),(5mm,11.4cm),(0,12cm),(-5mm,11cm)] std_silver smooth turn (90,0,0) at (0,4mm,0)
+ allow overlap [grip,blade]
+}
+def spoon() {
+ hull grip mat std_silver ends (6mm,3mm) {
+  top [(-9.5cm,5mm),(-3cm,6mm),(4cm,9mm)]
+  bottom [(-9.5cm,2mm),(-3cm,3mm),(4cm,6mm)]
+  width [(-9.5cm,13mm),(-5cm,7mm),(1cm,5mm),(4cm,9mm)]
+  square .6
+ }
+ ellipsoid outer (4.2cm,1.9cm,6.4cm) std_silver at (0,9.4mm,6.6cm)
+ ellipsoid inner (3.9cm,1.9cm,6.1cm) at (0,1.15cm,6.6cm)
+ box cut (8cm,3cm,10cm) at (0,2.4cm,6.6cm)
+ subtract scoop outer [inner,cut]
+ allow overlap [grip,scoop]
+}
+def pot(wide) {
+ let tall = wide*.62
+ lathe body [(0,0),(wide*.46,0),(wide*.49,tall*.04),(wide*.5,tall*.12),(wide*.5,tall),(wide*.485,tall),(wide*.485,tall*.1),(wide*.45,tall*.05),(0,tall*.05)] std_pot detail high
+ lathe lid [(0,0),(wide*.5,0),(wide*.505,tall*.03),(wide*.46,tall*.07),(wide*.2,tall*.15),(0,tall*.17)] std_pot smooth detail high at (0,tall*1.075,0)
+ cylinder knob (wide*.07,wide*.07) std_handle round wide*.02 at (0,tall*1.21,0)
+ repeat i in 2 {
+  let s = 1-2*i
+  tube grip (wide*.02) [(s*wide*.49,tall*.82,-wide*.13),(s*wide*.6,tall*.84,-wide*.1),(s*wide*.6,tall*.84,wide*.1),(s*wide*.49,tall*.82,wide*.13)] std_silver
+ }
+ allow overlap [body,lid,knob,grip_*]
+}

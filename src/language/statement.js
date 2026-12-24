@@ -12,13 +12,78 @@ const comparisons=new Map([
 const sums=new Set(['+','-']),products=new Set(['*','/','%'])
 const lengths=new Set(['width','height','depth','left','right','bottom','top','back','front','x','y','z'])
 
+// Brackets with a comma inside hold a point: (x,y) or (x,y,z).
+export function isPoint(tokens,from){
+ if(tokens[from]?.v!=='(')return false
+ for(let at=from,depth=0;at<tokens.length;at++){const {v}=tokens[at];if(v==='('||v==='[')depth++;else if(v===')'||v===']'){if(!--depth)return false}else if(v===','&&depth===1)return true}
+ return false
+}
 // Reads one row of tokens. It evaluates expressions and resolves names in the scope of the row.
 export class Statement{
  constructor(compiler,row,scope){
-  this.c=compiler;this.row=row;this.tokens=row.tokens;this.scope=scope;this.j=0;this.head=row.tokens[0]
+  // A name that stands for a color is replaced by the color, wherever it is used.
+  this.c=compiler;this.row=row;this.tokens=row.tokens.some((t,i)=>i&&scope.env.get(t.v)?.color)?row.tokens.map((t,i)=>i>1||i&&row.tokens[0].v!=='param'&&row.tokens[0].v!=='let'?{...t,v:scope.env.get(t.v)?.color||t.v}:t):row.tokens;this.scope=scope;this.j=0;this.head=row.tokens[0]
   const last=row.tokens.at(-1)
   this.eol={v:'',line:this.head.line,col:last.col+last.v.length,file:this.head.file}
   this.nesting=0;this.dry=0;this.compared=[]
+ }
+ // A color out of a list, such as mat body[i] colors[i], stands for the color too.
+ paint(){
+  for(let at=1;at<this.tokens.length;at++){
+   const known=this.scope.env.get(this.tokens[at].v);if(!known?.list?.[0]?.color||this.tokens[at+1]?.v!=='['||['let','param'].includes(this.tokens[0].v)&&at<2)continue
+   this.j=at;const t=this.tok(),{color}=this.pick();this.tokens=[...this.tokens.slice(0,at),{...t,v:color},...this.tokens.slice(this.j)];this.j=0
+  }
+ }
+ // The item of a list that name[i] stands for. The cursor stands on the name.
+ pick(){
+  const t=this.take(),{list}=this.scope.env.get(t.v);this.take('[');const token=this.tok(),i=this.number();this.take(']')
+  if(this.dry)return list[0]
+  if(!Number.isInteger(i)||i<0||i>=list.length)this.fail('INDEX',t.v+' has '+list.length+' items, from 0 to '+(list.length-1)+', got '+i,'Check the loop bounds, or use '+t.v+'[i%'+t.v+'.count].',{index:i},token)
+  return list[i]
+ }
+ // A value in a list or behind let: a number, a color or a point (x,y,z).
+ value(){
+  if(this.peek().startsWith('#'))return {color:this.take().v}
+  if(this.peek()==='('){
+   if(isPoint(this.tokens,this.j))return {tuple:this.tuple(null,'(',')',()=>this.expression())}
+  }
+  const known=this.scope.env.get(this.peek())
+  if(known?.tuple&&this.peek(1)!=='.'){this.j++;return known}
+  if(known?.list&&this.peek(1)==='['){const start=this.j,item=this.pick();if(item?.tuple&&this.peek()!=='.'||item?.color)return item;this.j=start}
+  if(known?.fn?.point&&this.peek(1)==='('){const start=this.j,made=this.call(known.fn);if(this.peek()!=='.')return made;this.j=start}
+  return this.expression()
+ }
+ list(){const items=this.series(()=>this.value());return {list:items}}
+ // Run a function of the model: fn wave(x) = sin(x*4)*2cm. It sees the names that stood above it.
+ call(fn){
+  const t=this.take(),args=this.tuple(null,'(',')',()=>this.expression())
+  if(args.length!==fn.args.length)this.fail('ARITY',t.v+' takes '+fn.args.length+' values, got '+args.length,'Write '+t.v+'('+fn.args.join(',')+').',{},t)
+  if(this.dry)return quantity(0)
+  if(++this.c.callDepth>200){this.c.callDepth=0;this.fail('LIMIT',t.v+' calls itself without end','Stop it with a condition: n < 1 ? 0 : ...',{},t)}
+  const {tokens,j,scope,nesting,compared}=this;this.tokens=fn.tokens;this.j=0;this.nesting=0;this.compared=[];this.scope={...scope,env:new Map(fn.env)};fn.args.forEach((name,i)=>this.scope.env.set(name,args[i]))
+  try{const made=this.value();this.end();this.c.callDepth--;return made}finally{Object.assign(this,{tokens,j,scope,nesting,compared})}
+ }
+ // Write out a point or a list that a name stands for, where the syntax wants brackets.
+ unfold(start,n){
+  const t=this.tok(),known=this.scope.env.get(t.v);if(!known||!known.list&&!known.tuple&&!known.fn)return
+  const from=this.j;let value=known
+  if(known.fn){if(this.peek(1)!=='('||!known.fn.point)return;value=this.call(known.fn);if(this.dry)value={tuple:Array(n||2).fill(quantity(0))}}
+  else if(known.list&&start==='(')if(this.peek(1)==='[')value=this.pick();else return
+  else this.j++
+  if(!(start==='('?value.tuple:value.list)){this.j=from;return}
+  const at=v=>({...t,v}),single=item=>item.color?[at(item.color)]:item.tuple?[at('('),...item.tuple.flatMap((q,i)=>i?[at(','),{...t,v:'0',q}]:[{...t,v:'0',q}]),at(')')]:[{...t,v:'0',q:item}],made=start==='('?single(value):[at('['),...value.list.flatMap((item,i)=>i?[at(','),...single(item)]:single(item)),at(']')]
+  this.tokens=[...this.tokens.slice(0,from),...made,...this.tokens.slice(this.j)];this.j=from
+ }
+ // What a repeat or a for runs through: a count, a range such as 1 to 9 step 2, or a list.
+ steps(limit){
+  const t=this.tok(),known=this.scope.env.get(t.v),bad=count=>this.fail('REPEAT','Invalid count '+count,'Use a whole number from 1 to '+limit+', a range such as 1 to 9 step 2, or a list. i in 24 counts from 0.',{count},t)
+  if(t.v==='['||known?.list&&!['[','.'].includes(this.peek(1))){const {list}=t.v==='['?this.list():(this.j++,known);if(!this.dry&&!list.length)bad(0);return list.map((value,i)=>({value,name:i}))}
+  const first=this.expression();if(!this.eat('to')){if(this.dry)return [{value:quantity(0),name:0}];if(!isBare(first))this.fail('UNITS','Expected a plain number, got '+describe(first),'Divide by a value with the same unit to get a count, or write a range such as 0cm to 50cm step 10cm.',{},t);if(!Number.isInteger(first.v)||first.v<1||first.v>limit)bad(first.v);return Array.from({length:first.v},(_,i)=>({value:quantity(i),name:i}))}
+  const last=this.expression(),unit=this.dry?quantity(0):shared(first,last),by=this.eat('step')?this.expression():null;if(this.dry)return [{value:quantity(0),name:0}]
+  if(!unit||by&&!shared(unit,by))this.fail('UNITS','The range mixes units','Use one unit, such as 0cm to 50cm step 10cm.',{},t)
+  const step=by?by.v:last.v<first.v?-1:1,count=Math.floor((last.v-first.v)/step+1e-6)+1;if(!(step&&count>=1&&count<=limit))bad(step?count:'with step 0')
+  // Whole numbers name the copies themselves: post_1, post_3. Other ranges count from 0.
+  const whole=[first.v,step].every(Number.isInteger)&&Math.min(first.v,last.v)>=0;return Array.from({length:count},(_,i)=>{const v=first.v+i*step;return {value:{...unit,v},name:whole?v:i}})
  }
  tok(){return this.tokens[this.j]||this.eol}
  peek(ahead=0){return (this.tokens[this.j+ahead]||this.eol).v}
@@ -36,6 +101,7 @@ export class Statement{
  eat(v){return this.peek()===v?(this.j++,true):false}
  name(){
   const t=this.take()
+  if(String(t.v).startsWith('#'))this.fail('COLOR','A color does not fit here','Give one color, right after the name or the finish. Only patterns such as leather, stripes or planks take a second one.',{},t)
   if(!identifier.test(t.v))this.fail('NAME','Invalid name','Start a name with a letter. Use only letters, digits and underscores.',{},t)
   return t.v
  }
@@ -127,12 +193,18 @@ export class Statement{
    if(this.c.errors.size)throw new Skipped()
    this.fail('TYPE',name+' has no parts','Add a shape to its block.',{},t)
   }
-  if(value.group&&!group)this.fail('TYPE',name+' is a group','Name one of its parts, such as '+(value.members[0]?.id||name+'_part')+'.',{},t)
+  if(value.group&&!group){
+   // A group of one part stands for that part.
+   const seen=this.c.visibleMembers(value);if(seen.length===1)return seen[0]
+   this.fail('TYPE',name+' is a group','Name one of its parts: '+(seen.slice(0,8).map(part=>part.id).join(', ')||name+'_part')+(seen.length>8?' ...':'')+'.',{},t)
+  }
   return value
  }
  // [part, prefix_*, group] expands generated IDs in declaration order.
  partList(){
   return this.tuple(null,'[',']',()=>{
+   // A star alone means every part of this block so far.
+   if(this.eat('*')){const all=this.c.order.filter(part=>part.id.startsWith(this.scope.prefix)&&!this.c.consumed.has(part.id));if(!all.length)this.fail('UNBOUND','There are no parts yet','Declare parts on earlier lines.');return all}
    const t=this.tok(),name=this.name()
    if(this.eat('*')){
     for(let p=this.scope.prefix;;p=p.replace(/[^_]*_$/,'')){
@@ -151,6 +223,7 @@ export class Statement{
 
  // --- Values --------------------------------------------------------------
  tuple(n=null,start='(',stop=')',one=()=>this.any()){
+  if(start==='('&&this.peek()!=='(')this.unfold(start,n)
   this.take(start)
   const values=[]
   if(!this.eat(stop)){
@@ -162,7 +235,8 @@ export class Statement{
  }
  // [(x,y), (r*cos(i*5deg),r*sin(i*5deg)) for i in 72, [(a,b),(c,d)] for k in 4]
  // An item followed by for is repeated, and a nested list repeats several items together.
- series(one,limit=1024){
+ series(one,limit=60000){
+  if(this.peek()!=='[')this.unfold('[')
   const out=[],head=this.tok()
   let rounds=0
   const list=()=>{
@@ -172,6 +246,7 @@ export class Statement{
    this.take(']')
   }
   const element=()=>{
+   if(this.scope.env.get(this.peek())?.list&&!['[','.'].includes(this.peek(1)))this.unfold('[')
    if(this.peek()==='[')return list()
    const value=one()
    if(this.dry)return
@@ -191,19 +266,19 @@ export class Statement{
    const expand=at=>{
     this.j=at
     if(!this.eat('for')){
-     this.j=start;element()
-     if(this.j!==stop)this.fail('SYNTAX','Unexpected '+this.peek(),'Write (x,y) for i in 12, or [(x,y),(x,y)] for i in 12.')
-     return at
+     // A point or a list in place of a name lengthens the row while it is read.
+     const kept=this.tokens;this.j=start;element()
+     if(this.j!==stop+this.tokens.length-kept.length)this.fail('SYNTAX','Unexpected '+this.peek(),'Write (x,y) for i in 12, or [(x,y),(x,y)] for i in 12.')
+     this.tokens=kept;return at
     }
     const token=this.tok(),name=this.name()
     if(name==='pi')this.fail('NAME','pi cannot count points','Choose another name such as i.',{},token)
     this.take('in')
-    const from=this.tok(),count=this.number(),next=this.j,{scope}=this
-    if(!this.dry&&(!Number.isInteger(count)||count<1||count>limit))this.fail('REPEAT','Invalid point count '+count,'Use a whole number from 1 to '+limit+', such as for i in 24. i starts at 0.',{count},from)
+    const through=this.steps(limit),next=this.j,{scope}=this
     let after=next
-    try{for(let i=0;i<(this.dry?1:count);i++){
+    try{for(const {value} of this.dry?through.slice(0,1):through){
      if(++rounds>limit*4)this.fail('LIMIT','More than '+limit+' points','Use fewer points.',{},head)
-     this.scope={...scope,env:new Map(scope.env).set(name,{v:i,l:0,a:0})}
+     this.scope={...scope,env:new Map(scope.env).set(name,value)}
      after=expand(next)
     }}finally{this.scope=scope}
     return after
@@ -226,7 +301,8 @@ export class Statement{
  number(){return this.typed('number')}
  any(){return this.typed('any')}
  condition(){return this.typed('condition')}
- lengths(n){return this.tuple(n,'(',')',()=>this.length())}
+ // One size alone needs no brackets: sphere ball 3cm.
+ lengths(n){if(n===1&&this.peek()!=='(')return [this.length()];return this.tuple(n,'(',')',()=>this.length())}
  angles(n){return this.tuple(n,'(',')',()=>this.angle())}
  numbers(n){return this.tuple(n,'(',')',()=>this.number())}
  directions(){return this.tuple(3)}
@@ -316,7 +392,12 @@ export class Statement{
  primary(){
   const t=this.tok()
   if(this.eat('(')){const q=this.expression();this.take(')');return q}
+  if(t.q){this.j++;return t.q}
   if(/^(?:\d|\.\d)/.test(t.v)){this.j++;return this.finite(parseNumber(t.v),t)}
+  const own=this.scope.env.get(t.v)
+  if(own?.fn&&this.peek(1)==='(')return this.measure(this.call(own.fn),t)
+  if(own?.list){if(this.peek(1)==='.'){this.j+=2;const what=this.name();if(what!=='count')this.fail('PROPERTY','A list has no '+what,'Use '+t.v+'.count, or an item such as '+t.v+'[0].',{},t);return quantity(own.list.length)}if(this.peek(1)!=='[')this.fail('TYPE',t.v+' is a list','Use an item such as '+t.v+'[0], '+t.v+'.count, or repeat h in '+t.v+' {.',{},t);return this.measure(this.pick(),t)}
+  if(own?.tuple){this.j++;return this.measure(own,t)}
   const key=this.name()
   if(this.peek()==='('){
    if(key==='height'||key==='slope'){
@@ -349,6 +430,12 @@ export class Statement{
   const property=this.name()
   if(!Object.hasOwn(value,property)||typeof value[property]!=='number')this.fail('PROPERTY','Unknown numeric property '+property,'Try width, height, depth, left, right, bottom, top, back, front, x, y or z.',{},t)
   return lengths.has(property)||property.endsWith('M')?lengthOf(value[property]):quantity(value[property])
+ }
+ // A number out of a value. A point gives its x, y or z.
+ measure(value,t){
+  if(!value.tuple)return value.color?this.fail('TYPE',t.v+' is a color','Use a number here.',{},t):value
+  if(!this.eat('.'))this.fail('TYPE',t.v+' is a point','Read .x, .y or .z of it, or use the point where (x,y,z) stands.',{},t)
+  const axis=this.name(),i=['x','y','z'].indexOf(axis);if(this.dry)return quantity(0);if(i<0||i>=value.tuple.length)this.fail('PROPERTY','This point has no '+axis,'Use '+['x','y','z'].slice(0,value.tuple.length).join(', ')+'.',{},t);return value.tuple[i]
  }
  // Record a passed test or report a failed one at the start of the row.
  record(ok,what,details,hint){

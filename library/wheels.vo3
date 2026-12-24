@@ -14,6 +14,33 @@ def wheel(radius,width,spokes) {
   box spoke (width*.3,reach,.1*radius) turn (a,0,0) at (0,reach/2*cos(a),reach/2*sin(a))
  }
 }
+mat std_tire rubber #15161a rough .82
+mat std_rim brushed #c3c7cd rough .22
+mat std_dark rubber #1d1f23 rough .5
+mat std_caliper lacquer #c01f1a rough .3
+
+// Road wheel for cars: a tire with grooves, a deep rim with double spokes, a brake disc and a caliper.
+// The outer side looks to +X. Turn it by (0,180,0) for the other side.
+def car_wheel(radius,width,spokes) {
+ let side = width/2
+ let rim = radius*.72
+ lathe tread [(rim-4mm,-side*.86),(rim+radius*.03,-side*.97),(radius*.88,-side),(radius*.965,-side*.9),(radius,-side*.72),(radius,-side*.48),(radius-6mm,-side*.46),(radius-6mm,-side*.38),(radius,-side*.36),(radius,-side*.06),(radius-6mm,-side*.04),(radius-6mm,side*.04),(radius,side*.06),(radius,side*.36),(radius-6mm,side*.38),(radius-6mm,side*.46),(radius,side*.48),(radius,side*.72),(radius*.965,side*.9),(radius*.88,side),(rim+radius*.03,side*.97),(rim-4mm,side*.86),(rim-4mm,-side*.86)] std_tire turn (0,0,-90)
+ lathe barrel [(rim-14mm,-side*.84),(rim,-side*.88),(rim+2mm,-side*.8),(rim-3mm,-side*.7),(rim-3mm,side*.74),(rim+3mm,side*.84),(rim+1mm,side*.92),(rim-9mm,side*.9),(rim-16mm,side*.7),(rim-14mm,-side*.84)] std_rim turn (0,0,-90)
+ cylinder disc (rim*.8,22mm) std_dark turn (0,0,90) at (-side*.1,0,0)
+ cylinder disc_face (rim*.77,26mm) std_rim turn (0,0,90) at (-side*.1,0,0)
+ cylinder bell (rim*.4,side*.7) std_dark turn (0,0,90) at (side*.12,0,0)
+ box caliper (6cm,rim*.62,rim*.34) std_caliper round 8mm at (side*.02,rim*.12,-rim*.62)
+ cylinder hub (rim*.24,side*.3) std_rim turn (0,0,90) at (side*.56,0,0)
+ cylinder cap (rim*.12,side*.12) std_dark turn (0,0,90) at (side*.74,0,0)
+ repeat i in spokes {
+  let a = i*360/spokes
+  repeat j in 2 {
+   let b = a+(j*2-1)*(150/spokes)*.32
+   box spoke (side*.24,rim*.86,rim*.085) std_rim round 4mm turn (b,0,0) at (side*.62,rim*.53*cos(b),rim*.53*sin(b))
+  }
+  cylinder bolt (rim*.022,side*.1) std_dark turn (0,0,90) at (side*.72,rim*.175*cos(a+180/spokes),rim*.175*sin(a+180/spokes))
+ }
+}
 // Spur gear for display. size is the outer radius.
 def gear(size,width,teeth,bore) {
  let root = size*(1-2.4/teeth)

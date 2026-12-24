@@ -1,0 +1,20 @@
+// A breakfast from the built-in libraries: every thing is one line.
+model "Kitchen"
+include "std/food"
+include "std/tableware"
+include "std/appliances"
+mat apple_juice water #e98a1c
+setting kitchen
+camera (14,17) lens 60
+
+use dish = plate(26cm) at (-4cm,0,8cm)
+use lunch = burger() at (-4cm,9mm,8cm)
+use sweet = donut() at (17cm,0,16cm)
+use tea = kettle() turn (0,-60,0) at (-34cm,0,-12cm)
+use bread = toaster() turn (0,20,0) at (31cm,0,-14cm)
+use orange_a = orange() at (-26cm,0,15cm)
+use lemon_a = lemon() turn (0,40,0) at (-17cm,0,22cm)
+use apple_a = apple() at (24cm,0,7cm)
+use glass = tumbler(12cm) at (6cm,0,-9cm)
+liquid juice in glass_glass level 9cm apple_juice
+allow floating [*]

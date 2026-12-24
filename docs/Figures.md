@@ -23,10 +23,52 @@ check feet hello within 3mm
 | `skin`, `hair`, `iris`, `lipstick`, `shirt`, `trousers`, `shoes` | Colors. `beard 0..1` darkens the chin, and from .3 on grows hair on it. `nails` paints the nails. |
 | `sleeves`, `legs` | Length of the clothes: `sleeves .45` ends above the elbow, `legs .4` gives shorts |
 | `haircut`, `length`, `curl`, `skirt`, `skirt_color` | See [hair, fur and cloth](Soft.md) |
+| `top` | `shirt` with a collar and buttons (the usual one), `tshirt`, `sweater` or `rollneck`. The last two are knitted. All take the color of `shirt` |
+| `wear` | `jacket`, `coat`, `vest` or `chef` (a cook's jacket with two rows of buttons), with an optional color: `wear jacket #2a3142` |
+| `tie`, `apron` | A color. The tie comes with a shirt collar, the apron goes over everything: `apron #2b2d31` |
+| `hat`, `hat_color`, `trim` | `captain`, `cap`, `beanie`, `brim`, `chef` or `hard` (a site helmet). It fits the head by itself. `trim` colors the cord, the visor or the ribbon |
+| `glasses`, `glasses_color` | `round`, `square` or `sun` |
+| `gloves` | Color of gloves |
+| `pose` | `stand`, `sit`, `kneel`, `walk`, `run`, `wave`, `cheer`, `point`, `hips` (hands on the hips), `hold` (both arms forward) or `ride` |
 | `barefoot`, `detail low` or `standard` or `high` | |
 | `at (x,y,z)`, `facing 30` | Where the figure stands and which way it looks. Without them it stands at the origin and looks to +Z. |
 
-`animal rex dog height 60cm` builds a dog, wolf, fox, cat, horse, cow or deer. The height is that of the shoulder. Colors: `color`, `under`, `spots`, `stripes`, `mask`, `sock`, `mane` and `eye`, each with a color or `none`.
+A `pose` is for a still picture. The lowest point always stands on the ground, so a sitting person needs a seat about .27 of its height above the feet. A person that plays an `act` starts standing and takes no pose. The same person in several poses is built only once.
+
+~~~vormo
+person guest height 1.75m pose sit glasses round detail low
+box stool (40cm,46cm,36cm) at (0,23cm,-6cm)
+allow overlap [stool,guest_trousers]
+~~~
+
+`animal rex crocodile length 3.5m` builds a reptile, a frog or a dinosaur: `crocodile`, `lizard`, `snake`, `turtle`, `frog`, `trex`, `longneck`, `triceratops`, `stegosaurus`. The length runs from the nose to the tip of the tail, and from the nose to the rump of a frog. Scales, claws, teeth, horns, plates and the shell come by themselves, and `color`, `under`, `mark` and `eye` change their colors:
+
+~~~vormo
+setting desert
+animal rex triceratops length 8m color #7b6a4c mark #4a3b29 detail low
+~~~
+
+Four-legged ones walk with `act` like every other animal. A snake and a `trex` have joints for clips of your own, such as `rex.neck` and `rex.tail2`.
+
+`eye left 1.2cm iris #8aa03a slit lid #5a6b3a at (3cm,20cm,9cm) toward (.5,0,1)` is a living, painted eye for a creature that you shape yourself.
+
+`animal rex dog height 60cm` builds an animal: `dog`, `wolf`, `fox`, `cat`, `lion`, `tiger`, `bear`, `horse`, `zebra`, `cow`, `deer`, `sheep`, `goat`, `pig`, `camel`, `giraffe`, `elephant` or `rhino`. The height is that of the shoulder, and each has a usual one. Colors: `color`, `under`, `spots`, `stripes`, `mask`, `sock`, `mane`, `patches` and `eye`, each with a color or `none`.
+
+~~~vormo
+animal leo lion height 1.1m detail low
+mat hair #5a3519 rough .9
+fur mane on leo_ruff length 9cm count 8000 comb (0,-1,-.5) hair
+~~~
+
+Animals wear the coat of their kind by themselves, with whiskers and a face of their own. `fur 5cm` makes it longer and `fur none` leaves the skin bare. A `fur` line on `leo_body`, `leo_ruff` or `leo_mane` takes the place of the usual one. With `detail low` they stay bare and light, for herds and the far distance.
+
+~~~vormo
+bird polly parrot length 80cm detail low at (0,1.2m,0)
+bird freedom eagle length 85cm spread 1 detail low at (2m,2m,0) turn (0,30,0)
+fish nemo clownfish length 10cm bend .4 detail low at (4m,1m,0)
+~~~
+
+`bird NAME KIND` makes a `sparrow`, `parrot`, `eagle`, `owl`, `duck`, `chicken`, `penguin` or `flamingo` with single feathers. `length` runs from the beak to the end of the tail. `spread` opens the wings from 0 to 1 and levels the body for flight. The feet stand at the height of the origin, and a long tail may hang below it from a branch. `back`, `belly`, `head`, `cheek`, `wing`, `tail`, `beak`, `legs` and `eye` take a color. `fish NAME KIND` makes a `trout`, `goldfish`, `shark`, `clownfish`, `tuna` or `angelfish` that swims toward +Z. `bend` curves its body, and `body`, `belly`, `fin` and `eye` take a color. Birds and fish are groups of parts without a skeleton.
 
 ### Lifelike people
 

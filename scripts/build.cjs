@@ -9,12 +9,19 @@ const threeLicense=fs.readFileSync(path.join(threeRoot,'LICENSE'),'utf8')
 const manifoldLicense=fs.readFileSync(path.join(path.dirname(manifold),'LICENSE'),'utf8')
 const licenses='/* Three.js\n'+threeLicense+'*/\n/* Manifold\n'+manifoldLicense+'*/\n'
 
-async function bundle(input,format){
+// The page with a model in it travels inside the compiler, packed.
+let pageText=null
+async function page(){
+ const code=(await bundle('viewer/page.js','iife',true)).replace(/<\/script/gi,'<\\/script')
+ return fs.readFileSync(at('viewer/page.html'),'utf8').replace('/* PAGE */',()=>code).replace('<!-- LICENSE -->',()=>'<template>'+threeLicense+'</template>')
+}
+async function bundle(input,format,small=false){
  const output=await rollup({
   input:at(input),external:id=>id.startsWith('node:')||id==='module',
   plugins:[{name:'local-dependencies',
    resolveId(id){
-    if(id==='three')return path.join(threeRoot,'build/three.module.js')
+    if(id==='three')return path.join(threeRoot,small?'build/three.module.min.js':'build/three.module.js')
+    if(id==='vormo-page')return '\0vormo-page'
     if(id.startsWith('three/addons/'))return path.join(threeRoot,'examples/jsm',id.slice(13))
     if(id==='manifold-3d')return manifold
     if(id==='vormo-manifold-wasm')return '\0vormo-manifold-wasm'
@@ -23,6 +30,7 @@ async function bundle(input,format){
    },
    load(id){
     if(id==='\0vormo-manifold-wasm')return 'export default '+JSON.stringify(fs.readFileSync(require.resolve('manifold-3d/manifold.wasm')).toString('base64'))
+    if(id==='\0vormo-page')return 'export default '+JSON.stringify(require('node:zlib').gzipSync(pageText,{level:9}).toString('base64'))
     if(id==='\0vormo-version')return 'export default '+JSON.stringify(require(at('package.json')).version)
     if(id==='\0vormo-library'){
      const files=fs.existsSync(at('library'))?fs.readdirSync(at('library')).filter(name=>name.endsWith('.vo3')):[]
@@ -39,6 +47,7 @@ function write(file,text){
  fs.writeFileSync(path.join(dist,file),text)
 }
 async function compiler(){
+ pageText=await page()
  write('vormo.cjs','#!/usr/bin/env node\n'+licenses+await bundle('src/main.js','cjs'))
  write('vormo-modeling/SKILL.md',fs.readFileSync(at('skill/SKILL.md'),'utf8'))
  fs.mkdirSync(path.join(dist,'vormo-modeling/scripts'),{recursive:true});fs.copyFileSync(path.join(dist,'vormo.cjs'),path.join(dist,'vormo-modeling/scripts/vormo.cjs'))

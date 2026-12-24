@@ -42,6 +42,26 @@ Points carry the liquid and a grid finds the pressure in it, as in the effects o
 
 The clip has 24 frames per second. Every frame is a mesh of its own, such as `stream_12`, and the GLB shows one after the other. A second of 9,000 points takes about 10 seconds to compute and adds roughly 6 MB to the GLB. Viewers rarely show one clear thing behind another, so a colored drink is a solid color in the GLB. The pictures of Vormo show it clear.
 
+## A stream that keeps running
+
+~~~vormo
+mat coffee water #2a1206 depth 4mm
+mat jet lacquer #6b3a1a rough .1 coat 1
+box tray (10cm,1cm,10cm) coffee floor
+liquid pouring from (0,12cm,0) onto tray width 2.6mm mat jet
+~~~
+
+`from (x,y,z) onto PART` draws coffee from a machine, water from a tap or syrup from a spoon in one line and without a simulation. The stream gets thinner as it falls faster, begins to neck and spreads where it lands. `width` is that at the opening, and `speed (x,y,z)` lets it leave sideways, in m/s. The report gives `flowMlPerSecond` and `landsAt`. A thin stream of dark liquid looks almost black, so give it the lighter color of its foam.
+
+## Steam
+
+~~~vormo
+cylinder cup (4cm,8cm) floor
+steam vapor on cup
+~~~
+
+`steam NAME on PART` lets thin wisps rise from the top of a part, such as the liquid in a cup, and vanish on the way. The size follows the part. `density`, `height`, `width`, `wind` and `swirl` work as for `smoke`.
+
 ## Smoke, fire and clouds
 
 ~~~vormo
@@ -59,7 +79,7 @@ cloud puff (3m,1.4m,2m) at (0,3m,0)
 | `fire 0..1` | Flames, which also light their surroundings in `render --photo` |
 | `density 1`, `color #b9bcc2` | How thick and which color |
 | `wind (x,y,z)`, `rise 1`, `swirl .5` | Air in m/s, speed of rising, amount of eddies |
-| `cells 40` | Detail across the width. 64 is fine, and slow. |
+| `cells 40` | Detail across the width. Without it a tall or windy box gets larger cells, so that it stays quick. 64 is fine, and slow. |
 | `seconds 4` | How long it has been burning when the picture or the clip begins |
 | `clip NAME duration 2` | 12 frames per second |
 

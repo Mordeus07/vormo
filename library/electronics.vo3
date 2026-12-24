@@ -1,0 +1,110 @@
+// Devices in true sizes. Each stands at the origin and looks to +Z.
+// Replace a material such as std_screen by declaring it again in your own file.
+mat std_alu brushed #b4b8bd rough .3
+mat std_case #1a1b1e rough .42
+mat std_keys #24262a rough .6
+mat std_screen lacquer #0c1420 rough .04 coat 1
+mat std_image #2f6fb0 glow 1.1
+mat std_window #dfe8f2 glow 1.4
+mat std_mark #e9edf2 rough .7
+mat std_mesh #101113 rough .8
+mat std_lens lacquer #0a0b12 rough .03 coat 1
+mat std_led #58d68a glow 3
+
+// Laptop. angle is how far it stands open, 0 closed and 110 as in use.
+def laptop(angle) {
+ box base (31cm,1.3cm,22cm) std_alu round 5mm at (0,8mm,0)
+ box well (28cm,1mm,10.4cm) std_case round .4mm at (0,1.47cm,-3.4cm)
+ repeat r in 5 {
+  repeat k in 13 {
+   box key (1.8cm,1.4mm,1.72cm) std_keys round .5mm at ((k-6)*2.1cm,1.58cm,-7.6cm+r*2.06cm)
+  }
+ }
+ box pad (11cm,.8mm,6.6cm) std_alu round .3mm at (0,1.47cm,6.4cm)
+ repeat i in 4 {
+  cylinder foot (6mm,2mm) std_case at ((1-2*(i%2))*13.5cm,1mm,(1-2*floor(i/2))*9cm)
+ }
+ group lid turn (90-angle,0,0) at (0,1.5cm,-10.8cm) {
+  box shell (31cm,21cm,5mm) std_alu round 2.4mm at (0,10.6cm,-2mm)
+  box glass (30cm,19.6cm,.8mm) std_screen at (0,10.7cm,.9mm)
+  box picture (28.6cm,17.8cm,.3mm) std_image at (0,10.8cm,1.4mm)
+  box window (15cm,9cm,.2mm) std_window at (-4cm,11.6cm,1.7mm)
+  box bar (15cm,7mm,.2mm) std_mark at (-4cm,15.7cm,1.9mm)
+ }
+ cylinder hinge (5mm,24cm) std_case turn (0,0,90) at (0,1.4cm,-10.8cm)
+ allow overlap [base,well,key_*,pad,foot_*,hinge,lid]
+}
+def phone() {
+ box frame (7.3cm,15cm,8mm) std_alu round 3.9mm at (0,7.5cm,0)
+ box glass (6.9cm,14.6cm,.6mm) std_screen at (0,7.5cm,4.1mm)
+ box picture (6.5cm,14cm,.2mm) std_image at (0,7.5cm,4.5mm)
+ repeat i in 12 {
+  box icon (1cm,1cm,.2mm) std_window at (((i%4)-1.5)*1.5cm,11.6cm-floor(i/4)*1.7cm,4.7mm)
+ }
+ box bump (3.4cm,3.4cm,1.6mm) std_case round .7mm at (1.5cm,12.8cm,-4.6mm)
+ repeat i in 3 {
+  cylinder lens (6.4mm,1.4mm) std_lens turn (90,0,0) at (1.5cm+(i-1)*(i==1?0:8mm),12.8cm+(i==1?7mm:-7mm),-5.6mm)
+ }
+ allow overlap [frame,glass,picture,icon_*,bump,lens_*]
+}
+def monitor(width) {
+ let tall = width*.58
+ box shell (width,tall,2.6cm) std_case round 8mm at (0,14cm+tall/2,0)
+ box glass (width-1cm,tall-1cm,1mm) std_screen at (0,14cm+tall/2,1.3cm)
+ box picture (width-2cm,tall-2.4cm,.3mm) std_image at (0,14.3cm+tall/2,1.37cm)
+ box window (width*.46,tall*.5,.3mm) std_window at (-width*.16,14cm+tall*.54,1.41cm)
+ box neck (6cm,20cm,1.6cm) std_alu round 6mm at (0,11cm,-1.8cm)
+ box foot (26cm,1.2cm,19cm) std_alu round 5mm at (0,6mm,-1cm)
+ sphere led (1.6mm) std_led at (width/2-2cm,14.7cm,1.36cm)
+ allow overlap [shell,glass,picture,window,neck,foot,led]
+}
+def tv(width) {
+ let tall = width*.57
+ box shell (width,tall,3cm) std_case round 6mm at (0,8cm+tall/2,0)
+ box glass (width-1cm,tall-1cm,1mm) std_screen at (0,8cm+tall/2,1.5cm)
+ repeat i in 2 {
+  box foot (3cm,1.4cm,24cm) std_case round 6mm at ((1-2*i)*width*.32,7mm,0)
+  box stand (2cm,9cm,2cm) std_case at ((1-2*i)*width*.32,5.4cm,0)
+ }
+ allow overlap [shell,glass,foot_*,stand_*]
+}
+def keyboard(width) {
+ let k = width/15.6
+ box body (width,1.4cm,k*5.9) std_alu round 5mm at (0,7mm,0)
+ repeat r in 4 {
+  repeat i in 14 {
+   box key (k*.88,5mm,k*.88) std_keys round 1.4mm at ((i-6.5)*k*1.06,1.55cm,(r-2.2)*k*1.08)
+  }
+ }
+ box space (k*6,5mm,k*.88) std_keys round 1.4mm at (0,1.55cm,k*1.95)
+ repeat i in 8 {
+  let s = i < 4 ? -1 : 1
+  box key_low (k*.88,5mm,k*.88) std_keys round 1.4mm at (s*(k*3.65+(i%4)*k*1.03),1.55cm,k*1.95)
+ }
+ allow overlap [body,key_*,space,key_low_*]
+}
+def mouse() {
+ hull shell mat std_case ends (2.4cm,2cm) {
+  top [(-5.6cm,2cm),(-1.4cm,3.7cm),(3cm,2.6cm),(5.6cm,1.4cm)]
+  bottom [(-5.6cm,1mm),(5.6cm,1mm)]
+  width [(-5.6cm,5.4cm),(0,6cm),(5.6cm,5.6cm)]
+  square .3
+  belly .25
+ }
+ strip split on shell facing top [(0,5.4cm),(0,.4cm)] width .7mm raise .15mm std_mesh
+ cylinder wheel (1.1cm,7mm) std_mesh round 2mm turn (0,0,90) at (0,2.3cm,2.9cm)
+ allow overlap [shell,wheel]
+}
+// Loudspeaker with two drivers behind a grille of holes.
+def speaker(tall) {
+ let w = tall*.6
+ box box_body (w,tall,w*.95) std_case round w*.05 at (0,tall/2,0)
+ repeat i in 2 {
+  let r = i == 0 ? w*.34 : w*.16
+  let y = i == 0 ? tall*.36 : tall*.76
+  ring surround (r,w*.03) std_mesh at (0,y,w*.475)
+  lathe cone [(0,-w*.06),(r*.3,-w*.05),(r,w*.005),(r,w*.02),(r*.28,-w*.02),(0,0)] std_keys turn (90,0,0) at (0,y,w*.47)
+  sphere cap (r*.32) std_alu at (0,y,w*.44)
+ }
+ allow overlap [box_body,surround_*,cone_*,cap_*]
+}

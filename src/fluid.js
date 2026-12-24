@@ -66,6 +66,27 @@ function poolMesh(list,level,height,overlap=1e-4){
  return out
 }
 
+// --- A thin stream that keeps running ------------------------------------------------
+// Falling liquid gets faster and therefore thinner. On the way it begins to neck, as Rayleigh and Plateau described,
+// and where it lands it spreads into a small foot.
+export function streamMesh({from,speed,width,bottom,around=16}){
+ const g=9.81,drop=from[1]-bottom,time=(speed[1]+Math.sqrt(speed[1]**2+2*g*drop))/g,start=Math.hypot(...speed),at=t=>[from[0]+speed[0]*t,from[1]+speed[1]*t-g*t*t/2,from[2]+speed[2]*t],quick=t=>Math.hypot(speed[0],speed[1]-g*t,speed[2]),r0=width/2,wave=width*4.6
+ let far=0;for(let i=0,a=at(0);i<200;i++){const b=at(time*(i+1)/200);far+=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);a=b}
+ const rings=Math.max(24,Math.min(400,Math.round(far/(width*.32)))),out={position:[],normal:[],uv:[],index:[]},rows=[]
+ let run=0,last=at(0)
+ for(let i=0;i<=rings;i++){
+  // Rings are spaced by length and not by time.
+  const t=time*Math.sqrt(i/rings)*(start<.05?1:1-.5*(1-Math.sqrt(i/rings))),p=at(t);run+=Math.hypot(p[0]-last[0],p[1]-last[1],p[2]-last[2]);last=p
+  const share=run/far,left=Math.max(0,far-run),neck=Math.min(.16,.015+.15*share**2)*Math.sin(run/wave*2*Math.PI+.9*Math.sin(run/wave*1.3)),foot=.9*Math.exp(-left/(width*.55)),r=r0*Math.sqrt(Math.max(start,.12)/Math.max(quick(t),.12))*(1+neck+foot),sway=width*.12*share
+  rows.push({c:[p[0]+sway*Math.sin(run/wave*2.1),p[1],p[2]+sway*Math.cos(run/wave*1.7)],r,d:[speed[0],speed[1]-g*t,speed[2]]})
+ }
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>{const l=Math.hypot(...a)||1;return a.map(q=>q/l)}
+ rows.forEach(({c,r,d},i)=>{const w=unit(d[0]||d[1]||d[2]?d:[0,-1,0]),u=unit(cross(w,Math.abs(w[2])<.9?[0,0,1]:[1,0,0])),v=cross(w,u);for(let k=0;k<=around;k++){const a=k%around/around*2*Math.PI,n=u.map((q,m)=>q*Math.cos(a)+v[m]*Math.sin(a));out.position.push(...c.map((q,m)=>q+n[m]*r));out.normal.push(...n);out.uv.push(k/around,i/rings)}})
+ const n=around+1;for(let i=0;i<rings;i++)for(let k=0;k<around;k++){const a=i*n+k;out.index.push(a,a+1,a+n,a+1,a+n+1,a+n)}
+ for(const [row,turn] of [[0,1],[rings,-1]]){const {c,d}=rows[row],w=unit(d[0]||d[1]||d[2]?d:[0,-1,0]).map(q=>-q*turn),middle=out.position.length/3;out.position.push(...c);out.normal.push(...w);out.uv.push(.5,.5);for(let k=0;k<around;k++){out.position.push(...out.position.slice(3*(row*n+k),3*(row*n+k)+3));out.normal.push(...w);out.uv.push(0,0)}for(let k=0;k<around;k++){const a=middle+1+k,b=middle+1+(k+1)%around;out.index.push(...(turn>0?[middle,b,a]:[middle,a,b]))}}
+ return {mesh:out,flow:Math.PI*r0*r0*Math.max(start,.12),landingSpeed:quick(time),end:at(time),lastWidth:2*rows.at(-1).r}
+}
+
 // --- Moving liquid ------------------------------------------------------------------
 // Points carry the liquid. In every step they pass their motion to a grid, where a pressure is found that keeps
 // the liquid from being squeezed, and take it back. This is the affine particle-in-cell method of Jiang and others (2015).

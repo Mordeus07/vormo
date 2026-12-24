@@ -1,0 +1,173 @@
+// Things of the street and the park in true sizes. They stand on the ground at the origin and look toward +Z.
+// Replace a material such as std_iron by declaring it again in your own file.
+mat std_iron #23262a metal .7 rough .45 worn .12
+mat std_galvanized brushed #aab0b5 rough .42
+mat std_slat wood #9a673c #5c391f tile 40cm worn .1
+mat std_red lacquer #b81d18 rough .32 worn .15
+mat std_blue lacquer #1f4f8f rough .3
+mat std_sign_white lacquer #f3f4f2 rough .35
+mat std_green lacquer #2f5a35 rough .4 worn .12
+mat std_dark #15171a rough .6
+mat std_concrete concrete
+mat std_orange_cone #e8541a rough .55
+mat std_lit #ffe9c0 glow 3
+mat std_lit_red #ff2a1a glow 3
+mat std_lit_amber #3a2a0c rough .3
+mat std_lit_green #0c2f1c rough .3
+mat std_pane glass
+mat std_soil gravel #4a3524 #2a1d13 tile 20cm
+mat std_flower #d23b52 rough .7
+mat std_leafage #4f7a34 rough .8
+
+// Park bench with cast iron legs.
+def bench(width) {
+ repeat i in 5 {
+  box seat (width,3cm,7cm) std_slat round 8mm at (0,43.6cm,-16cm+i*8.6cm)
+ }
+ repeat i in 4 {
+  box back (width,7cm,2.6cm) std_slat round 8mm turn (-14,0,0) at (0,56cm+i*9cm,-22cm-i*2.3cm)
+ }
+ repeat i in 2 {
+  group side at ((1-2*i)*(width/2-14cm),0,0) {
+   tube front_leg (1.6cm) [(0,1.6cm,26cm),(0,6cm,22cm),(0,26cm,16cm),(0,41cm,20cm)] std_iron cap
+   tube rear_leg (1.6cm) [(0,1.6cm,-30cm),(0,6cm,-26cm),(0,28cm,-16cm),(0,50cm,-22.5cm),(0,92cm,-33.6cm)] std_iron cap
+   tube rail (1.6cm) [(0,41cm,20cm),(0,40.6cm,0),(0,41cm,-19cm)] std_iron cap
+   tube arm (1.5cm) [(0,41cm,20cm),(0,54cm,23cm),(0,63cm,18cm),(0,64cm,-4cm),(0,62cm,-25cm)] std_iron cap
+   cylinder foot_a (3cm,1.6cm) std_iron round 4mm at (0,8mm,26cm)
+   cylinder foot_b (3cm,1.6cm) std_iron round 4mm at (0,8mm,-30cm)
+  }
+ }
+ allow overlap [*]
+}
+// Litter bin with slats.
+def litter_bin() {
+ cylinder base (22cm,3cm) std_iron round 6mm at (0,6cm,0)
+ cylinder liner (18cm,64cm) std_dark at (0,39cm,0)
+ repeat i in 18 {
+  box slat (6cm,68cm,2cm) std_slat round 5mm turn (0,i*20,0) at (21cm*sin(i*20),41cm,21cm*cos(i*20))
+ }
+ ring band_a (22.3cm,8mm) std_iron turn (90,0,0) at (0,20cm,0)
+ ring band_b (22.3cm,8mm) std_iron turn (90,0,0) at (0,62cm,0)
+ lathe rim [(16cm,74cm),(22cm,74cm),(24cm,75.4cm),(22cm,77.4cm),(16cm,76cm),(16cm,74cm)] std_iron
+ lathe lid [(0,95cm),(20cm,90cm),(24cm,88cm),(24cm,89.4cm),(20cm,92cm),(0,97cm)] std_iron smooth
+ repeat i in 3 {
+  cylinder post (8mm,18cm) std_iron at (20cm*sin(i*120),83cm,20cm*cos(i*120))
+ }
+ cylinder foot (15cm,5cm) std_iron at (0,2.5cm,0)
+ allow overlap [*]
+}
+def hydrant() {
+ lathe barrel [(0,0),(16cm,0),(16cm,3cm),(11.5cm,3.6cm),(10.5cm,6cm),(10.5cm,46cm),(14cm,47cm),(14cm,50cm),(11.6cm,51cm),(11cm,58cm),(8cm,64cm),(4cm,67cm),(0,67.6cm)] std_red detail high
+ extrude nut (5cm) [(2.6cm*cos(i*72),2.6cm*sin(i*72)) for i in 5] std_red round 3mm turn (90,0,0) at (0,69.6cm,0)
+ repeat i in 2 {
+  let s = 1-2*i
+  cylinder outlet (5.4cm,7cm) std_red turn (0,0,90) at (s*13cm,40cm,0)
+  cylinder cap (6.4cm,3.4cm) std_galvanized round 5mm turn (0,0,90) at (s*17.6cm,40cm,0)
+  extrude cap_nut (3cm) [(1.7cm*cos(j*72),1.7cm*sin(j*72)) for j in 5] std_galvanized turn (0,90,0) at (s*20.4cm,40cm,0)
+ }
+ cylinder pumper (7.4cm,8cm) std_red turn (90,0,0) at (0,36cm,12cm)
+ cylinder pumper_cap (8.6cm,3.8cm) std_galvanized round 6mm turn (90,0,0) at (0,36cm,17.4cm)
+ repeat i in 8 {
+  cylinder bolt (1.1cm,2.4cm) std_galvanized at (13.4cm*cos(i*45+22),3.8cm,13.4cm*sin(i*45+22))
+  cylinder bolt_top (9mm,5.4cm) std_galvanized at (12.7cm*cos(i*45+22),48.5cm,12.7cm*sin(i*45+22))
+ }
+ chain links (2.4mm) [(-16cm,34cm,3cm),(-6cm,30cm,10.4cm),(-4cm,33cm,14cm)] link 2.2cm sag 3cm std_galvanized
+ allow overlap [*]
+}
+// Traffic light on a post. The red lamp is lit.
+def traffic_light() {
+ cylinder base (15cm,14cm) std_iron round 1.4cm at (0,7cm,0)
+ cylinder post (5.5cm,2.9m) std_galvanized at (0,1.45m,0)
+ box housing (28cm,86cm,20cm) std_dark round 3cm at (0,2.62m,14cm)
+ box board (46cm,1.06m,1.4cm) std_dark round 5mm at (0,2.62m,8cm)
+ repeat i in 3 {
+  let h = 2.89m-i*27cm
+  cylinder ring (11.4cm,3cm) std_dark round 6mm turn (90,0,0) at (0,h,24.4cm)
+  lathe visor [(11.6cm,0),(12.2cm,0),(12.2cm,16cm),(11.6cm,16cm),(11.6cm,0)] std_dark turn (100,0,0) at (0,h+3.4cm,32cm)
+ }
+ cylinder red (9.8cm,1.4cm) std_lit_red round 4mm turn (90,0,0) at (0,2.89m,25.6cm)
+ cylinder amber (9.8cm,1.4cm) std_lit_amber round 4mm turn (90,0,0) at (0,2.62m,25.6cm)
+ cylinder green (9.8cm,1.4cm) std_lit_green round 4mm turn (90,0,0) at (0,2.35m,25.6cm)
+ allow overlap [*]
+}
+// Round stop sign with eight corners on a post.
+def stop_sign() {
+ cylinder post (3cm,2.7m) std_galvanized at (0,1.35m,0)
+ extrude plate (4mm) [(38cm*cos(i*45+22.5),38cm*sin(i*45+22.5)) for i in 8] std_sign_white corner 1.4cm at (0,2.3m,3.1cm)
+ extrude face (4mm) [(35.6cm*cos(i*45+22.5),35.6cm*sin(i*45+22.5)) for i in 8] std_red corner 1.3cm at (0,2.3m,3.4cm)
+ text word "STOP" size 19cm depth 3mm weight .2 std_sign_white at (0,2.3m,3.7cm)
+ allow overlap [*]
+}
+// Lamp of an old street, 3.6 m tall, lit.
+def street_lamp() {
+ lathe post [(0,0),(20cm,0),(20cm,8cm),(13cm,12cm),(12cm,40cm),(15cm,44cm),(8cm,52cm),(6cm,70cm),(4.4cm,2.6m),(7cm,2.63m),(7cm,2.68m),(4cm,2.72m),(5cm,2.84m),(12cm,2.9m),(0,2.9m)] std_iron
+ extrude cage (1.5cm) [(16cm*cos(i*90+45),16cm*sin(i*90+45)) for i in 4] std_iron turn (90,0,0) at (0,2.9m,0)
+ repeat i in 4 {
+  tube edge (9mm) [(11.3cm*sqrt(2)*cos(i*90+45),2.9m,11.3cm*sqrt(2)*sin(i*90+45)),(17cm*sqrt(2)*cos(i*90+45),3.34m,17cm*sqrt(2)*sin(i*90+45))] std_iron cap
+ }
+ lathe lantern [(14cm,2.9m),(20cm,3.32m),(19.6cm,3.32m),(13.6cm,2.9m),(14cm,2.9m)] std_pane
+ lathe roof [(0,3.34m),(26cm,3.33m),(26cm,3.36m),(13cm,3.5m),(8cm,3.52m),(7cm,3.58m),(0,3.6m)] std_iron
+ sphere finial (4cm) std_iron at (0,3.63m,0)
+ ellipsoid bulb (11cm,17cm,11cm) std_lit at (0,3.07m,0)
+ cylinder socket (3cm,10cm) std_dark at (0,2.945m,0)
+ allow overlap [*]
+}
+def mailbox() {
+ extrude body (46cm) [(-21cm,0),(21cm,0),(21cm,72cm),[(21cm*cos(i*12),72cm+21cm*sin(i*12)) for i in 16],(-21cm,72cm)] std_blue round 8mm at (0,56cm+14cm-3.5cm,0)
+ box slot (30cm,3cm,2.4cm) std_dark round 6mm at (0,88cm,23cm)
+ box flap (33cm,8cm,1.2cm) std_blue round 4mm at (0,95cm,24cm)
+ box door (34cm,42cm,1cm) std_blue round 4mm at (0,52cm,23.4cm)
+ cylinder lock (1.3cm,1.4cm) std_galvanized turn (90,0,0) at (13cm,56cm,24.2cm)
+ text word "POST" size 7cm depth 2mm std_sign_white at (0,63cm,23.95cm)
+ repeat i in 4 {
+  box leg (6cm,24cm,6cm) std_blue round 1cm at ((i%2*2-1)*17cm,10cm,(floor(i/2)*2-1)*18cm)
+ }
+ allow overlap [*]
+}
+def traffic_cone() {
+ box foot (36cm,3cm,36cm) std_dark round 8mm at (0,1.5cm,0)
+ lathe cone [(0,2.6cm),(14cm,2.6cm),(12.6cm,5cm),(2.6cm,70cm),(1.8cm,70.6cm),(0,70.6cm)] std_orange_cone detail high
+ lathe band_a [(9.2cm,26.4cm),(9.6cm,26.4cm),(7.3cm,41cm),(6.9cm,41cm),(9.2cm,26.4cm)] std_sign_white detail high
+ lathe band_b [(5.8cm,48cm),(6.3cm,48cm),(4.7cm,58cm),(4.3cm,58cm),(5.8cm,48cm)] std_sign_white detail high
+ allow overlap [*]
+}
+// Concrete tub with flowers.
+def planter(width) {
+ lathe tub [(0,0),(width*.36,0),(width*.38,2cm),(width*.5,width*.5),(width*.52,width*.52),(width*.52,width*.58),(width*.46,width*.58),(width*.45,width*.5),(0,width*.5)] std_concrete detail high
+ cylinder soil (width*.45,3cm) std_soil at (0,width*.52,0)
+ repeat i in 16 {
+  let a = i*137.5
+  let q = width*.4*sqrt((i+.4)/16)
+  let h = width*.62+width*.2*(1-i/16)
+  ellipsoid leafs (width*.24,width*.2,width*.24) std_leafage at (q*cos(a),h-width*.07,q*sin(a)) detail low
+  flower bloom daisy height width*.36 seed i at (q*cos(a),h-width*.12,q*sin(a))
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Bus shelter with a bench and a glass wall.
+def bus_stop() {
+ repeat i in 4 {
+  box post (7cm,2.4m,7cm) std_iron round 6mm at (-1.8m+i*1.2m,1.2m,-60cm)
+ }
+ box roof (4.1m,8cm,1.7m) std_iron round 2cm at (0,2.44m,5cm)
+ box edge (4.12m,14cm,3cm) std_blue round 6mm at (0,2.44m,91cm)
+ repeat i in 3 {
+  box pane (1.1m,1.7m,1.2cm) std_pane at (-1.2m+i*1.2m,1.25m,-60cm)
+ }
+ repeat i in 2 {
+  let s = 1-2*i
+  box side_pane (1.2cm,1.7m,1.05m) std_pane at (s*1.8m,1.25m,-3cm)
+  box side_post (7cm,2.4m,7cm) std_iron round 6mm at (s*1.8m,1.2m,55cm)
+ }
+ repeat i in 3 {
+  box seat (2.4m,3cm,9cm) std_slat round 8mm at (-20cm,46cm,-42cm+i*11cm)
+ }
+ repeat i in 2 {
+  box bracket (4cm,4cm,46cm) std_iron at (-1.1m+i*1.8m,42.5cm,-36cm)
+ }
+ text word "BUS" size 26cm depth 8mm std_sign_white at (-1.5m,2.72m,85cm)
+ box stand (90cm,2cm,6cm) std_iron at (-1.5m,2.52m,85cm)
+ allow overlap [*]
+ allow floating [*]
+}

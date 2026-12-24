@@ -1,0 +1,172 @@
+// Food in true sizes for tables, kitchens and shops. Everything stands at the origin.
+// Replace a material such as std_apple by declaring it again in your own file.
+mat std_apple lacquer #a8201c rough .24
+mat std_pear lacquer #b7b84a rough .34
+mat std_orange lacquer #e07b14 rough .42
+mat std_lemon lacquer #ecc72c rough .38
+mat std_banana lacquer #e9c13a rough .42
+mat std_stalk wood #5b4026 #35240f tile 4cm
+mat std_crust #b9793a rough .78
+mat std_bun lacquer #b06a2c rough .5
+mat std_crumb #ecd6a4 rough .95
+mat std_seed #f1dfb2 rough .7
+mat std_meat #4b2a1a rough .8
+mat std_lettuce leaves #6f9e35 #3f6a1e tile 9cm
+mat std_tomato lacquer #c4281a rough .22
+mat std_cheese lacquer #f0b13c rough .5
+mat std_sauce lacquer #a81f12 rough .2
+mat std_sausage lacquer #7e1f18 rough .35
+mat std_sponge #d9a765 rough .97
+mat std_cream wax #fbf3e6 rough .45
+mat std_icing wax #e58aa5 rough .3
+mat std_chocolate wax #3b2013 rough .3
+mat std_shell wax #e8cfae rough .5
+mat std_dish ceramic #f4f1ea
+
+// Apple, 8 cm wide.
+def apple() {
+ lathe flesh [(0,1.2cm),(1cm,3mm),(2cm,0),(3.4cm,1.7cm),(4.05cm,4.4cm),(3.6cm,6.6cm),(2.1cm,7.5cm),(9mm,7.1cm),(0,6.3cm)] std_apple smooth detail high
+ tube stalk (1.2mm) [(0,6.1cm,0),(1mm,7.4cm,0),(5mm,8.8cm,2mm)] std_stalk cap
+ allow overlap [flesh,stalk]
+}
+def pear() {
+ lathe flesh [(0,9mm),(9mm,2mm),(2cm,2mm),(3.4cm,1.9cm),(3.7cm,3.9cm),(2.9cm,6.2cm),(1.8cm,8.4cm),(1.3cm,10cm),(6mm,10.7cm),(0,10.5cm)] std_pear smooth detail high
+ tube stalk (1.3mm) [(0,10.2cm,0),(1mm,11.6cm,0),(7mm,12.9cm,2mm)] std_stalk cap
+ allow overlap [flesh,stalk]
+}
+def orange() {
+ sphere ball (3.8cm) std_orange detail high at (0,3.8cm,0)
+ roughen flesh ball by .35mm size 3.4mm dents
+ lathe eye [(0,7.45cm),(3.4mm,7.5cm),(2.4mm,7.72cm),(0,7.68cm)] std_stalk
+ allow overlap [flesh,eye]
+}
+def lemon() {
+ lathe flesh [(0,-4.6cm),(4mm,-4.4cm),(7mm,-3.8cm),(1.9cm,-2.6cm),(2.6cm,0),(1.9cm,2.6cm),(7mm,3.7cm),(5mm,4.2cm),(0,4.4cm)] std_lemon smooth detail high turn (0,0,90) at (0,2.6cm,0)
+}
+// Bunch of bananas, 19 cm long. The stem is at the back.
+def bananas(count) {
+ repeat i in count {
+  group finger turn (0,(i-(count-1)/2)*15,0) at (0,0,-9cm) {
+   hull flesh mat std_banana ends (5mm,8mm) {
+    top [(2mm,7.6cm),(3cm,6.4cm),(6cm,4.6cm),(10cm,3.9cm),(14cm,4.9cm),(17cm,7.2cm),(18.4cm,9cm)]
+    bottom [(2mm,6.4cm),(3cm,4.9cm),(6cm,1.2cm),(10cm,1mm),(14cm,1.1cm),(17cm,4.6cm),(18.4cm,8.2cm)]
+    width [(2mm,1cm),(3cm,1.3cm),(6cm,3.1cm),(10cm,3.6cm),(14cm,3.2cm),(17cm,1.8cm),(18.4cm,8mm)]
+    square .5
+   }
+   ellipsoid tip (7mm,8mm,7mm) std_stalk at (0,8.7cm,18.3cm)
+   allow overlap [flesh,tip]
+  }
+ }
+ cylinder crown (1.1cm,2.6cm) std_stalk round 3mm turn (28,0,0) at (0,7.6cm,-9.6cm)
+ allow overlap [*]
+}
+// Loaf of bread, 26 cm long.
+def loaf() {
+ hull dough mat std_crust ends (4cm,4cm) {
+  top [(-13cm,6.5cm),(-8cm,10.2cm),(0,11cm),(8cm,10.2cm),(13cm,6.5cm)]
+  bottom [(-13cm,2.5cm),(-10cm,0),(10cm,0),(13cm,2.5cm)]
+  width [(-13cm,7cm),(-7cm,12cm),(0,13cm),(7cm,12cm),(13cm,7cm)]
+  square .4
+ }
+ roughen crust dough by 1.6mm size 2.6cm detail 3
+ repeat i in 4 {
+  overlay cut on crust facing top [(-3.4cm,-8.8cm+i*5cm),(-1cm,-7.6cm+i*5cm),(3.6cm,-6.2cm+i*5cm),(1.4cm,-7.6cm+i*5cm)] smooth raise .8mm std_crumb
+ }
+}
+// Hamburger, 11 cm wide.
+def burger() {
+ lathe bottom_bun [(0,0),(4.6cm,0),(5.2cm,6mm),(5.2cm,1.3cm),(4.8cm,1.7cm),(0,1.7cm)] std_bun smooth detail high
+ cylinder patty (5.3cm,1.4cm) std_meat at (0,2.3cm,0)
+ roughen meat patty by 2mm size 1.8cm rock detail 3
+ box slice (9.4cm,3mm,9.4cm) std_cheese round 1mm turn (0,38,0) at (0,3.15cm,0)
+ cylinder tomato_a (3cm,7mm) std_tomato round 2mm at (-2cm,3.6cm,1cm)
+ cylinder tomato_b (3cm,7mm) std_tomato round 2mm at (2.1cm,3.7cm,-6mm)
+ lathe leaf [(0,4cm),(5.1cm,4cm),(5.7cm,4.1cm),(5.2cm,4.4cm),(0,4.3cm)] std_lettuce
+ roughen lettuce leaf by 1.2mm size 1.6cm detail 2
+ lathe top_bun [(0,4.3cm),(4.7cm,4.3cm),(5.3cm,4.9cm),(5.1cm,6cm),(3.6cm,7.6cm),(1.6cm,8.3cm),(0,8.4cm)] std_bun smooth detail high
+ repeat i in 46 {
+  let a = i*137.5%360
+  let q = .5+sqrt(i/46)*3.9
+  let h = 8.42-q*q*.105-(q > 3 ? (q-3)*(q-3)*.28 : 0)
+  ellipsoid seed (2mm,1.3mm,3.6mm) std_seed turn (0,i*67%360,0) at (q*1cm*cos(a),h*1cm,q*1cm*sin(a))
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Pizza of the given width with salami, cheese and basil.
+def pizza(wide) {
+ let r = wide/2
+ lathe base [(0,0),(r*.94,0),(r,8mm),(r*.985,1.9cm),(r*.92,2cm),(r*.88,9mm),(0,8mm)] std_crust smooth detail high
+ roughen dough base by 1.4mm size 3cm detail 3
+ cylinder sauce (r*.885,3mm) std_sauce at (0,9.5mm,0)
+ repeat i in 40 {
+  let a = i*137.5
+  let q = r*.82*sqrt((i+.5)/40)
+  ellipsoid melt (r*.27,5mm,r*.2) std_cheese turn (0,i*77,0) at (q*cos(a),1.12cm,q*sin(a))
+ }
+ repeat i in 11 {
+  let a = i*137.5+20
+  let q = r*.72*sqrt((i+.6)/11)
+  cylinder salami (r*.125,2.4mm) std_sausage round .8mm turn (3,0,i%3*3-3) at (q*cos(a),1.44cm,q*sin(a))
+ }
+ repeat i in 6 {
+  let a = i*60+35
+  ellipsoid basil (1.6cm,2mm,3cm) std_lettuce turn (8,i*83,6) at (r*.44*cos(a),1.62cm,r*.44*sin(a))
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Layer cake with cream, 22 cm wide.
+def cake() {
+ repeat i in 3 {
+  cylinder layer (10.6cm,2.4cm) std_sponge round 3mm at (0,1.2cm+i*3cm,0)
+  cylinder cream (10.8cm,7mm) std_cream round 3mm at (0,2.7cm+i*3cm,0)
+ }
+ lathe icing [(0,8.9cm),(10.9cm,8.9cm),(11.2cm,9.2cm),(11.1cm,9.6cm),(10.4cm,9.9cm),(0,9.9cm)] std_icing smooth detail high
+ repeat i in 14 {
+  let a = i*360/14
+  ellipsoid drip (1.7cm,2.4cm+1.2cm*sin(i*97),1.1cm) std_icing turn (0,-a+90,0) at (10.75cm*cos(a),8.9cm,10.75cm*sin(a))
+ }
+ repeat i in 8 {
+  let a = i*45
+  lathe rose [(0,0),(1.4cm,0),(1.5cm,5mm),(1.05cm,1cm),(5mm,1.7cm),(0,2.1cm)] std_cream smooth at (8.6cm*cos(a),9.8cm,8.6cm*sin(a))
+  sphere cherry (9mm) std_tomato at (8.6cm*cos(a),12cm,8.6cm*sin(a))
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+// Ring of dough with icing and sprinkles, 9 cm wide.
+def donut() {
+ ring dough (2.9cm,1.6cm) std_crust turn (90,0,0) at (0,1.6cm,0) detail high
+ lathe icing [(1.24cm,2cm),(1.55cm,2.75cm),(2.1cm,3.26cm),(2.9cm,3.46cm),(3.7cm,3.26cm),(4.3cm,2.72cm),(4.62cm,1.9cm),(4.3cm,1.9cm),(2.9cm,2.5cm),(1.6cm,1.9cm)] std_icing smooth detail high
+ repeat i in 34 {
+  let a = i*137.5
+  let q = 2.9+sin(i*61)*1.05
+  let h = 1.6+sqrt(max(.1,1.86*1.86-(q-2.9)*(q-2.9)))
+  group sprinkle turn (0,i*71,0) at (q*1cm*cos(a),h*1cm,q*1cm*sin(a)) {
+   cylinder bar (.75mm,7mm) std_cream round .6mm turn (0,0,90)
+  }
+ }
+ allow overlap [*]
+ allow floating [*]
+}
+def egg() {
+ lathe shell [(0,0),(1cm,2.5mm),(1.9cm,1.2cm),(2.2cm,2.4cm),(1.95cm,3.7cm),(1.2cm,5.1cm),(5mm,5.62cm),(0,5.7cm)] std_shell smooth detail high
+}
+// Wedge of cheese with holes, 16 cm long.
+def cheese() {
+ extrude wedge (5cm) [(0,0),(16cm,-4.4cm),(16.6cm,-1.5cm),(16.6cm,1.5cm),(16cm,4.4cm)] std_cheese corner 4mm turn (-90,0,0) at (0,2.5cm,0)
+ repeat i in 7 {
+  sphere bubble (7mm+3mm*sin(i*83)) at (-5cm+i*2cm,1.3cm+i%3*1.2cm,2.6cm*sin(i*140)+(i%2 == 0 ? 1cm : -1cm))
+ }
+ subtract block wedge [bubble_*]
+}
+// Ice cream cone with two scoops, 20 cm tall. The tip is at the origin.
+def ice_cream() {
+ lathe cone [(0,0),(4mm,0),(2.9cm,11.4cm),(3.1cm,11.6cm),(3.1cm,12.2cm),(2.8cm,12.2cm),(3mm,1cm),(0,1cm)] std_crust detail high
+ sphere scoop_a (3.3cm) std_chocolate at (0,13.6cm,0)
+ roughen low scoop_a by 2mm size 1.4cm detail 3
+ sphere scoop_b (2.9cm) std_cream at (3mm,17.4cm,0)
+ roughen high scoop_b by 2mm size 1.3cm detail 3 seed 4
+ allow overlap [*]
+}

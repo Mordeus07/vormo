@@ -1,5 +1,106 @@
 # Changelog
 
+## 0.17.0
+
+### Quicker and cleaner pictures
+- `render --photo` spends its rays where the picture is noisy. A detailed product scene takes about half the time, and `--quality=final` 10 to 15 minutes instead of most of an hour.
+- Rays run through WebAssembly, four boxes and four triangles at a time. Every picture is made 1.6 to 1.9 times faster than the same picture before, with the same result.
+- The noise filter no longer washes out edges, reflections and blurred backgrounds. Half the rays now give a more exact picture than before.
+- Smoke and steam look smooth, also behind glass. They were grainy.
+- Long renders report their progress and the remaining time on stderr.
+
+### Reptiles, dinosaurs and other worlds
+- `animal rex crocodile length 3.5m`, and `lizard`, `snake`, `turtle`, `frog`, `trex`, `longneck`, `triceratops`, `stegosaurus`: scales, claws, teeth, horns, plates and shells, with a skeleton.
+- `eye` for creatures of your own, and `roughen ... scales`.
+- `setting orbit`: the curved horizon of the Earth with its air, clouds, seas and stars, worked out per ray.
+- `stream lava on land from (0,200m) width 40m mat melt` finds its own way downhill.
+- Patterns `rock`, `solar`, `lava`, `hide` and `salmon`. A pattern with `glow` shines only in its bright parts, in photos and in the GLB.
+- Painted ground has tufts, dry patches, pale ridges and dark gullies, with a relief. `cover` now also paints a terrain that names a material, which used to hide it.
+- Smoke and clouds have billows finer than their grid, thick smoke keeps its color, and tall columns rise to their full height.
+- Portraits stand before a quiet room out of focus, and hairlines and brows end softly.
+- Wood, leather, stone and bare metal are rubbed at the edges instead of chipped.
+
+### Quick second looks
+- Eroded ground, smoke, liquids, hollow and rough parts, painted skin and patterns are remembered between runs. Checking or drawing a changed model again takes a fraction of the first time.
+
+### Smooth bodies and places
+- `hull` makes a smooth body from its side view and its plan, for cars, shoes, boats and tools.
+- `overlay` lays windows, lamps and patches on a part, and `strip` draws panel gaps, trims and stitches. Both follow the surface.
+- `car_wheel` in `std/wheels`, with tire, rim, brake disc and caliper.
+- `arch` in a hull makes the wing, the wheel well and its lining around a wheel.
+- `rim` rolls padding and piping along an edge, `tuft` draws buttons into a cushion, and `laces` ties a shoe.
+- Animals look alive: coats that grow by themselves, whiskers, painted eyes with lids, heads that differ between cats, dogs and bears, and the markings of a tiger's face. `fur 5cm` or `fur none` changes the coat.
+- People and animals that were built once are remembered in the folder for temporary files. The second check of the same person takes about a third of the time. `VORMO_NO_CACHE=1` turns it off.
+- Shirts hang loose, with seams, a hem, cuffs or turned-up sleeves and deeper folds. Aprons fall in pipes. Beards are finer and thin out into the skin, and old cheeks have bowed lines in place of a net.
+- Arms and hands have the color of the face again in wide surroundings.
+- A `shirt` has a collar, a button strip and a pocket, and `top tshirt` is the plain one. Skin shows more of its own variation, eyes have wider pupils and a shaded lid.
+- `leather` has fine pebbles, long creases and lighter and darker places.
+- People wear a `jacket`, a `coat`, a `vest` or a cook's jacket with lapels, buttons and pockets, a `tie` over a shirt collar and an `apron`.
+- People wear a `hat` (captain, cap, beanie, brim, chef, hard), a knitted `top` (sweater, rollneck), `glasses` and `gloves`, which fit by themselves. Shirts and trousers are made of cloth with visible threads.
+- `bird` makes a sparrow, parrot, eagle, owl, duck, chicken, penguin or flamingo with single feathers and wings that open. `fish` makes a trout, goldfish, shark, clownfish, tuna or angelfish.
+- Eleven more animals: lion, tiger, bear, zebra, sheep, goat, pig, camel, giraffe, elephant and rhino.
+- `pose` puts a person into one of eleven positions, such as `sit`, `run` or `wave`. A person that appears several times is built once.
+- Arms and hands have the color of the face in `--photo` pictures. From far away they were orange.
+- `setting table`, `kitchen`, `room`, `garage`, `showroom`, `workshop`, `street`, `outdoor`, `sea`, `forest`, `desert`, `snow`, `moon`, `portrait` and `dark` give the picture surroundings, light and a camera.
+- The skill asks the agent to grade its own picture, to fix the worst flaws and to compare the result with every word of the request before it reports.
+
+### Surroundings
+- Real blades of grass around the model in `forest` and on the lawn of `outdoor`.
+- `setting table` and `setting room` have plastered walls, a window onto a blurred garden, a picture and a plant, and wood, asphalt and stone in their true size.
+
+### The language itself
+- Lists of numbers, colors and points: `let sizes = [1cm,2cm,5cm]`, `sizes[i]`, `sizes.count`, `repeat s in sizes {`. A named point or list of points stands wherever one is written out.
+- Functions: `fn wave(x) = sin(x*4)*2cm`, and functions that give points: `fn ring(a) = (3cm*cos(a),3cm*sin(a))`.
+- Ranges: `repeat i in 1 to 9 step 2 {`, also with units.
+- `clamp`, `mix`, `smooth`, `pow`, `exp`, `log`, `sign`, `mod`, `noise`, rounding to a multiple, and `min` and `max` of any number of values.
+
+### Clean cloth and stone in photos
+- Patterns are read at the size in which a pixel sees them. Cloth, leather, grass, brick and stone at a distance no longer look like felt or grain.
+- The garden behind the window is smooth.
+
+### Advice
+- `render --photo` looks at the model as a critic would and adds `advice`: one even color over much of the model, cloth without folds, large blank faces, black plates in place of windows, too few small parts, cords that end in the air, no surroundings.
+- Every check reports words that the edge of a part cuts off.
+- More forgiving: the result of a change may keep the name of its part (`hollow cab cab wall 3cm`), the points of a shape may follow its material, one size needs no brackets, and `check gap a b max 2mm` works alone.
+
+### In the editor
+- An extension for Visual Studio Code, in `editors/vscode`: colors for `.vo3` files, errors and warnings on every save, and the model beside the text.
+
+### A page for every model
+- `vormo build model.vo3 --page` writes one HTML file that shows the model in any browser without a network: turn it, change the light, hide the surroundings, play its clips, save a picture or the GLB.
+
+### Letters, springs, trees and more
+- Thirteen libraries of finished things in true sizes, more than ninety in all: `std/furniture`, `std/tableware`, `std/food`, `std/appliances`, `std/electronics`, `std/bathroom`, `std/decor`, `std/building`, `std/street`, `std/vehicles`, `std/instruments`, `std/sport` and `std/tools`. `vormo spec library` lists them, and so does the page [Libraries](docs/Library.md).
+- `text` makes solid letters and lays words on curved parts. The letters are Vormo's own, so no font is needed.
+- `spring`, `cable` and `chain`. `perforate` drills thousands of holes at once.
+- `roughen ... folds` lays the folds of cloth over bags, cushions and blankets, and `crumple` presses paper or foil together.
+- `import NAME "file.glb"` brings models of other programs into a scene: GLB with colors, pictures and glass, STL and OBJ.
+- `rivets` sets rows of rivets, bolts, socket screws or studs upright on any surface.
+- `window` cuts a real opening into a hollow part and sets glass with a rubber frame into it. The cars and the plane of `std/vehicles` have cabins with seats behind their windows.
+- `overlay`, `window` and `recess` cover curved boards and shells from end to end, also where these lie lower than half their height.
+- `overlay` also lies on open parts, such as a tube or a lampshade.
+- `thread`, `rope`, `zip` and `dial` with marks and numbers. `hollow` leaves an even wall, and `recess` sinks a panel into a surface.
+- `bend`, `twist`, `taper` and `roughen` change a finished solid.
+- `wing` with a true section for aircraft, rotors and propellers, `roof`, `gem` with five cuts, and `flower` with six kinds.
+- `tree` grows oaks, birches, pines, willows, cypresses, palms, bushes and bare trees with single leaves.
+- `round` works on cylinders. `smooth` and `corner` shape the outline of a lathe or an extrusion.
+- Twenty-nine new finishes by name: gold, silver, copper, bronze, steel, aluminium, titanium, iron and gunmetal; diamond, ruby, emerald, sapphire, amber, ice, acrylic, frosted, honey, jade and pearl; porcelain, enamel, carpaint, terracotta, silicone, satin, paper, cardboard and foam.
+- Thirty-three new patterns: wood, boards, herringbone, bark, cork and leaves; knit, denim, linen, canvas, nylon, corduroy, tweed, felt and carpet; plaster, masonry, cobbles, shingles, hexagons, terrazzo and cracks; rust, patina, knurl and treadplate; wicker, scales, feathers, grass, gravel, asphalt and sand. Walnut and oak have real grain.
+- `worn` and `dirt` age a material, and `--photo` gives every surface a slight unevenness.
+- `sky ... clouds .4`.
+- Light passes straight through windows, helmets and bottles. What stands behind thin glass is no longer grainy.
+- The limits are three to twenty times higher: 5 million triangles, 30,000 parts, 10,000 repeats, 1,000 cutters at once, 3 million copies.
+- Models with many triangles are checked up to three times faster.
+- `--photo` shows every sharp edge finely rounded, so that it catches the light. The model stays exact.
+- Colors can have names: `param paint = #a3141a`, `let trim = night ? #20242c : #e8e4da`, and as arguments of a `def`. `hull` takes `turn` and `at`.
+- A material may stand anywhere among the clauses of a shape.
+
+### Steam and streams
+- `steam NAME on PART` for hot drinks and food.
+- `liquid NAME from (x,y,z) onto PART width 2.5mm` draws a steady thin stream that gets thinner as it falls.
+- Smoke is computed only where it is. A cup of steam compiles in 2 to 7 seconds instead of 30 to 50.
+- The review knows that a still liquid carries what floats on it.
+
 ## 0.16.1
 
 - The agent skill covers everything new in 0.16 and explains how to reach a realistic picture: edges, detail, materials, setting, light, camera and `--photo`. The compiler is unchanged.
